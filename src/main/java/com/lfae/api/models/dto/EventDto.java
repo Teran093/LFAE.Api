@@ -1,34 +1,27 @@
 package com.lfae.api.models.dto;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-
-import java.time.Instant;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
+/**
+ * Public read model of an event, with its texts in one language.
+ *
+ * @param contentLanguage language of name and description; it can differ from the requested one
+ *                        when the event isn't translated (the client marks it with a lang attribute)
+ * @param countryName     in the requested display language
+ * @param startDate       in the event's own time zone, so the client shows the local time as is
+ */
 public record EventDto(
-        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         UUID id,
-        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
-        Instant creationDate,
-
-        @NotBlank @Size(max = 150)
+        String contentLanguage,
         String name,
-        @Size(max = 500)
         String description,
-        @NotBlank @Size(max = 100)
-        String country,
-        @Size(max = 100)
+        String countryCode,
+        String countryName,
         String city,
-        @Size(max = 255)
         String address,
-
-        // TODO: Make GPS Position properties
-
-        LocalDateTime startDate,
-        LocalDateTime endDate,
-        boolean active
+        OffsetDateTime startDate,
+        OffsetDateTime endDate,
+        String timeZone
 ) {
 }

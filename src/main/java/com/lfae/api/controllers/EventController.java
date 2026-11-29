@@ -1,18 +1,18 @@
 package com.lfae.api.controllers;
 
 import com.lfae.api.models.dto.EventDto;
-import com.lfae.api.models.entities.Event;
-import com.lfae.api.models.services.EventService;
-import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
+import com.lfae.api.services.EventService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+/** Public, read-only events. */
+// TODO: add the dashboard endpoints (/api/admin/events) with every translation of an event
 @RestController
 @RequestMapping("/api/events")
 public class EventController {
+
     private final EventService eventService;
 
     public EventController(EventService eventService) {
@@ -20,22 +20,12 @@ public class EventController {
     }
 
     @GetMapping
-    public List<EventDto> getEvents(
-            @RequestParam(defaultValue = "false") boolean onlyActives
-    ) {
-
-        return eventService.findAllEvents(onlyActives).stream().map(eventService::toDto).toList();
+    public List<EventDto> getEvents(@RequestParam(required = false) String lang) {
+        return eventService.findUpcoming(lang);
     }
 
     @GetMapping("/{eventId}")
-    public EventDto getEvent(@PathVariable UUID eventId) {
-        Event dbEvent = eventService.findEvent(eventId);
-        return eventService.toDto(dbEvent);
-    }
-
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public EventDto createEvent(@Valid @RequestBody EventDto dto) {
-        return eventService.saveEvent(dto);
+    public EventDto getEvent(@PathVariable UUID eventId, @RequestParam(required = false) String lang) {
+        return eventService.findById(eventId, lang);
     }
 }
