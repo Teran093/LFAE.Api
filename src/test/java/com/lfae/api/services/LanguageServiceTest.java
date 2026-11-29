@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -36,6 +35,9 @@ class LanguageServiceTest {
 
     @Mock
     private LanguageTranslationRepository translationRepository;
+
+    @Mock
+    private DisplayLanguageResolver displayLanguageResolver;
 
     @InjectMocks
     private LanguageService service;
@@ -114,38 +116,14 @@ class LanguageServiceTest {
         }
     }
 
-    @Nested
-    class FindAll {
+    @Test
+    void findAllQueriesInTheResolvedLanguage() {
+        when(displayLanguageResolver.resolve("ja")).thenReturn("en");
+        when(translationRepository.findAllByDisplayLanguage("en", true)).thenReturn(List.of());
 
-        @Test
-        void usesTheRequestedLanguageWhenActive() {
-            spanish.setActive(true);
-            when(translationRepository.findAllByDisplayLanguage("es", true)).thenReturn(List.of());
+        service.findAll("ja", true);
 
-            service.findAll("es-ES", true);
-
-            verify(translationRepository).findAllByDisplayLanguage("es", true);
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = {"", "es", "english", "ja"})
-        void fallsBackToTheDefaultLanguage(String lang) {
-            // "es" is inactive in setUp, and "ja" doesn't exist
-            lenient().when(languageRepository.findById("ja")).thenReturn(Optional.empty());
-
-            service.findAll(lang, false);
-
-            verify(translationRepository).findAllByDisplayLanguage("en", false);
-        }
-
-        @Test
-        void failsWhenNoDefaultIsConfigured() {
-            when(languageRepository.findDefault()).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.findAll(null, true))
-                    .isInstanceOf(IllegalStateException.class);
-        }
+        verify(translationRepository).findAllByDisplayLanguage("en", true);
     }
 
     private static Language language(String code, boolean active, boolean isDefault) {
