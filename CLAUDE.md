@@ -44,7 +44,7 @@ The flow is controller → service → repository. Controllers only map HTTP and
 Translatable data uses a main table plus a `*_translations` table with one row per language (`language_code` is `VARCHAR(2)` with a `^[a-z]{2}$` check and a FK to `languages`):
 
 - `languages` (ISO 639-1, lowercase, e.g. `es`) + `language_translations`. Exactly one language has `is_default = true` (partial unique index).
-- `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`. Entities only (used to translate country names); no endpoint yet.
+- `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`. Read-only: `GET /api/countries?lang=`.
 - `events` + `event_translations` (name, description, invitation letter).
 
 Public read endpoints take an optional `lang` parameter:
@@ -66,6 +66,7 @@ Errors are RFC 7807 `ProblemDetail` responses built by [GlobalExceptionHandler](
 ## Current status
 
 - Languages: `GET /api/languages?lang=&onlyActives=true` and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204).
+- Countries: `GET /api/countries?lang=` (every country, named in that language, sorted by name).
 - Events, public: `GET /api/events?lang=` (active events that haven't ended, soonest first) and `GET /api/events/{id}?lang=`. Dates are returned in the event's own time zone (`OffsetDateTime`).
 - Events, dashboard: `GET`/`POST /api/admin/events` and `GET`/`PUT`/`DELETE /api/admin/events/{id}`, with every translation (`translations: { "en": { name, description } }`). Dates are wall-clock `LocalDateTime` in the event's `timeZone` (IANA), both ways. `PUT` replaces the whole event; the default language's translation is required. Error codes: `EVENT_INVALID_DATES`, `EVENT_INVALID_TIME_ZONE`, `EVENT_DEFAULT_TRANSLATION_REQUIRED`, `UNKNOWN_LANGUAGE`, `UNKNOWN_COUNTRY`.
 - Dashboard endpoints live under `/api/admin/**`, so Spring Security can protect them with one rule.
