@@ -41,12 +41,17 @@ The flow is controller → service → repository. Controllers only map HTTP and
 
 ### Translations
 
-Translatable catalogs use a master table keyed by an ISO code plus a `*_translations` table with one row per display language:
+Translatable data uses a main table plus a `*_translations` table with one row per language (`language_code` is `VARCHAR(2)` with a `^[a-z]{2}$` check and a FK to `languages`):
 
 - `languages` (ISO 639-1, lowercase, e.g. `es`) + `language_translations`. Exactly one language has `is_default = true` (partial unique index).
-- `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`. It has no entity, service or endpoint yet.
+- `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`. Entities only (used to translate country names); no endpoint yet.
+- `events` + `event_translations` (name, description, invitation letter).
 
-Read endpoints take an optional `lang` parameter. The service resolves it to an active language, or falls back to the default one, and the query returns the name in that language (`LanguageDto` via a JPQL constructor expression). Follow this for every translatable resource.
+Public read endpoints take an optional `lang` parameter:
+
+- **Always resolve it with [DisplayLanguageResolver](src/main/java/com/lfae/api/services/DisplayLanguageResolver.java)**: the requested language if it's valid and active, otherwise the default one. Parse codes from clients with `LanguageCodes.normalize()`.
+- The query returns the texts already translated, with a JPQL constructor expression (`LanguageDto`, `TranslatedEventRow`).
+- Content (events, churches…) falls back to the **default language's translation** when the requested one is missing, and the DTO says which language it came in (`contentLanguage`), so the client can mark it with a `lang` attribute. Name and description always come from the same translation: never `coalesce` field by field. See [EventRepository](src/main/java/com/lfae/api/repositories/EventRepository.java).
 
 ### Error handling
 
@@ -60,9 +65,10 @@ Errors are RFC 7807 `ProblemDetail` responses built by [GlobalExceptionHandler](
 
 ## Current status
 
-- Only the languages resource is implemented: `GET /api/languages?lang=&onlyActives=true` and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204).
-- Countries only have the migration and seed data.
-- Churches, events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet.
+- Languages: `GET /api/languages?lang=&onlyActives=true` and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204).
+- Events, public reads only: `GET /api/events?lang=` (active events that haven't ended, soonest first) and `GET /api/events/{id}?lang=`. Dates are returned in the event's own time zone (`OffsetDateTime`). The dashboard endpoints (`/api/admin/events`, with every translation) don't exist yet.
+- Event streams (YouTube…) are a draft in [docs/drafts/event_streams.sql](docs/drafts/event_streams.sql), kept out of `db/migration` on purpose. It gets the next free version when it's implemented.
+- Churches, invitation letters and offerings don't exist yet.
 - There is no authentication: Spring Security isn't a dependency yet. The dashboard endpoints must be protected before going live.
 - `postman/` has the Postman workspace folders, still empty.
 
