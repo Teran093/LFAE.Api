@@ -23,7 +23,7 @@ CREATE INDEX idx_events_country ON events (country_code);
 CREATE TABLE event_translations (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id            UUID NOT NULL,
-    language_code       VARCHAR(5) NOT NULL,
+    language_code       VARCHAR(2) NOT NULL,
     name                VARCHAR(255) NOT NULL,
     description         TEXT,
     invitation_pdf_url  VARCHAR(500),
@@ -32,6 +32,10 @@ CREATE TABLE event_translations (
         FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
     CONSTRAINT fk_event_translations_language
         FOREIGN KEY (language_code) REFERENCES languages(code) ON DELETE RESTRICT,
-    CONSTRAINT uq_event_language UNIQUE (event_id, language_code)
+    CONSTRAINT uq_event_language UNIQUE (event_id, language_code),
+    CONSTRAINT chk_event_trans_language_code
+        CHECK (language_code ~ '^[a-z]{2}$'),
+    CONSTRAINT chk_event_trans_name_not_empty
+        CHECK (LENGTH(TRIM(name)) > 0)
 );
-CREATE INDEX idx_event_trans_lookup ON event_translations (event_id, language_code);
+-- No extra index on (event_id, language_code): the unique constraint already creates one.
