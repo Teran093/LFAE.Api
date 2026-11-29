@@ -2,6 +2,8 @@ package com.lfae.api.repositories;
 
 import com.lfae.api.models.dto.TranslatedEventRow;
 import com.lfae.api.models.entities.Event;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -52,4 +54,9 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
             @Param("id") UUID id,
             @Param("lang") String lang,
             @Param("defaultLang") String defaultLang);
+
+    /** Every event (any status) with its translations in one query, for the dashboard list. */
+    @EntityGraph(attributePaths = "translations")
+    @Query("select e from Event e")
+    List<Event> findAllWithTranslations(Sort sort);
 }

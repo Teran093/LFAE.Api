@@ -4,6 +4,10 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** Language-independent data of an event. Its texts live in {@link EventTranslation}. */
@@ -46,7 +50,33 @@ public class Event {
 
     // TODO: Make GPS Position properties
 
+    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
+    private final List<EventTranslation> translations = new ArrayList<>();
+
     public Event() {
+    }
+
+    public List<EventTranslation> getTranslations() {
+        return Collections.unmodifiableList(translations);
+    }
+
+    /**
+     * Updates the translation for that language, or adds it. Existing rows are updated in place:
+     * Hibernate inserts before it deletes, so remove + re-add would break the unique constraint.
+     */
+    public void putTranslation(Language language, String name, String description) {
+        translations.stream()
+                .filter(t -> t.getLanguage().getCode().equals(language.getCode()))
+                .findFirst()
+                .ifPresentOrElse(t -> {
+                    t.setName(name);
+                    t.setDescription(description);
+                }, () -> translations.add(new EventTranslation(this, language, name, description)));
+    }
+
+    /** Deletes the translations whose language isn't in the given codes. */
+    public void retainTranslations(Set<String> languageCodes) {
+        translations.removeIf(t -> !languageCodes.contains(t.getLanguage().getCode()));
     }
 
     public UUID getId() {
