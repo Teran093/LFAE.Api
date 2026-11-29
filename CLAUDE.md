@@ -66,7 +66,9 @@ Errors are RFC 7807 `ProblemDetail` responses built by [GlobalExceptionHandler](
 ## Current status
 
 - Languages: `GET /api/languages?lang=&onlyActives=true` and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204).
-- Events, public reads only: `GET /api/events?lang=` (active events that haven't ended, soonest first) and `GET /api/events/{id}?lang=`. Dates are returned in the event's own time zone (`OffsetDateTime`). The dashboard endpoints (`/api/admin/events`, with every translation) don't exist yet.
+- Events, public: `GET /api/events?lang=` (active events that haven't ended, soonest first) and `GET /api/events/{id}?lang=`. Dates are returned in the event's own time zone (`OffsetDateTime`).
+- Events, dashboard: `GET`/`POST /api/admin/events` and `GET`/`PUT`/`DELETE /api/admin/events/{id}`, with every translation (`translations: { "en": { name, description } }`). Dates are wall-clock `LocalDateTime` in the event's `timeZone` (IANA), both ways. `PUT` replaces the whole event; the default language's translation is required. Error codes: `EVENT_INVALID_DATES`, `EVENT_INVALID_TIME_ZONE`, `EVENT_DEFAULT_TRANSLATION_REQUIRED`, `UNKNOWN_LANGUAGE`, `UNKNOWN_COUNTRY`.
+- Dashboard endpoints live under `/api/admin/**`, so Spring Security can protect them with one rule.
 - Event streams (YouTube…) are a draft in [docs/drafts/event_streams.sql](docs/drafts/event_streams.sql), kept out of `db/migration` on purpose. It gets the next free version when it's implemented.
 - Churches, invitation letters and offerings don't exist yet.
 - There is no authentication: Spring Security isn't a dependency yet. The dashboard endpoints must be protected before going live.
