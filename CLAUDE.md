@@ -8,7 +8,7 @@ Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (
 
 - `docker compose up -d`: start PostgreSQL (`lfae-db`, `localhost:5432`, database `lfae`, user `lfae_admin`).
 - `./mvnw spring-boot:run`: run the API on http://localhost:8080. The front end's dev proxy forwards `/api/**` there.
-- `./mvnw test`: run the tests. There is only `contextLoads()`, which needs the database running.
+- `./mvnw test`: run the tests. They need the database running: `contextLoads()` and the `@DataJpaTest` repository tests use the local PostgreSQL (each test rolls back). Service tests are plain Mockito unit tests ([LanguageServiceTest](src/test/java/com/lfae/api/services/LanguageServiceTest.java) is the reference).
 - `./mvnw package`: build the jar into `target/`.
 
 The database password comes from `DB_PASSWORD` in a `.env` file at the repository root (git-ignored). Both `docker-compose.yml` and `application.properties` read it. Never commit `.env` or print its values.
