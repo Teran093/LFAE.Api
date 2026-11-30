@@ -8,7 +8,7 @@ import java.util.UUID;
  *
  * @param contentLanguage language of name and description; it can differ from the requested one
  *                        when the event isn't translated (the client marks it with a lang attribute)
- * @param countryName     in the requested display language
+ * @param countryName     in contentLanguage, like name and description
  * @param startDate       in the event's own time zone, so the client shows the local time as is
  */
 public record EventDto(
