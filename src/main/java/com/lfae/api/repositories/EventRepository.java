@@ -17,24 +17,23 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
 
     /**
      * Active events with their texts in :lang, or in :defaultLang when there is no :lang translation.
-     * Events with neither are left out. Texts never mix languages: name and description come from
-     * the same translation.
+     * Events with neither are left out. Every text (country name included) comes from the same
+     * language: one translation is picked per event.
      */
     String SELECT_TRANSLATED = """
             select new com.lfae.api.models.dto.TranslatedEventRow(
-                e.id,
-                case when tr.id is not null then tr.language.code else td.language.code end,
-                case when tr.id is not null then tr.name else td.name end,
-                case when tr.id is not null then tr.description else td.description end,
+                e.id, t.language.code, t.name, t.description,
                 c.code, coalesce(ct.name, c.code),
                 e.city, e.address, e.startDate, e.endDate, e.timeZone)
             from Event e
+            join e.translations t
             left join e.country c
-            left join EventTranslation tr on tr.event = e and tr.language.code = :lang
-            left join EventTranslation td on td.event = e and td.language.code = :defaultLang
-            left join CountryTranslation ct on ct.country = c and ct.language.code = :lang
+            left join CountryTranslation ct on ct.country = c and ct.language = t.language
             where e.active = true
-              and (tr.id is not null or td.id is not null)
+              and (t.language.code = :lang
+                   or (t.language.code = :defaultLang
+                       and not exists (select 1 from EventTranslation x
+                                       where x.event = e and x.language.code = :lang)))
             """;
 
     /** Events that haven't ended yet (or started, when they have no end date), soonest first. */
