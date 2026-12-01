@@ -1,6 +1,24 @@
-# Restructure notes (`dev-revert-events`)
+# Restructure notes (`dev-api-restructure`)
 
 > **Temporary file: delete it before merging this branch into `main`.**
+>
+> It holds every decision of the restructure, so the work can continue from any machine or
+> session. Record new decisions here as they are taken.
+
+## Where we left off (2026-12-01)
+
+- Nothing of the churches module has been written yet: no branch, no migration, no code.
+- **Next step:** confirm the [proposals](#proposals-awaiting-confirmation), then create
+  `dev-churches` from this branch and start with the schema (`V3`).
+- The schema comes from the decisions below. The client's current church model
+  (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
+  was used as a reference for the fields; it is temporary and is not the target shape.
+
+## Working agreements
+
+- Simple and medium decisions are taken directly and recorded here. Very large changes (data model
+  overhauls, stack or architecture changes, undoing João's work) are discussed with João first.
+- Code, comments, commits, PRs and this file are in English.
 
 ## Why this branch exists
 
@@ -44,8 +62,8 @@ The migrations are now:
 ### Churches
 
 - **Work and mission centres are churches**, told apart by a `type` column (`church` / `mission_center`).
-- **Location:** city and country are required. Address and map position are optional: some churches meet in homes.
-- **Contact:** optional. If a church has its own contact, it comes first. If it doesn't, the ministry's contact is shown.
+- **Location:** city and country are required. Address and map position are optional: some churches meet in homes. A church without a map position shows up in lists and in the country filter, but has no marker on the map.
+- **Contact:** optional (contact name, email, phone). If a church has its own contact, it comes first. If it doesn't, the API returns `null` and the client shows the ministry's contact (staff@lifeforall-europe.org).
 - **Names** are written by the administrators, per language.
 - **Meetings:** weekday and time. A church can have several, including weekly meetings of its own (not only the main service).
 - **Meeting types are a catalog** (`meeting_types` + `meeting_type_translations`). Each meeting (`church_meetings`) belongs to one church and has a type, a weekday and a time, so "Youth meeting" is written and translated once for every church.
@@ -60,16 +78,26 @@ The migrations are now:
 
 ## Proposals awaiting confirmation
 
-- **Church names in the translations table**, required in the default language, with the usual fallback. A name that is the same everywhere ("CODE – Torres Vedras") is entered once.
-- **Coordinates as two columns:** `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`, with range checks, both set or both empty.
-- **Readable URLs:** a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras`).
-- **Images stored in PostgreSQL** behind a storage interface, served at a stable URL (`/api/images/{id}`). Deleting a church deletes its images in the same transaction. One cover image plus one gallery; each image has alt text and an optional caption ("Youth meeting"). The dashboard converts uploads to WebP and strips their metadata in the browser.
-- **Branches:** one branch per module created from this one, merged back here once tested (through a PR into this branch), and a final PR of everything into `main`.
+- **Church names in the translations table**, required in the default language, with the usual fallback to it. A name that is the same everywhere ("CODE – Torres Vedras") is entered once; a descriptive one ("Church in Gijón") can be translated.
+- **Coordinates as two columns:** `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`.
+  - Exact decimals (what the admin typed, no float rounding), about 11 cm of precision. They come out as JSON numbers, which any map library takes (`L.marker([lat, lng])` in Leaflet).
+  - Range checks (-90..90, -180..180), and both set or both empty.
+  - PostGIS only if "churches near me" searches are ever needed; it can be added from these columns.
+- **Readable URLs:** a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras` instead of `/churches/3f2a9c1e-…`). Generated from the city or the name, editable by admins; the dashboard warns that old links stop working.
+- **Images stored in PostgreSQL** (bytes in their own table, so listing metadata doesn't load them):
+  - No leftover files: deleting a church deletes its images in the same transaction.
+  - No hosting lock-in (Cloudflare may not stay): they live wherever the database lives and are included in its backups.
+  - Not throwaway: they are served at a stable URL (`/api/images/{id}`, with cache headers) behind a storage interface. Moving to R2, S3 or similar later only swaps that implementation; the URLs keep working.
+  - Size is fine: about 15 churches × 10 WebP photos × 200 KB ≈ 30 MB.
+  - Church images are not stored in the client.
+  - One cover image (page headers show a single photo) plus **one gallery** that mixes photos of the church and of its meetings. Each image has alt text (required in the default language; describes the scene, never names people) and an optional caption ("Youth meeting"), both translatable.
+  - The dashboard converts uploads to WebP and strips their metadata (GPS included) in the browser, before sending them. The API checks the type and size.
+- **Branches:** one branch per module created from this one (`dev-churches`, then events…), merged back here through a PR into this branch once tested, and a final PR of everything into `main`.
 
 ## Open questions
 
 - Do rented venues repeat often? If so, a `venues` table could make sense. For now there is none.
-- Map library: the client's `CLAUDE.md` forbids Leaflet and map requests to third parties. Changing that is a decision about the client and its privacy policy.
+- Map library: Leaflet was suggested, but the client's `CLAUDE.md` forbids Leaflet and map requests to third parties (the overview map is an inline SVG, the street maps are images). Leaflet loads tiles from outside servers, which touches the privacy policy. A large change that undoes João's work: discuss it with him. The coordinates format doesn't depend on it.
 - Publishing a person's phone or email as a church contact needs that person's consent.
 
 ## Archived work (reference only)
@@ -88,6 +116,7 @@ The scripts changed, so an existing local database no longer matches them and Fl
 Every clone has to recreate it:
 
 ```bash
+git fetch --prune && git switch dev-api-restructure   # was dev-revert-events
 docker compose down -v   # deletes the database volume
 docker compose up -d
 ./mvnw clean test        # clean: target/ may still hold the deleted V3 script
