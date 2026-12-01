@@ -33,6 +33,43 @@ The migrations are now:
 
 `./mvnw clean test`: 29 tests, 0 failures, against a database created from scratch.
 
+## Decisions
+
+### Order and scope
+
+- **Churches first, events after.** Events depend on churches (an event can take place at one), not the other way round.
+- **API only for now.** The client is adapted once the API is reviewed and approved.
+- **Churches are entered by hand** from the dashboard. Migrations don't seed church data.
+
+### Churches
+
+- **Work and mission centres are churches**, told apart by a `type` column (`church` / `mission_center`).
+- **Location:** city and country are required. Address and map position are optional: some churches meet in homes.
+- **Contact:** optional. If a church has its own contact, it comes first. If it doesn't, the ministry's contact is shown.
+- **Names** are written by the administrators, per language.
+- **Meetings:** weekday and time. A church can have several, including weekly meetings of its own (not only the main service).
+
+### Events
+
+- **An event takes place at a church (`church_id`) or at its own place** (e.g. a rented venue), never both. A database check enforces it.
+- **One location per event.** An event held in several places is entered as one event per place. Grouping them (an `event_series` table) is added only if it's ever needed.
+- **The location shape is designed once**, in churches, and events reuse it.
+
+## Proposals awaiting confirmation
+
+- **Church names in the translations table**, required in the default language, with the usual fallback. A name that is the same everywhere ("CODE – Torres Vedras") is entered once.
+- **Meeting types as a catalog** (`meeting_types` + translations, managed from the dashboard). Each church lists its meetings as type + weekday + time, so "Youth meeting" is translated once for every church.
+- **Coordinates as two columns:** `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`, with range checks, both set or both empty.
+- **Readable URLs:** a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras`).
+- **Images stored in PostgreSQL** behind a storage interface, served at a stable URL (`/api/images/{id}`). Deleting a church deletes its images in the same transaction. One cover image plus one gallery; each image has alt text and an optional caption ("Youth meeting"). The dashboard converts uploads to WebP and strips their metadata in the browser.
+- **Branches:** one branch per module created from this one, merged back here once tested (through a PR into this branch), and a final PR of everything into `main`.
+
+## Open questions
+
+- Do rented venues repeat often? If so, a `venues` table could make sense. For now there is none.
+- Map library: the client's `CLAUDE.md` forbids Leaflet and map requests to third parties. Changing that is a decision about the client and its privacy policy.
+- Publishing a person's phone or email as a church contact needs that person's consent.
+
 ## Archived work (reference only)
 
 | Tag                        | Repository  | Content                                                                 |
