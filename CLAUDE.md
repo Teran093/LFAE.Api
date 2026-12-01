@@ -7,6 +7,7 @@ Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (
 ## Commands
 
 - `docker compose up -d`: start PostgreSQL (`lfae-db`, `localhost:5432`, database `lfae`, user `lfae_admin`).
+- `docker compose down -v`: delete the local database (its volume). Flyway recreates the schema on the next start.
 - `./mvnw spring-boot:run`: run the API on http://localhost:8080. The front end's dev proxy forwards `/api/**` there.
 - `./mvnw test`: run the tests. They need the database running: `contextLoads()` and the `@DataJpaTest` repository tests use the local PostgreSQL (each test rolls back). Service tests are plain Mockito unit tests ([LanguageServiceTest](src/test/java/com/lfae/api/services/LanguageServiceTest.java) is the reference).
 - `./mvnw package`: build the jar into `target/`.

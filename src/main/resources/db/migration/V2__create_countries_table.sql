@@ -22,15 +22,15 @@ CREATE TABLE country_translations
 (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     country_code  VARCHAR(2)   NOT NULL,
-    language_code VARCHAR(5)   NOT NULL,
+    language_code VARCHAR(2)   NOT NULL,
     name          VARCHAR(100) NOT NULL,
     CONSTRAINT fk_country_trans_country
         FOREIGN KEY (country_code) REFERENCES countries (code) ON DELETE CASCADE,
     CONSTRAINT fk_country_trans_language
         FOREIGN KEY (language_code) REFERENCES languages (code) ON DELETE RESTRICT,
     CONSTRAINT uq_country_translation UNIQUE (country_code, language_code),
-    CONSTRAINT chk_language_code_format
-        CHECK (language_code ~ '^[a-z]{2}(-[A-Z]{2})?$')
+    CONSTRAINT chk_country_trans_language_code
+        CHECK (language_code ~ '^[a-z]{2}$')
 );
 
 INSERT INTO country_translations (country_code, language_code, name)
