@@ -33,10 +33,8 @@ VALUES ('DE'),
        ('FR'),
        ('GB'),
        ('IT'),
-       ('PT'),
-       ('US');
+       ('PT');
 
--- US has no names yet: reads fall back to its code
 INSERT INTO country_translations (country_code, language_code, name)
 VALUES -- Germany
        ('DE', 'en', 'Germany'),
