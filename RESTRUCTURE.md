@@ -48,6 +48,9 @@ The migrations are now:
 - **Contact:** optional. If a church has its own contact, it comes first. If it doesn't, the ministry's contact is shown.
 - **Names** are written by the administrators, per language.
 - **Meetings:** weekday and time. A church can have several, including weekly meetings of its own (not only the main service).
+- **Meeting types are a catalog** (`meeting_types` + `meeting_type_translations`). Each meeting (`church_meetings`) belongs to one church and has a type, a weekday and a time, so "Youth meeting" is written and translated once for every church.
+  - Meetings are managed inside each church in the dashboard. The type is picked from a dropdown that can also create a new type on the spot.
+  - A small catalog page (like the languages one) translates and renames types. A type used by any church can't be deleted.
 
 ### Events
 
@@ -58,7 +61,6 @@ The migrations are now:
 ## Proposals awaiting confirmation
 
 - **Church names in the translations table**, required in the default language, with the usual fallback. A name that is the same everywhere ("CODE – Torres Vedras") is entered once.
-- **Meeting types as a catalog** (`meeting_types` + translations, managed from the dashboard). Each church lists its meetings as type + weekday + time, so "Youth meeting" is translated once for every church.
 - **Coordinates as two columns:** `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`, with range checks, both set or both empty.
 - **Readable URLs:** a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras`).
 - **Images stored in PostgreSQL** behind a storage interface, served at a stable URL (`/api/images/{id}`). Deleting a church deletes its images in the same transaction. One cover image plus one gallery; each image has alt text and an optional caption ("Youth meeting"). The dashboard converts uploads to WebP and strips their metadata in the browser.
