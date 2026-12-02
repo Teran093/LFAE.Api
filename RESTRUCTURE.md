@@ -29,7 +29,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | ---------------------------------------------------------------------------------------------------------- | ------------------------- |
 | 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`)          |
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`)          |
-| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.1** |
+| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.2** |
 | 4. Sessions (request cache off, cleanup-cron off, 8 h / 30 days, revoke)                                   | Pending                   |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending                   |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending                   |
@@ -39,50 +39,24 @@ that pace when resuming: one part at a time, and pause before the next.
 
 Step 3, in parts:
 
-| Part | What                                              | What for                                                                     |
-| ---- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      |
-| 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               |
-| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            |
-| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting |
-| 3.5  | Google settings                                   | `application.properties` and `.env`; needs the Google OAuth dev client       |
+| Part | What                                              | What for                                                                     | State            |
+| ---- | ------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
+| 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      | Done (`d44ac09`) |
+| 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | **Next**         |
+| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Pending          |
+| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Pending          |
+| 3.5  | Google settings                                   | `application.properties` and `.env`; needs the Google OAuth dev client       | Pending          |
 
-### Part 3.1, where it stands
+How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
+explains each step, reviews it, runs `./mvnw test`, updates this file and commits.
 
-Isaac started the files (committed as a WIP so he can continue on another machine). Still to do:
+Carried over from part 3.1:
 
-- `RoleConverter.convertToEntityAttribute` calls `Role.valueOf(dbData)`: with `'owner'` it throws.
-  Use `Role.fromDbValue(dbData)`.
-- `User`:
-  - The id field is `Id`: rename it to `id` (Java fields are camelCase; JPA would also read the
-    property as `Id`).
-  - `lastLoginAt` is mapped to `created_by`: it must be `last_login_at`.
-  - Missing fields: `createdAt` (`created_at`, `nullable = false, updatable = false`), `createdBy`
-    (`created_by`, `UUID`, `updatable = false`), `updatedAt` (`updated_at`, `nullable = false`),
-    `updatedBy` (`updated_by`, `UUID`).
-  - Missing: the `protected User() {}` constructor for JPA, and
-    `public User(String email, String displayName, Role role, UUID createdBy, Instant now)`, which
-    calls `setEmail(email)` and sets `createdAt`, `updatedAt` to `now` and `updatedBy` to `createdBy`.
-  - Missing: `setEmail` that stores `email.trim().toLowerCase(Locale.ROOT)`; getters for all
-    fields; setters for `googleSubject`, `displayName`, `role`, `active`, `lastLoginAt`,
-    `updatedAt`, `updatedBy` (none for `id`, `createdAt`, `createdBy`); a one-line Javadoc on the
-    class.
-- `repositories/UserRepository.java`, not started:
-
-  ```java
-  public interface UserRepository extends JpaRepository<User, UUID> {
-      Optional<User> findByGoogleSubject(String googleSubject);
-
-      Optional<User> findByEmail(String email);
-  }
-  ```
-
-  Derived queries: Spring Data writes the SQL from the method name. They are the two lookups of
-  the login (first by `sub`, then by email).
-
-- Check: `./mvnw test`. With `ddl-auto=validate`, `contextLoads` fails and names the column if the
-  entity and the table don't match (the WIP commit fails it until `User` is finished).
-- Then commit, and go on with part 3.2.
+- `User.setEmail` normalizes what is **stored**, not what is **searched**: callers of
+  `UserRepository.findByEmail` pass the email already trimmed and lowercased (`Locale.ROOT`), or
+  `Isaac@Example.com` finds nothing. Keep it in mind in part 3.3.
+- `./mvnw clean test` after part 3.1: 29 tests, 0 failures, on a database recreated from scratch
+  (`1, 2, 3.0, 3.1, 3.2`).
 
 ## Working agreements
 
