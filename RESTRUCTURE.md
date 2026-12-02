@@ -8,8 +8,11 @@
 ## Where we left off (2026-12-01)
 
 - Nothing of the churches module has been written yet: no branch, no migration, no code.
-- **Next step:** confirm the [proposals](#proposals-awaiting-confirmation), then create
-  `dev-churches` from this branch and start with the schema (`V3`).
+- All proposals were confirmed on 2026-12-02. The module order changed: users first.
+- The users and login design was decided on 2026-12-02 (see [Users and roles](#users-and-roles)).
+- **Next step:** decide where to deploy the API and the database (see
+  [Open questions](#open-questions)), then create `dev-users` from this branch and start with the
+  schema (`V3`).
 - The schema comes from the decisions below. The client's current church model
   (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
   was used as a reference for the fields; it is temporary and is not the target shape.
@@ -53,9 +56,47 @@ The migrations are now:
 
 ## Decisions
 
+### Branches
+
+- **One branch per module** (2026-12-02), created from this one (`dev-users`, then `dev-churches`, then events…), merged back here through a PR into this branch once tested, and a final PR of everything into `main`.
+  - Migrations can still be edited until the final PR into `main` (no deploy has data yet): if events need a change in `V4`, `V4` is changed instead of adding a fix script.
+  - One migration number per module, in order: `V3` for users, `V4` for churches (with images, meeting types and consents), `V5` for events. Two branches never use the same number.
+  - If `main` gets changes meanwhile (e.g. an urgent fix), they are brought into this branch before the next module's branch is created.
+
+### Users and roles
+
+- **Fixed roles in code** (2026-12-02), no configurable permission tables (5–15 users):
+  - `owner` (Isaac): everything, including granting or removing `admin`. Nobody can remove an owner's role or delete their account.
+  - `admin` (João): all content, the catalogs (languages, countries, meeting types) and users, except owners.
+  - `editor` (veterans): create, edit and delete churches, events and images. No users or catalogs.
+  - `contributor` (teenagers): create and edit events. No deleting, no churches.
+  - `church_manager` (church leaders and their assistants): edit only their own churches (`user_churches`, many to many), never create or delete them. Can create events for their churches: at most **3 upcoming events per church** (past events stop counting), set in the API configuration. The limit is per church, not per user, and events created by editors or admins don't count. The API answers with a clear error when it's reached. Accounts are created by an admin on request.
+- **Sign in with Google** (2026-12-02). Google only proves who the person is; our `users` table decides who can enter and with which role. An admin adds the person's email and role first; a valid Google account that isn't in `users` is rejected. Deactivating a user blocks them at once. People without Gmail can create a Google account with their usual email.
+- **Session cookie, not JWT** (2026-12-02): Spring Security's Google login, sessions stored in PostgreSQL (Spring Session JDBC, so restarting the API logs nobody out), an `HttpOnly` cookie and Spring's CSRF protection. Deactivating a user deletes their sessions, so it takes effect at once.
+  - A session ends after 8 hours without activity, and after 30 days at most.
+  - The API is served on the same site as the website (e.g. `api.lifeforall-europe.org`) so the cookie works with `SameSite=Lax`. The exact domain is decided with the deploy.
+  - "Sign out on every device" in each user's profile; admins can end any other user's sessions.
+- **`users` table** (2026-12-02): `id` (UUID), `email` (unique; what admins add and what is matched on login), `google_subject` (Google's stable account id, filled on the first login, so a later email change in Google still matches), `display_name` (written by the admin, not taken from Google), `role` (one per user; church managers' churches go in `user_churches`), `active` (deactivate instead of delete, so the activity log keeps who did what), `last_login_at`, `created_at`, `created_by`. No Google photo (a request to Google for nothing) and no preferred language yet (added with the dashboard's i18n).
+- **First owner:** on startup, if `users` has no owner, the API creates one from the `LFAE_BOOTSTRAP_OWNER_EMAIL` environment variable. Once an owner exists the variable is ignored. No email is written in the repository.
+- **Tests don't use Google:** they mock a user with each role (Spring Security test support).
+- **Google OAuth client:** Isaac's personal Google account for development. Before the first production deploy, create the Google Cloud project with a ministry account (see [Before merging](#before-merging)).
+- **Safety net instead of fewer permissions:** a trash and an activity log (2026-12-02).
+- **Trash:** churches and events have `deleted_at` and `deleted_by`; deleted records leave the public site and the dashboard's normal lists.
+  - Owners and admins see the trash, where they restore records or delete them for good.
+  - Anything in the trash for more than 90 days is deleted for good automatically, so unused personal data (church contacts) doesn't pile up. This applies only to deleted records: past events are never deleted, only hidden from the public site.
+  - A deleted church's images stay while it's in the trash and go when it's deleted for good.
+- **Activity log** (`activity_log`), written by the API itself: when, who (`user_id`), the action (`create`, `update`, `delete`, `restore`, `purge`, plus login and user actions), the target (type, id and its name at that moment, so the line still makes sense after a purge).
+  - Logged: content changes (churches, events, images, meeting types); user changes (adding, deactivating, role changes, church assignments, ending someone's sessions); logins, including rejected ones.
+  - No before/after values, so no copies of personal data end up there. Can be added if ever needed.
+  - Owners and admins see an "Activity" page (filter by user, record type or dates) and a "History" tab on each church and event.
+  - Nobody can edit or delete it from the dashboard, not even owners. Lines older than 2 years are deleted automatically.
+  - Deactivated users' lines stay, which is why users are deactivated, not deleted.
+- **Invitation letters** are managed by the event's church (church events) or by the conference's coordination team. They hold the names of the church leader or the coordinator, who always give consent.
+- **Postponed: per-event assignments** (`event_managers`, user ↔ event). They would let someone manage one event's invitation letters (e.g. the 2027 conference team) without a global role, and expire with the event. Not built until the feature is confirmed; until then, conference letters are managed by editors and admins.
+
 ### Order and scope
 
-- **Churches first, events after.** Events depend on churches (an event can take place at one), not the other way round.
+- **Users first, then churches, then events** (users moved first on 2026-12-02). With users first, `recorded_by`, `created_by` and `updated_by` can be required from day one, and the dashboard endpoints and their tests are protected from the start. Events depend on churches (an event can take place at one), not the other way round.
 - **API only for now.** The client is adapted once the API is reviewed and approved.
 - **Churches are entered by hand** from the dashboard. Migrations don't seed church data.
 
@@ -65,6 +106,34 @@ The migrations are now:
 - **Location:** city and country are required. Address and map position are optional: some churches meet in homes. A church without a map position shows up in lists and in the country filter, but has no marker on the map.
 - **Contact:** optional (contact name, email, phone). If a church has its own contact, it comes first. If it doesn't, the API returns `null` and the client shows the ministry's contact (staff@lifeforall-europe.org).
 - **Names** are written by the administrators, per language.
+- **Names live in `church_translations`** (2026-12-02), like languages and countries. The English
+  name (the API's default language) is required, with the usual fallback to it. A name that is the
+  same everywhere ("CODE – Torres Vedras") is entered once; a descriptive one ("Church in Gijón")
+  can be translated.
+- **Coordinates as two columns** (2026-12-02): `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`.
+  - Exact decimals (what the admin typed, no float rounding), about 11 cm of precision. They come out as JSON numbers, which Leaflet takes directly (`L.marker([lat, lng])`).
+  - Range checks (-90..90, -180..180), and both set or both empty.
+  - PostGIS only if "churches near me" searches are ever needed; it can be added from these columns.
+  - The dashboard accepts coordinates pasted from Google Maps ("39.091234, -9.258765") and splits them into the two fields.
+- **Readable URLs** (2026-12-02): a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras` instead of `/churches/3f2a9c1e-…`).
+  - One slug for every language: the URL never changes with the language.
+  - Generated from the city (or the name), editable by admins; the dashboard warns that old links stop working.
+  - Format checked in the database: `^[a-z0-9]+(-[a-z0-9]+)*$`. Accents are removed when generating it ("Gijón" → `gijon`).
+  - Two churches in the same city: the dashboard suggests one from the name (`madrid-centro`); the API rejects duplicates with a clear error.
+  - The public endpoint looks churches up by slug (`GET /api/churches/{slug}`); dashboard endpoints use the UUID, so editing a slug breaks nothing there.
+  - No redirects from old slugs for now (it would need a history table); added only if it's ever needed.
+  - Whether events get slugs too (e.g. from the title) is decided with events.
+- **Images stored in PostgreSQL** (2026-12-02):
+  - No leftover files: deleting a church deletes its images in the same transaction. No hosting lock-in: they live wherever the database lives and are included in its backups. Size is fine (about 15 churches × 10 photos × 200 KB ≈ 30 MB).
+  - Served at a stable URL (`/api/images/{id}`) behind a storage interface. Moving to R2, S3 or similar later only swaps that implementation; the URLs keep working.
+  - Generic tables that events can reuse: `images` (type, width, height, size), `image_data` (the bytes, so listing metadata doesn't load them), `image_translations` (alt text and caption per language) and `church_images` (`church_id`, `image_id`, `kind` = `cover` / `gallery`, `position` for the gallery order). Events add their own `event_images` later.
+  - One optional cover image (without one, the client shows a generic ministry photo) plus one gallery that mixes photos of the church and of its meetings.
+  - Alt text is required in English and describes the scene, never naming people; the caption ("Youth meeting") is optional. Both are translatable.
+  - The dashboard converts uploads to WebP and strips their metadata (GPS included) in the browser. The API accepts WebP only, checking the file's first bytes, not just the declared `Content-Type`.
+  - Limits: 2 MB per image; at most 1920px wide for the cover and 1200px for the gallery; about 20 photos per gallery.
+  - An image never changes: replacing one creates a new id. So it's served with `Cache-Control: public, max-age=31536000, immutable`.
+  - Width and height are stored, because the client needs them for `NgOptimizedImage` and to avoid layout shifts.
+  - Church images are not stored in the client.
 - **Meetings:** weekday and time. A church can have several, including weekly meetings of its own (not only the main service).
 - **Meeting types are a catalog** (`meeting_types` + `meeting_type_translations`). Each meeting (`church_meetings`) belongs to one church and has a type, a weekday and a time, so "Youth meeting" is written and translated once for every church.
   - Meetings are managed inside each church in the dashboard. The type is picked from a dropdown that can also create a new type on the spot.
@@ -75,30 +144,45 @@ The migrations are now:
 - **An event takes place at a church (`church_id`) or at its own place** (e.g. a rented venue), never both. A database check enforces it.
 - **One location per event.** An event held in several places is entered as one event per place. Grouping them (an `event_series` table) is added only if it's ever needed.
 - **The location shape is designed once**, in churches, and events reuse it.
+- **"Duplicate" button** in the dashboard: copies an event (place, description, images) so only the dates change, e.g. next year's conference from this year's.
+- **No `venues` table** (2026-12-02): rented venues rarely repeat. An event's own place lives in its
+  own columns. If a place starts repeating, the dashboard can first offer to copy the location of a
+  previous event (no new table). A `venues` table is added only if that falls short; since events
+  and churches share the location shape, moving the columns to it is a simple migration.
+
+### Maps
+
+- **Leaflet is allowed** (2026-12-02, agreed with João). It replaces the client's rule against
+  Leaflet and third-party map requests. When the client is adapted:
+  - Update the client's `CLAUDE.md` (it still forbids Leaflet).
+  - The tile server receives the visitor's IP: name it in the privacy policy, or load the map only
+    after the visitor asks for it (like Turnstile on the contact form).
+  - Check the tile provider's usage policy (OpenStreetMap's public tiles don't allow heavy use).
+
+### Contacts
+
+- **Consent for the current church contacts has been given** (2026-12-02). They are recorded with
+  the date they're entered and a note like "Consent given before the website".
+- **One generic `consents` table, no consent module yet** (2026-12-02):
+  - Columns: `id`, `purpose`, `given_at` (when the person gave it), `note` (how, or where the proof is kept: "Signed form, Torres Vedras office folder"), `recorded_at`, `recorded_by` (the user who recorded it) and `withdrawn_at` (nullable).
+  - `purpose` is a closed list; today only `church_contact`. Not every use of personal data needs consent (GDPR has other legal bases, e.g. event sign-ups), so this table doesn't cover those.
+  - One FK column per target (today only `church_id`), with a check that matches it to the `purpose`. Not `target_type` + `target_id`, which can't have foreign keys.
+  - A church's contact (name, email or phone) requires a current consent (the latest row not withdrawn); the API rejects it otherwise. Changing the email or phone adds a new row; fixing a typo in the name doesn't.
+  - Removing a contact deletes its data from the church and sets `withdrawn_at`, so there is a record that it was published with permission and when it stopped.
+  - Managed where it's used (inside the church form). Nothing of it is shown on the public site.
+  - Later: a central "Consents" page once there are 2–3 purposes (it will also need who gave each consent, to answer GDPR access requests), and optional proof files (PDF or image) once the dashboard has login, in their own table and never served publicly.
+  - How long to keep proof after a withdrawal: ask whoever handles data protection for the ministry.
 
 ## Proposals awaiting confirmation
 
-- **Church names in the translations table**, required in the default language, with the usual fallback to it. A name that is the same everywhere ("CODE – Torres Vedras") is entered once; a descriptive one ("Church in Gijón") can be translated.
-- **Coordinates as two columns:** `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`.
-  - Exact decimals (what the admin typed, no float rounding), about 11 cm of precision. They come out as JSON numbers, which any map library takes (`L.marker([lat, lng])` in Leaflet).
-  - Range checks (-90..90, -180..180), and both set or both empty.
-  - PostGIS only if "churches near me" searches are ever needed; it can be added from these columns.
-- **Readable URLs:** a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras` instead of `/churches/3f2a9c1e-…`). Generated from the city or the name, editable by admins; the dashboard warns that old links stop working.
-- **Images stored in PostgreSQL** (bytes in their own table, so listing metadata doesn't load them):
-  - No leftover files: deleting a church deletes its images in the same transaction.
-  - No hosting lock-in (Cloudflare may not stay): they live wherever the database lives and are included in its backups.
-  - Not throwaway: they are served at a stable URL (`/api/images/{id}`, with cache headers) behind a storage interface. Moving to R2, S3 or similar later only swaps that implementation; the URLs keep working.
-  - Size is fine: about 15 churches × 10 WebP photos × 200 KB ≈ 30 MB.
-  - Church images are not stored in the client.
-  - One cover image (page headers show a single photo) plus **one gallery** that mixes photos of the church and of its meetings. Each image has alt text (required in the default language; describes the scene, never names people) and an optional caption ("Youth meeting"), both translatable.
-  - The dashboard converts uploads to WebP and strips their metadata (GPS included) in the browser, before sending them. The API checks the type and size.
-- **Branches:** one branch per module created from this one (`dev-churches`, then events…), merged back here through a PR into this branch once tested, and a final PR of everything into `main`.
-
 ## Open questions
 
-- Do rented venues repeat often? If so, a `venues` table could make sense. For now there is none.
-- Map library: Leaflet was suggested, but the client's `CLAUDE.md` forbids Leaflet and map requests to third parties (the overview map is an inline SVG, the street maps are images). Leaflet loads tiles from outside servers, which touches the privacy policy. A large change that undoes João's work: discuss it with him. The coordinates format doesn't depend on it.
-- Publishing a person's phone or email as a church contact needs that person's consent.
+- **Ask João:** will church leaders (and their assistants) get dashboard access (`church_manager`)?
+  The design assumes yes until he answers.
+- **Where to deploy the API and the database** (the old site was on Hostinger; the client is on
+  Cloudflare Workers). Low budget, nothing enterprise. To be decided after the login design.
+- **Ask João:** will the conference coordination team need its own access to invitation letters
+  (per-event assignments, `event_managers`)?
 
 ## Archived work (reference only)
 
@@ -125,5 +209,6 @@ docker compose up -d
 ## Before merging
 
 - [ ] Delete this file.
+- [ ] Before the first production deploy: Google Cloud project (OAuth client) owned by a ministry account, with Isaac and João as owners; swap the client id and secret in the configuration.
 - [ ] Every clone recreates its local database (see above).
 - [ ] From the merge on, applied migrations are never edited again: changes go in new scripts (`V3`, `V4`…), as `CLAUDE.md` says.
