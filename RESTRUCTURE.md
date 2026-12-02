@@ -131,7 +131,7 @@ The migrations are now:
   - Served from a public R2 bucket on its own subdomain (`images.lifeforall-europe.org`), cached by Cloudflare. Not through the Worker: each image would count against its daily request limit.
   - Behind a storage interface in the API, so another S3-compatible storage only swaps that implementation.
   - No leftover files: when a church is deleted for good (from the trash, by hand or after 90 days), its rows are deleted first and its files right after the commit. If deleting a file fails, a weekly job deletes the files in R2 that no row in `images` points to.
-  - Size is fine: about 200 MB in the first years, against R2's free 10 GB.
+  - Size is fine (estimated 2026-12-02): R2 holds about 0.85 GB the first year (church and event photos, invitation letters as PDF, database copies) and grows about 0.45 GB a year, against the free 10 GB. The database holds only text: about 50–60 MB after several years, against the free 1 GB. The large conference albums stay in Google Drive (`/photo-gallery`). Invitation letters, if stored as files, go to R2, never to the database.
   - Generic tables that events can reuse: `images` (R2 key, type, width, height, size), `image_translations` (alt text and caption per language) and `church_images` (`church_id`, `image_id`, `kind` = `cover` / `gallery`, `position` for the gallery order). Events add their own `event_images` later.
   - One optional cover image (without one, the client shows a generic ministry photo) plus one gallery that mixes photos of the church and of its meetings.
   - Alt text is required in English and describes the scene, never naming people; the caption ("Youth meeting") is optional. Both are translatable.
@@ -194,7 +194,7 @@ This replaces the VPS recommendation in [docs/deployment-options.md](docs/deploy
 - **Deploy pipeline:** a GitHub Action runs the tests, builds the native image, starts it and checks
   it, pushes it to Artifact Registry (keep only the last 3 images, to stay in the free 0.5 GB) and
   deploys it to Cloud Run. Flyway applies the migrations on startup.
-- **Backups:** Neon's own restore history, plus a weekly GitHub Action that runs `pg_dump` into R2.
+- **Backups:** Neon's own restore history, plus a weekly GitHub Action that runs `pg_dump` into R2. An R2 lifecycle rule keeps the last 12 weeks.
 - **Safety limits:** Neon's compute capped at 0.25 CU (autoscaling up to 2 CU would use the 100
   hours 8 times faster); a Google Cloud budget alert at 1 € (Google has no hard spending cap). When
   Workers or Neon run out of their free plan they stop instead of charging; Cloud Run and R2 charge
