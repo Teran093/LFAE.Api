@@ -11,10 +11,9 @@
 - All proposals were confirmed on 2026-12-02. The module order changed: users first.
 - The users and login design was decided on 2026-12-02 (see [Users and roles](#users-and-roles)).
 - João answered the deck on 2026-12-02: no budget, no time to maintain a server, fewer roles. The
-  roles, the images and the deployment were changed to fit (see [Deployment](#deployment)). His
-  reply to the new plan is pending.
-- **Next step:** once João agrees, create `dev-users` from this branch and start with the schema
-  (`V3`).
+  roles, the images and the deployment were changed to fit (see [Deployment](#deployment)). The
+  new plan was approved on 2026-12-02.
+- **Next step:** create `dev-users` from this branch and start with the schema (`V3`).
 - The schema comes from the decisions below. The client's current church model
   (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
   was used as a reference for the fields; it is temporary and is not the target shape.
@@ -167,7 +166,7 @@ The migrations are now:
 
 ### Deployment
 
-Decided 2026-12-02, pending João's agreement. João's limits: **no budget, and nobody has time to
+Decided and approved 2026-12-02. João's limits: **no budget, and nobody has time to
 maintain a server**. Isaac covers up to 10 €/month himself if something has to be paid. Leaving the
 API and PostgreSQL for a Cloudflare-only setup (D1, Cloudflare Access) was considered and rejected:
 it would limit the product too much.
@@ -254,7 +253,6 @@ domain 16.99 €/year, renews 2027-04-10).
 
 ## Open questions
 
-- **João's reply to the new deployment plan** (sent 2026-12-02): managed free plans, three roles.
 - João is checking whether the ministry has nonprofit status. Nothing is planned around it.
 
 ## Archived work (reference only)
