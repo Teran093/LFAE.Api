@@ -116,6 +116,15 @@ The migrations are now:
   - **The session cookie has no `Domain`** (host-only, `Path=/`), so it isn't sent to `images.lifeforall-europe.org` or any other subdomain.
   - **Several devices at once, no limit**: each device has its own session; "Sign out on every device" ends them all.
   - **CSRF applies to every `POST`, `PUT`, `PATCH` and `DELETE`** except `POST /api/internal/housekeeping`, which uses no cookie (it's called by a GitHub Action with its own token).
+  - **First owner, in detail** (reviewed 2026-12-02). On every startup, in one transaction:
+    - An owner already exists → the variable is ignored.
+    - No owner and the variable is empty → the API starts and logs a warning (nobody can sign in yet). The first-deploy checks catch it.
+    - No owner and the variable is set → it creates the user: email in lowercase, role `owner`, active, `created_by` empty, `display_name` from the part before the `@` (renamed later from the dashboard). Logs `create` in `activity_log` with no `user_id` (the system did it).
+    - The email already belongs to a user (e.g. after restoring a backup with no owner) → that user becomes an active owner instead of creating a second one, and `role_change` is logged.
+    - Not a valid email → the API doesn't start: it's a configuration mistake.
+    - Two instances starting at once: the unique email stops the second one, which ignores the error.
+    - The email isn't written to the logs, only the new user's id.
+  - **Owners can't be deactivated** either, only renamed, so the dashboard can never be left without an active owner. If an owner ever leaves, the other one removes them by hand in the database (to be written in the "what to do if…" guide).
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
