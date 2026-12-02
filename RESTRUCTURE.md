@@ -63,6 +63,7 @@ The migrations are now:
 - **One branch per module** (2026-12-02), created from this one (`dev-users`, then `dev-churches`, then events…), merged back here through a PR into this branch once tested, and a final PR of everything into `main`.
   - Migrations can still be edited until the final PR into `main` (no deploy has data yet): if events need a change in `V4`, `V4` is changed instead of adding a fix script.
   - One migration number per module, in order: `V3` for users, `V4` for churches (with images, meeting types and consents), `V5` for events. Two branches never use the same number.
+  - Inside a module, one file per topic with sub-versions (2026-12-02): `V3_0__create_users_table.sql`, `V3_1__create_activity_log_table.sql`, `V3_2__create_spring_session_tables.sql`. Flyway reads `_` as a dot and orders `3.0 < 3.1 < 3.2 < 4`, so a table goes after the ones it references. The first file is `V3_0`, not `V3`, so file explorers list them in the same order (they sort `_` after digits).
   - If `main` gets changes meanwhile (e.g. an urgent fix), they are brought into this branch before the next module's branch is created.
 - **Users and deployment are separate branches** (2026-12-02). `dev-users` is built and tested entirely on a local machine; everything needed to run in production goes in `dev-deploy`, created after `dev-users` is merged here and before `dev-churches`, so the riskiest part (the native image with Spring Security) is proven before more modules are built on it. `dev-deploy` adds no migration.
 
@@ -180,6 +181,7 @@ The migrations are now:
 - **Activity log** (`activity_log`), written by the API itself: when, who (`user_id`), the action (`create`, `update`, `delete`, `restore`, `purge`, plus login and user actions), the target (type, id and its name at that moment, so the line still makes sense after a purge).
   - Logged: content changes (churches, events, images, meeting types); user changes (adding, deactivating, role changes, ending someone's sessions); logins, including rejected ones.
   - No before/after values, so no copies of personal data end up there. Can be added if ever needed.
+  - `target_id` is text (`VARCHAR(36)`), not `UUID` (2026-12-02): languages are logged too, and their id is their code (`es`). A UUID fits exactly in 36 characters.
   - Owners see an "Activity" page (filter by user, record type or dates) and a "History" tab on each church and event.
   - Nobody can edit or delete it from the dashboard, not even owners. Lines older than 2 years are deleted automatically.
   - Deactivated users' lines stay, which is why users are deactivated, not deleted.
