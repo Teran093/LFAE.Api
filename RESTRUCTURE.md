@@ -10,9 +10,11 @@
 - Nothing of the churches module has been written yet: no branch, no migration, no code.
 - All proposals were confirmed on 2026-12-02. The module order changed: users first.
 - The users and login design was decided on 2026-12-02 (see [Users and roles](#users-and-roles)).
-- **Next step:** decide where to deploy the API and the database (see
-  [Open questions](#open-questions)), then create `dev-users` from this branch and start with the
-  schema (`V3`).
+- João answered the deck on 2026-12-02: no budget, no time to maintain a server, fewer roles. The
+  roles, the images and the deployment were changed to fit (see [Deployment](#deployment)). His
+  reply to the new plan is pending.
+- **Next step:** once João agrees, create `dev-users` from this branch and start with the schema
+  (`V3`).
 - The schema comes from the decisions below. The client's current church model
   (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
   was used as a reference for the fields; it is temporary and is not the target shape.
@@ -65,35 +67,35 @@ The migrations are now:
 
 ### Users and roles
 
-- **Fixed roles in code** (2026-12-02), no configurable permission tables (5–15 users):
-  - `owner` (Isaac and João, 2026-12-02): everything, including granting or removing `admin`. Nobody can remove an owner's role or delete their account. Two owners so the dashboard never depends on one person: only an owner can appoint admins.
-  - `admin` (people the owners choose): all content, the catalogs (languages, countries, meeting types) and users, except owners.
+- **Three fixed roles in code** (cut from five on 2026-12-02 after João's reply), no configurable permission tables:
+  - `owner` (Isaac and João): everything, including users, roles, the catalogs (languages, countries, meeting types), the trash and the activity log. Nobody can remove an owner's role or delete their account. Two owners so the dashboard never depends on one person.
   - `editor` (veterans): create, edit and delete churches, events and images. No users or catalogs.
-  - `contributor` (teenagers): create and edit events. No deleting, no churches.
-  - `church_manager` (church leaders and their assistants): edit only their own churches (`user_churches`, many to many), never create or delete them. Can create events for their churches: at most **3 upcoming events per church** (past events stop counting), set in the API configuration. The limit is per church, not per user, and events created by editors or admins don't count. The API answers with a clear error when it's reached. Accounts are created by an admin on request.
+  - `contributor` (youths): create and edit events. No deleting, no churches.
+  - Dropped: `admin` (owners do its job) and `church_manager` (João: church leaders won't use the dashboard, and church info is kept up to date by LFA). So no `user_churches` table and no per-church event limit.
+  - Each youth gets their own account, not a shared one: it costs the same, the activity log knows who did what, and removing one person doesn't mean changing a shared password.
 - **Technical settings get their own permission, not a role** (2026-12-02). If the dashboard ever has complex or risky settings (ones that could break the site), they are gated by a permission given to specific people, independent of the role. At first only Isaac has it, and he decides whether others (João included) can see or change those settings. Not built until such settings exist: then it's a column or a small table, nothing to redo.
-- **Sign in with Google** (2026-12-02). Google only proves who the person is; our `users` table decides who can enter and with which role. An admin adds the person's email and role first; a valid Google account that isn't in `users` is rejected. Deactivating a user blocks them at once. People without Gmail can create a Google account with their usual email.
+- **Sign in with Google** (2026-12-02). Google only proves who the person is; our `users` table decides who can enter and with which role. An owner adds the person's email and role first; a valid Google account that isn't in `users` is rejected. Deactivating a user blocks them at once. People without Gmail can create a Google account with their usual email.
 - **Session cookie, not JWT** (2026-12-02): Spring Security's Google login, sessions stored in PostgreSQL (Spring Session JDBC, so restarting the API logs nobody out), an `HttpOnly` cookie and Spring's CSRF protection. Deactivating a user deletes their sessions, so it takes effect at once.
   - A session ends after 8 hours without activity, and after 30 days at most.
-  - The API is served on the same site as the website (e.g. `api.lifeforall-europe.org`) so the cookie works with `SameSite=Lax`. The exact domain is decided with the deploy.
-  - "Sign out on every device" in each user's profile; admins can end any other user's sessions.
-- **`users` table** (2026-12-02): `id` (UUID), `email` (unique; what admins add and what is matched on login), `google_subject` (Google's stable account id, filled on the first login, so a later email change in Google still matches), `display_name` (written by the admin, not taken from Google), `role` (one per user; church managers' churches go in `user_churches`), `active` (deactivate instead of delete, so the activity log keeps who did what), `last_login_at`, `created_at`, `created_by`. No Google photo (a request to Google for nothing) and no preferred language yet (added with the dashboard's i18n).
+  - The website's Worker forwards `/api/**` to the API, so the API is on the same origin as the website: the cookie works with `SameSite=Lax` and there is no CORS (see [Deployment](#deployment)).
+  - "Sign out on every device" in each user's profile; owners can end any other user's sessions.
+- **`users` table** (2026-12-02): `id` (UUID), `email` (unique; what owners add and what is matched on login), `google_subject` (Google's stable account id, filled on the first login, so a later email change in Google still matches), `display_name` (written by the owner, not taken from Google), `role` (one per user), `active` (deactivate instead of delete, so the activity log keeps who did what), `last_login_at`, `created_at`, `created_by`. No Google photo (a request to Google for nothing) and no preferred language yet (added with the dashboard's i18n).
 - **First owner:** on startup, if `users` has no owner, the API creates one from the `LFAE_BOOTSTRAP_OWNER_EMAIL` environment variable. Once an owner exists the variable is ignored. No email is written in the repository.
 - **Tests don't use Google:** they mock a user with each role (Spring Security test support).
 - **Google OAuth client:** Isaac's personal Google account for development. Before the first production deploy, create the Google Cloud project with a ministry account (see [Before merging](#before-merging)).
 - **Safety net instead of fewer permissions:** a trash and an activity log (2026-12-02).
 - **Trash:** churches and events have `deleted_at` and `deleted_by`; deleted records leave the public site and the dashboard's normal lists.
-  - Owners and admins see the trash, where they restore records or delete them for good.
+  - Owners see the trash, where they restore records or delete them for good.
   - Anything in the trash for more than 90 days is deleted for good automatically, so unused personal data (church contacts) doesn't pile up. This applies only to deleted records: past events are never deleted, only hidden from the public site.
   - A deleted church's images stay while it's in the trash and go when it's deleted for good.
 - **Activity log** (`activity_log`), written by the API itself: when, who (`user_id`), the action (`create`, `update`, `delete`, `restore`, `purge`, plus login and user actions), the target (type, id and its name at that moment, so the line still makes sense after a purge).
-  - Logged: content changes (churches, events, images, meeting types); user changes (adding, deactivating, role changes, church assignments, ending someone's sessions); logins, including rejected ones.
+  - Logged: content changes (churches, events, images, meeting types); user changes (adding, deactivating, role changes, ending someone's sessions); logins, including rejected ones.
   - No before/after values, so no copies of personal data end up there. Can be added if ever needed.
-  - Owners and admins see an "Activity" page (filter by user, record type or dates) and a "History" tab on each church and event.
+  - Owners see an "Activity" page (filter by user, record type or dates) and a "History" tab on each church and event.
   - Nobody can edit or delete it from the dashboard, not even owners. Lines older than 2 years are deleted automatically.
   - Deactivated users' lines stay, which is why users are deactivated, not deleted.
 - **Invitation letters** are managed by the event's church (church events) or by the conference's coordination team. They hold the names of the church leader or the coordinator, who always give consent.
-- **Postponed: per-event assignments** (`event_managers`, user ↔ event). They would let someone manage one event's invitation letters (e.g. the 2027 conference team) without a global role, and expire with the event. Not built until the feature is confirmed; until then, conference letters are managed by editors and admins.
+- **Dropped: per-event assignments** (`event_managers`). João (2026-12-02): the conference team doesn't need its own access. Conference letters are managed by editors and owners.
 
 ### Order and scope
 
@@ -106,27 +108,31 @@ The migrations are now:
 - **Work and mission centres are churches**, told apart by a `type` column (`church` / `mission_center`).
 - **Location:** city and country are required. Address and map position are optional: some churches meet in homes. A church without a map position shows up in lists and in the country filter, but has no marker on the map.
 - **Contact:** optional (contact name, email, phone). If a church has its own contact, it comes first. If it doesn't, the API returns `null` and the client shows the ministry's contact (staff@lifeforall-europe.org).
-- **Names live in `church_translations`** (2026-12-02), like languages and countries, written by the administrators per language. The English
+- **Names live in `church_translations`** (2026-12-02), like languages and countries, written by owners and editors per language. The English
   name (the API's default language) is required, with the usual fallback to it. A name that is the
   same everywhere ("CODE – Torres Vedras") is entered once; a descriptive one ("Church in Gijón")
   can be translated.
 - **Coordinates as two columns** (2026-12-02): `latitude NUMERIC(8,6)` and `longitude NUMERIC(9,6)`.
-  - Exact decimals (what the admin typed, no float rounding), about 11 cm of precision. They come out as JSON numbers, which Leaflet takes directly (`L.marker([lat, lng])`).
+  - Exact decimals (what was typed, no float rounding), about 11 cm of precision. They come out as JSON numbers, which Leaflet takes directly (`L.marker([lat, lng])`).
   - Range checks (-90..90, -180..180), and both set or both empty.
   - PostGIS only if "churches near me" searches are ever needed; it can be added from these columns.
   - The dashboard accepts coordinates pasted from Google Maps ("39.091234, -9.258765") and splits them into the two fields.
 - **Readable URLs** (2026-12-02): a UUID as the internal id plus a unique `slug` for the URL (`/churches/torres-vedras` instead of `/churches/3f2a9c1e-…`).
   - One slug for every language: the URL never changes with the language.
-  - Generated from the city (or the name), editable by admins; the dashboard warns that old links stop working.
+  - Generated from the city (or the name), editable by owners and editors; the dashboard warns that old links stop working.
   - Format checked in the database: `^[a-z0-9]+(-[a-z0-9]+)*$`. Accents are removed when generating it ("Gijón" → `gijon`).
   - Two churches in the same city: the dashboard suggests one from the name (`madrid-centro`); the API rejects duplicates with a clear error.
   - The public endpoint looks churches up by slug (`GET /api/churches/{slug}`); dashboard endpoints use the UUID, so editing a slug breaks nothing there.
   - No redirects from old slugs for now (it would need a history table); added only if it's ever needed.
   - Whether events get slugs too (e.g. from the title) is decided with events.
-- **Images stored in PostgreSQL** (2026-12-02):
-  - No leftover files: when a church is deleted for good (from the trash, by hand or after 90 days), its images are deleted in the same transaction. No hosting lock-in: they live wherever the database lives and are included in its backups. Size is fine (about 15 churches × 10 photos × 200 KB ≈ 30 MB).
-  - Served at a stable URL (`/api/images/{id}`) behind a storage interface. Moving to R2, S3 or similar later only swaps that implementation; the URLs keep working.
-  - Generic tables that events can reuse: `images` (type, width, height, size), `image_data` (the bytes, so listing metadata doesn't load them), `image_translations` (alt text and caption per language) and `church_images` (`church_id`, `image_id`, `kind` = `cover` / `gallery`, `position` for the gallery order). Events add their own `event_images` later.
+- **Image files in Cloudflare R2, their data in PostgreSQL** (2026-12-02; first decided as bytes in PostgreSQL, changed with the deployment):
+  - Why not PostgreSQL any more: every photo served would wake the API and the database and use Neon's monthly transfer. Served from R2, visits never touch the API.
+  - Upload: dashboard → API (checks it, see below) → R2 through its S3-compatible API, under a unique key (`churches/<uuid>.webp`). Then the row in `images` stores that key.
+  - Served from a public R2 bucket on its own subdomain (`images.lifeforall-europe.org`), cached by Cloudflare. Not through the Worker: each image would count against its daily request limit.
+  - Behind a storage interface in the API, so another S3-compatible storage only swaps that implementation.
+  - No leftover files: when a church is deleted for good (from the trash, by hand or after 90 days), its rows are deleted first and its files right after the commit. If deleting a file fails, a weekly job deletes the files in R2 that no row in `images` points to.
+  - Size is fine: about 200 MB in the first years, against R2's free 10 GB.
+  - Generic tables that events can reuse: `images` (R2 key, type, width, height, size), `image_translations` (alt text and caption per language) and `church_images` (`church_id`, `image_id`, `kind` = `cover` / `gallery`, `position` for the gallery order). Events add their own `event_images` later.
   - One optional cover image (without one, the client shows a generic ministry photo) plus one gallery that mixes photos of the church and of its meetings.
   - Alt text is required in English and describes the scene, never naming people; the caption ("Youth meeting") is optional. Both are translatable.
   - The dashboard converts uploads to WebP and strips their metadata (GPS included) in the browser. The API accepts WebP only, checking the file's first bytes, not just the declared `Content-Type`.
@@ -159,6 +165,75 @@ The migrations are now:
     after the visitor asks for it (like Turnstile on the contact form).
   - Check the tile provider's usage policy (OpenStreetMap's public tiles don't allow heavy use).
 
+### Deployment
+
+Decided 2026-12-02, pending João's agreement. João's limits: **no budget, and nobody has time to
+maintain a server**. Isaac covers up to 10 €/month himself if something has to be paid. Leaving the
+API and PostgreSQL for a Cloudflare-only setup (D1, Cloudflare Access) was considered and rejected:
+it would limit the product too much.
+
+Everything runs on managed free plans, so there is no server to update, patch or back up by hand.
+This replaces the VPS recommendation in [docs/deployment-options.md](docs/deployment-options.md).
+
+| Part               | Where                                                          | Free plan                                      |
+| ------------------ | -------------------------------------------------------------- | ---------------------------------------------- |
+| Website (SSR)      | Cloudflare Workers, as now                                     | 100,000 requests/day, 10 ms of CPU per request |
+| API (Spring Boot)  | Google Cloud Run (`europe-west1`), scales to zero when unused  | 2 M requests, 180,000 vCPU-seconds per month   |
+| PostgreSQL         | Neon (Frankfurt), suspends after 5 minutes without queries     | 1 GB, 100 CU-hours and 5 GB transfer per month |
+| Image files        | Cloudflare R2, public bucket on `images.lifeforall-europe.org` | 10 GB, 1 M writes and 10 M reads per month     |
+| Cached API answers | Workers KV                                                     | 100,000 reads and 1,000 writes per day         |
+
+- **The Worker forwards `/api/**` to Cloud Run** (same origin: no CORS, the session cookie just
+  works). It keeps the public answers (events, churches) in KV and deletes them when a write passes
+  through it, so visitors almost never wake the API or the database. Cloud Run and Neon usage
+  depends on how much the dashboard is used, not on the number of visitors.
+- **Cold starts:** the API is built as a **GraalVM native image** (Spring Boot AOT), which starts in
+  well under a second. Development stays on the normal JVM; only the deploy builds the native image.
+  Fallback if native gives trouble: the JVM with Cloud Run's startup CPU boost (a few seconds on the
+  first request after a pause, only felt in the dashboard).
+- **Deploy pipeline:** a GitHub Action runs the tests, builds the native image, starts it and checks
+  it, pushes it to Artifact Registry (keep only the last 3 images, to stay in the free 0.5 GB) and
+  deploys it to Cloud Run. Flyway applies the migrations on startup.
+- **Backups:** Neon's own restore history, plus a weekly GitHub Action that runs `pg_dump` into R2.
+- **Safety limits:** Neon's compute capped at 0.25 CU (autoscaling up to 2 CU would use the 100
+  hours 8 times faster); a Google Cloud budget alert at 1 € (Google has no hard spending cap). When
+  Workers or Neon run out of their free plan they stop instead of charging; Cloud Run and R2 charge
+  (cents) beyond it.
+- **Accounts** (Google Cloud, Neon, Cloudflare) are created with the ministry's Google account (see
+  [docs/google-account.md](docs/google-account.md)), with Isaac and João as members, so they don't
+  depend on one person.
+- **Database access:** Neon gives a normal PostgreSQL connection string (`sslmode=require`), so
+  DBeaver works. An open connection keeps the database awake and uses compute hours: disconnect when
+  done. Local development keeps the Docker database.
+- **Workers' CPU limit:** if Angular SSR needs more than the free 10 ms per request, move to Workers
+  Paid ($5/month, paid by Isaac). Check the CPU time in the Cloudflare dashboard when the proxy is
+  built.
+- **To write when deploying:** a short "what to do if…" guide (where to look when something breaks,
+  in which of the three providers).
+
+**Estimated cost per month** (assumptions: 3 pages per visitor, half of them rendered on request,
+bots doubling the traffic, 10 dashboard users):
+
+| Visitors per day | If SSR fits in the free CPU limit | If it doesn't |
+| ---------------- | --------------------------------- | ------------- |
+| 50 to 5,000      | ~1.42 € (the domain only)         | ~6 €          |
+| 30,000           | ~1.42 €, at the free limit        | ~6 €          |
+| 50,000           | ~6 €                              | ~6 €          |
+| 500,000          | ~8–10 €                           | ~8–10 €       |
+
+Today Hostinger costs ~8.40 €/month (Single Web Hosting 83.88 €/year, renews 2027-04-04; `.org`
+domain 16.99 €/year, renews 2027-04-10).
+
+**Hostinger:** keep the domain; cancel the hosting once the new site is live.
+
+- The hosting also serves the old site, the DNS (`dns-parking.com`) and the `staff@` mailbox (MX at
+  `mx1/mx2.hostinger.com`). Before cancelling:
+  - move the DNS to Cloudflare (only the nameservers change), copying every record;
+  - move the email to a free service (Cloudflare Email Routing to receive, sending as `staff@`
+    through Resend's SMTP, or Zoho Mail's free plan if still offered in Europe);
+  - export the mail stored at Hostinger.
+- **Turn off the hosting's automatic renewal before 2027-04-04**, or it charges 83.88 € again.
+
 ### Contacts
 
 - **Consent for the current church contacts has been given** (2026-12-02). They are recorded with
@@ -175,38 +250,8 @@ The migrations are now:
 
 ## Open questions
 
-- **Ask João:** will church leaders (and their assistants) get dashboard access (`church_manager`)?
-  The design assumes yes until he answers.
-- **Where to deploy the API and the database** (the old site was on Hostinger; the client is on
-  Cloudflare Workers). Low budget, nothing enterprise. Every option, with prices and sources, is in
-  [docs/deployment-options.md](docs/deployment-options.md). Summary (prices are rough, check them
-  before deciding):
-  - **A. A small VPS in the EU** (Hetzner, OVH or Hostinger's VPS), about 5–8 €/month, running the
-    same Docker Compose as local (API, PostgreSQL 18, Caddy for HTTPS). Cheapest without limits,
-    data stays in the EU. We maintain it: daily database backups sent off the server (Cloudflare
-    R2's free 10 GB), automatic security updates, the API behind Cloudflare's proxy
-    (`api.lifeforall-europe.org`, hides the server's IP), a free uptime monitor. João's security
-    knowledge fits the server hardening (firewall, SSH keys only).
-  - **B. Managed services** (API on Render, Koyeb, Fly.io…; database on Neon, Supabase…), about
-    10–25 €/month for usable plans, almost no maintenance. Free plans put the API to sleep (Spring
-    Boot takes about 30 s to wake up) and limit the database size.
-  - Recommendation: **A**, unless nobody can look after a server.
-  - **Ask João:** the monthly budget, and whether he and Isaac can maintain a server.
-- **Where the website goes** (2026-12-02). Workers was only used to try the site; keeping it isn't
-  required. Two paths, to discuss with João together with the budget:
-  1. **Everything on the VPS:** Angular SSR on Node next to the API and the database (about 4 GB of
-     RAM). The DNS stays at Hostinger (A records to the server; Caddy handles HTTPS). Needs porting
-     the client's `server.ts` and the contact form from Workers to Node and updating its `CLAUDE.md`.
-  2. **Website on Workers, API on the VPS** (recommended: the client is already built and tested
-     for Workers, contact form included). The free plan's 10 ms of CPU per request is likely too
-     little for Angular SSR, so plan for Workers Paid ($5/month); check the test deploy's logs for
-     error 1102 to confirm. Needs the domain's DNS on Cloudflare (free): only the
-     nameservers change, the domain stays registered at Hostinger, and the Hostinger mail keeps
-     working if its records (MX, SPF, DKIM) are copied before switching. It also lets the API sit
-     behind Cloudflare's proxy.
-  - With path 1, the database backups go to another off-server storage instead of Cloudflare R2.
-- **Ask João:** will the conference coordination team need its own access to invitation letters
-  (per-event assignments, `event_managers`)?
+- **João's reply to the new deployment plan** (sent 2026-12-02): managed free plans, three roles.
+- João is checking whether the ministry has nonprofit status. Nothing is planned around it.
 
 ## Archived work (reference only)
 
@@ -233,6 +278,7 @@ docker compose up -d
 ## Before merging
 
 - [ ] Delete this file.
-- [ ] Before the first production deploy: Google Cloud project (OAuth client) owned by a ministry account, with Isaac and João as owners; swap the client id and secret in the configuration.
+- [ ] Before the first production deploy: Google Cloud project (OAuth client and Cloud Run) owned by a ministry account, with Isaac and João as owners; swap the client id and secret in the configuration.
+- [ ] Before 2027-04-04: turn off the Hostinger hosting's automatic renewal (see [Deployment](#deployment)).
 - [ ] Every clone recreates its local database (see above).
 - [ ] From the merge on, applied migrations are never edited again: changes go in new scripts (`V3`, `V4`…), as `CLAUDE.md` says.

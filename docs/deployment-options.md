@@ -1,7 +1,8 @@
 # Deployment options
 
-Where the website (Angular SSR), the API (Spring Boot 4.1, Java 25) and the database (PostgreSQL 18) could run, on a low budget. Nothing is decided yet: the budget and who maintains a server are
-pending with João.
+**Superseded on 2026-12-02:** João has no budget and no time to maintain a server, so the plan is now
+managed free plans (Cloud Run, Neon, R2). See "Deployment" in `RESTRUCTURE.md`. This file is kept
+for the prices and sources of the other options.
 
 Prices were checked on 2026-12-02, mostly from third-party comparison sites, and several providers
 raised them during 2026. They are rough, usually without VAT: **check the provider's own pricing
