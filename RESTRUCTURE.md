@@ -180,7 +180,33 @@ The migrations are now:
 - **Ask João:** will church leaders (and their assistants) get dashboard access (`church_manager`)?
   The design assumes yes until he answers.
 - **Where to deploy the API and the database** (the old site was on Hostinger; the client is on
-  Cloudflare Workers). Low budget, nothing enterprise. To be decided after the login design.
+  Cloudflare Workers). Low budget, nothing enterprise. Every option, with prices and sources, is in
+  [docs/deployment-options.md](docs/deployment-options.md). Summary (prices are rough, check them
+  before deciding):
+  - **A. A small VPS in the EU** (Hetzner, OVH or Hostinger's VPS), about 5–8 €/month, running the
+    same Docker Compose as local (API, PostgreSQL 18, Caddy for HTTPS). Cheapest without limits,
+    data stays in the EU. We maintain it: daily database backups sent off the server (Cloudflare
+    R2's free 10 GB), automatic security updates, the API behind Cloudflare's proxy
+    (`api.lifeforall-europe.org`, hides the server's IP), a free uptime monitor. João's security
+    knowledge fits the server hardening (firewall, SSH keys only).
+  - **B. Managed services** (API on Render, Koyeb, Fly.io…; database on Neon, Supabase…), about
+    10–25 €/month for usable plans, almost no maintenance. Free plans put the API to sleep (Spring
+    Boot takes about 30 s to wake up) and limit the database size.
+  - Recommendation: **A**, unless nobody can look after a server.
+  - **Ask João:** the monthly budget, and whether he and Isaac can maintain a server.
+- **Where the website goes** (2026-12-02). Workers was only used to try the site; keeping it isn't
+  required. Two paths, to discuss with João together with the budget:
+  1. **Everything on the VPS:** Angular SSR on Node next to the API and the database (about 4 GB of
+     RAM). The DNS stays at Hostinger (A records to the server; Caddy handles HTTPS). Needs porting
+     the client's `server.ts` and the contact form from Workers to Node and updating its `CLAUDE.md`.
+  2. **Website on Workers, API on the VPS** (recommended: the client is already built and tested
+     for Workers, contact form included). The free plan's 10 ms of CPU per request is likely too
+     little for Angular SSR, so plan for Workers Paid ($5/month); check the test deploy's logs for
+     error 1102 to confirm. Needs the domain's DNS on Cloudflare (free): only the
+     nameservers change, the domain stays registered at Hostinger, and the Hostinger mail keeps
+     working if its records (MX, SPF, DKIM) are copied before switching. It also lets the API sit
+     behind Cloudflare's proxy.
+  - With path 1, the database backups go to another off-server storage instead of Cloudflare R2.
 - **Ask João:** will the conference coordination team need its own access to invitation letters
   (per-event assignments, `event_managers`)?
 
