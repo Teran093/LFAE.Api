@@ -66,11 +66,12 @@ The migrations are now:
 ### Users and roles
 
 - **Fixed roles in code** (2026-12-02), no configurable permission tables (5–15 users):
-  - `owner` (Isaac): everything, including granting or removing `admin`. Nobody can remove an owner's role or delete their account.
-  - `admin` (João): all content, the catalogs (languages, countries, meeting types) and users, except owners.
+  - `owner` (Isaac and João, 2026-12-02): everything, including granting or removing `admin`. Nobody can remove an owner's role or delete their account. Two owners so the dashboard never depends on one person: only an owner can appoint admins.
+  - `admin` (people the owners choose): all content, the catalogs (languages, countries, meeting types) and users, except owners.
   - `editor` (veterans): create, edit and delete churches, events and images. No users or catalogs.
   - `contributor` (teenagers): create and edit events. No deleting, no churches.
   - `church_manager` (church leaders and their assistants): edit only their own churches (`user_churches`, many to many), never create or delete them. Can create events for their churches: at most **3 upcoming events per church** (past events stop counting), set in the API configuration. The limit is per church, not per user, and events created by editors or admins don't count. The API answers with a clear error when it's reached. Accounts are created by an admin on request.
+- **Technical settings get their own permission, not a role** (2026-12-02). If the dashboard ever has complex or risky settings (ones that could break the site), they are gated by a permission given to specific people, independent of the role. At first only Isaac has it, and he decides whether others (João included) can see or change those settings. Not built until such settings exist: then it's a column or a small table, nothing to redo.
 - **Sign in with Google** (2026-12-02). Google only proves who the person is; our `users` table decides who can enter and with which role. An admin adds the person's email and role first; a valid Google account that isn't in `users` is rejected. Deactivating a user blocks them at once. People without Gmail can create a Google account with their usual email.
 - **Session cookie, not JWT** (2026-12-02): Spring Security's Google login, sessions stored in PostgreSQL (Spring Session JDBC, so restarting the API logs nobody out), an `HttpOnly` cookie and Spring's CSRF protection. Deactivating a user deletes their sessions, so it takes effect at once.
   - A session ends after 8 hours without activity, and after 30 days at most.
