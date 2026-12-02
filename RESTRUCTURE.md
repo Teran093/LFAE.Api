@@ -144,6 +144,13 @@ The migrations are now:
 
   - **The email can be fixed only until the first login** (typo when adding someone). Once linked to Google, it's kept up to date from Google, and the API rejects editing it (`EMAIL_MANAGED_BY_GOOGLE`).
   - **New error codes:** `UNAUTHORIZED` (401), `ACCESS_DENIED` (403), `USER_NOT_FOUND` (404), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `LAST_ACTIVE_OWNER`, `CANNOT_DEACTIVATE_SELF`, `EMAIL_MANAGED_BY_GOOGLE` (409), and the existing `VALIDATION_ERROR` (400). The client maps them in `ERROR_I18N_KEYS`.
+  - **Housekeeping, in detail** (reviewed 2026-12-02):
+    - Deletes `activity_log` lines older than 2 years and `spring_session` rows already expired. Later modules add their own jobs (the 90-day trash, R2's orphan files) to the same endpoint.
+    - Each job runs in its own transaction, so one failing doesn't undo the others; the answer lists what each one deleted (`{"activityLinesDeleted": 12, "sessionsDeleted": 40}`).
+    - Safe to call twice: a second call just deletes nothing.
+    - It doesn't log itself in `activity_log` (it would add a line every week for nothing). Trash purges will log one `purge` line per record, with no `user_id`.
+    - Token in `LFAE_HOUSEKEEPING_TOKEN`, at least 32 random characters. A missing or wrong token answers 401; no token configured answers 404. It never creates a session.
+    - Locally it's called by hand (`curl` with the token from `.env`).
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
@@ -368,15 +375,22 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
       GitHub).
 - [ ] Artifact Registry repository in `europe-west1` with a cleanup policy keeping the last 3
       images.
-- [ ] Weekly Actions: call `POST /api/internal/housekeeping` with its token; `pg_dump` into the
-      backups bucket.
+- [ ] Weekly Actions: call `POST /api/internal/housekeeping` with its token, straight to Cloud
+      Run's address (the Worker doesn't forward `/api/internal/**`); `pg_dump` into the backups
+      bucket. Both also runnable by hand (`workflow_dispatch`), with one retry.
+- [ ] Generate the housekeeping token (`openssl rand -base64 32`) and store it in Cloud Run and in
+      GitHub's secrets. To rotate it, change both.
+- [ ] If the repository is public, GitHub turns off scheduled workflows after 60 days without
+      commits (it emails a warning first): re-enable them from the Actions tab. Note it in the "what
+      to do if…" guide.
 - [ ] GitHub repository secrets for these Actions (Google identity provider and service account,
       Neon connection string for `pg_dump`, R2 backup token, housekeeping token).
 - [ ] The "what to do if…" guide, and update `CLAUDE.md` (the API is deployed).
 
 **5. Code in `LFAE.Client`, its own branch (code)**
 
-- [ ] The Worker forwards `/api/**` to Cloud Run and passes cookies and the original host.
+- [ ] The Worker forwards `/api/**` to Cloud Run and passes cookies and the original host. It
+      answers 404 to `/api/internal/**`, so those endpoints aren't reachable from the website.
 - [ ] KV cache for public answers, invalidated when a write passes through the Worker; KV binding
       in `wrangler.jsonc`.
 - [ ] Production `API_BASE_URL` (today `null`).
