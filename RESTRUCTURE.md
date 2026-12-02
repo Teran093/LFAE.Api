@@ -151,6 +151,16 @@ The migrations are now:
     - It doesn't log itself in `activity_log` (it would add a line every week for nothing). Trash purges will log one `purge` line per record, with no `user_id`.
     - Token in `LFAE_HOUSEKEEPING_TOKEN`, at least 32 random characters. A missing or wrong token answers 401; no token configured answers 404. It never creates a session.
     - Locally it's called by hand (`curl` with the token from `.env`).
+  - **Tests for `dev-users`** (reviewed 2026-12-02):
+    - **One table-driven security test** lists every endpoint with the status expected for each case (no session, `contributor`, `editor`, `owner`), so a route without a rule, or with the wrong one, fails. It also checks that an unknown `/api/dashboard/**` path is refused (the default is `denyAll`) and that a write without the CSRF token gets 403.
+    - **A test annotation of our own** (`@WithLfaeUser(role = …)`) puts our real principal (the user id and role) in the security context. Spring's `@WithMockUser` builds a different object, so the code that reads the user would fail.
+    - **Login rules:** unit tests of `LfaeOidcUserService` with made-up Google claims, one per case (matched by `sub`, linked by email, uppercase email, unverified, not registered, deactivated, linked to another account, email changed at Google). No call to Google.
+    - **Time comes from an injected `Clock`** (30-day limit, first owner), so tests set the date instead of waiting.
+    - **Repository tests** against the local PostgreSQL, like `LanguageTranslationRepositoryTest`: the `V3` constraints (role, lowercase and unique email, unique `google_subject`, `reason` only on `login_rejected`) and the housekeeping deletes.
+    - **A few integration tests** (`@SpringBootTest` with the local database) for what crosses Spring Session: ending all of a user's sessions deletes their rows, and a public request creates none.
+    - **No Testcontainers:** tests keep using the Docker database. The deploy pipeline (`dev-deploy`) gives the tests a PostgreSQL service container of the same version.
+    - Test data uses `example.com` emails only.
+    - **Not automated:** the real round trip to Google. The PR lists the manual steps (sign in, `/api/me`, a rejected account, checking the rows in DBeaver).
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
