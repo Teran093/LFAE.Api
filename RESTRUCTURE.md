@@ -374,6 +374,11 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 - [ ] R2 API tokens, one per job: the API (images bucket, read and write) and the backup Action
       (backups bucket, write only).
 - [ ] Workers KV namespace for the API cache.
+- [ ] Documentation site (see [Documentation site](#documentation-site)): connect the `LFAE.Docs`
+      repository with Workers Builds, custom domain `docs.lifeforall-europe.org`, and a Cloudflare
+      Access application in front of it (free Zero Trust plan, up to 50 people) that lets in only
+      the listed emails, with a one-time code sent by email. Cloudflare may ask for a card for Zero
+      Trust too.
 
 **4. Code in `dev-deploy` (code)**
 
@@ -444,6 +449,30 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 - [ ] Turn off the Hostinger hosting's automatic renewal (before 2027-04-04); keep the domain
       renewing (2027-04-10).
 
+### Documentation site
+
+Decided 2026-12-02 (Isaac): a private, user-friendly site for two audiences, in separate sections.
+
+- **Starlight** (Astro's documentation tool): search, sidebar, dark mode, Markdown pages. Built with
+  pnpm like the client.
+- **Its own repository, `LFAE.Docs`**, holding all the pages. No tokens between repositories: when
+  an API or client PR changes something worth documenting, a companion PR in `LFAE.Docs` updates the
+  pages, reviewed together. `CLAUDE.md` and `README.md` stay in each code repository (for working on
+  the code); the site explains, and links to the code where useful.
+- **Published on merge to `main`** by Cloudflare Workers Builds (like the client): no secret stored in
+  GitHub. Served on `docs.lifeforall-europe.org` behind Cloudflare Access, so only listed emails get
+  in. Owners keep that list by hand in Cloudflare; it's separate from the dashboard's users.
+- No AI on merge: the Claude Code GitHub Action is paid per use. Pages are written during the work,
+  in the PRs.
+- **Sections:**
+  - **Dashboard guide**, for the people who use it, with no technical words: signing in, what each
+    role can do, and one page per task (add an event, upload photos…) with screenshots. Written as
+    each dashboard feature is built.
+  - **Developers:** architecture, running everything locally, the API (security, errors, data),
+    the client, deployment and the "what to do if…" guide. **The decisions in this file move there
+    before it's deleted**, so they aren't lost with it.
+- Set up before `dev-users` starts, so its PR already comes with its pages.
+
 ### Contacts
 
 - **Consent for the current church contacts has been given** (2026-12-02). They are recorded with
@@ -486,7 +515,7 @@ docker compose up -d
 
 ## Before merging
 
-- [ ] Delete this file.
+- [ ] Move the decisions to the developers' section of `LFAE.Docs`, then delete this file.
 - [ ] In `dev-deploy`, before the first production deploy: Google Cloud project (OAuth client and Cloud Run) owned by a ministry account, with Isaac and João as owners; swap the client id and secret in the configuration.
 - [ ] Before 2027-04-04: turn off the Hostinger hosting's automatic renewal (see [Deployment](#deployment)).
 - [ ] Every clone recreates its local database (see above).
