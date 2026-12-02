@@ -69,7 +69,7 @@ The migrations are now:
 
 - **Three fixed roles in code** (cut from five on 2026-12-02 after João's reply), no configurable permission tables:
   - `owner` (Isaac and João): everything, including users, roles, the catalogs (languages, countries, meeting types), the trash and the activity log. Nobody can remove an owner's role or delete their account. Two owners so the dashboard never depends on one person.
-  - `editor` (veterans): create, edit and delete churches, events and images. No users or catalogs.
+  - `editor` (lead volunteers: young adults trusted with more responsibility than the youths): create, edit and delete churches, events and images. No users or catalogs.
   - `contributor` (youths): create and edit events. No deleting, no churches.
   - Dropped: `admin` (owners do its job) and `church_manager` (João: church leaders won't use the dashboard, and church info is kept up to date by LFA). So no `user_churches` table and no per-church event limit.
   - Each youth gets their own account, not a shared one: it costs the same, the activity log knows who did what, and removing one person doesn't mean changing a shared password.
