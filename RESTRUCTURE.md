@@ -81,6 +81,12 @@ The migrations are now:
 - **`users` table** (2026-12-02): `id` (UUID), `email` (unique; what owners add and what is matched on login), `google_subject` (Google's stable account id, filled on the first login, so a later email change in Google still matches), `display_name` (written by the owner, not taken from Google), `role` (one per user), `active` (deactivate instead of delete, so the activity log keeps who did what), `last_login_at`, `created_at`, `created_by`. No Google photo (a request to Google for nothing) and no preferred language yet (added with the dashboard's i18n).
 - **First owner:** on startup, if `users` has no owner, the API creates one from the `LFAE_BOOTSTRAP_OWNER_EMAIL` environment variable. Once an owner exists the variable is ignored. No email is written in the repository.
 - **Tests don't use Google:** they mock a user with each role (Spring Security test support).
+- **Taken while planning `dev-users`** (2026-12-02):
+  - **Dashboard endpoints live under `/api/dashboard/**`**, not `/api/admin/**`: the `admin` role no longer exists.
+  - **An owner can make someone else an owner, but nobody can remove the owner role.** That's how Isaac makes João an owner from the dashboard (the bootstrap variable only creates the first one).
+  - **Changing someone's role ends their sessions**, like deactivating them: the new role applies at once, and the API doesn't have to reload the role on every request.
+  - **Periodic jobs are triggered from outside**, not with `@Scheduled`: Cloud Run stops the API when there is no traffic, so a timer inside it wouldn't run. `POST /api/internal/housekeeping` (protected by a secret token) deletes old activity lines and expired sessions, and later the trash and R2's orphan files. A weekly GitHub Action calls it; the workflow comes with the deployment.
+  - **Login endpoints under `/api`** (`/api/oauth2/authorization/google`, `/api/login/oauth2/code/google`), so they pass through the Worker in production and through the dev proxy locally.
 - **Google OAuth client:** Isaac's personal Google account for development. Before the first production deploy, create the Google Cloud project with a ministry account (see [Before merging](#before-merging)).
 - **Safety net instead of fewer permissions:** a trash and an activity log (2026-12-02).
 - **Trash:** churches and events have `deleted_at` and `deleted_by`; deleted records leave the public site and the dashboard's normal lists.
