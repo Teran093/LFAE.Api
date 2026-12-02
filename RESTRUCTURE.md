@@ -273,7 +273,7 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 
 - [ ] Ministry Google account with `staff@lifeforall-europe.org`, as in
       [docs/google-account.md](docs/google-account.md). Turn on 2-step verification. Its codes
-      arrive at `staff@`, so that mailbox must keep receiving mail through the email move (step 6).
+      arrive at `staff@`, so that mailbox must keep receiving mail through the email move (step 7).
 - [ ] Google Cloud project, created with that account. Add Isaac's and João's personal accounts as
       owners.
 - [ ] Google Cloud billing account. **Cloud Run and Artifact Registry need a card on file even
