@@ -13,7 +13,8 @@
 - João answered the deck on 2026-12-02: no budget, no time to maintain a server, fewer roles. The
   roles, the images and the deployment were changed to fit (see [Deployment](#deployment)). The
   new plan was approved on 2026-12-02.
-- **Next step:** create `dev-users` from this branch and start with the schema (`V3`).
+- **Next step:** create `dev-users` from this branch and start with the schema (`V3`). The
+  deployment comes after it, in `dev-deploy` (see [Branches](#branches)).
 - The schema comes from the decisions below. The client's current church model
   (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
   was used as a reference for the fields; it is temporary and is not the target shape.
@@ -63,6 +64,23 @@ The migrations are now:
   - Migrations can still be edited until the final PR into `main` (no deploy has data yet): if events need a change in `V4`, `V4` is changed instead of adding a fix script.
   - One migration number per module, in order: `V3` for users, `V4` for churches (with images, meeting types and consents), `V5` for events. Two branches never use the same number.
   - If `main` gets changes meanwhile (e.g. an urgent fix), they are brought into this branch before the next module's branch is created.
+- **Users and deployment are separate branches** (2026-12-02). `dev-users` is built and tested entirely on a local machine; everything needed to run in production goes in `dev-deploy`, created after `dev-users` is merged here and before `dev-churches`, so the riskiest part (the native image with Spring Security) is proven before more modules are built on it. `dev-deploy` adds no migration.
+
+#### What goes in each branch
+
+| `dev-users` (local only)                                                                             | `dev-deploy`                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spring Security, the OAuth2 client, Spring Session JDBC                                              | GraalVM native image: build it, add the hints it needs, check login and sessions on it                                                                         |
+| `V3`: `users`, `activity_log`, Spring Session tables                                                 | Dockerfile and the deploy GitHub Action (tests, native build, smoke check, Artifact Registry keeping 3 images, Cloud Run)                                      |
+| Google login, sessions, CSRF, the 30-day limit                                                       | Production configuration: Neon connection, secrets in Cloud Run, forwarded headers so login redirects use the public domain                                    |
+| First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                        | Weekly GitHub Actions: call `/api/internal/housekeeping`, and `pg_dump` into R2                                                                                |
+| `/api/me`, `/api/dashboard/users`, `/api/dashboard/activity`, protecting `PUT /api/languages/{code}` | Accounts with the ministry's Google account: Google Cloud project, 1 € budget alert, production OAuth client, Neon (0.25 CU cap), R2 bucket and lifecycle rule |
+| `POST /api/internal/housekeeping` and its token                                                      | The "what to do if…" guide                                                                                                                                     |
+| Tests with mocked users of each role, no Google                                                      |                                                                                                                                                                |
+| Dev OAuth client (Isaac's personal account, `localhost` redirect URIs)                               |                                                                                                                                                                |
+
+- **Client side of the deployment** goes in its own `LFAE.Client` branch, together with `dev-deploy`: the Worker forwarding `/api/**` to Cloud Run, the KV cache and its invalidation, the production `API_BASE_URL`, and checking SSR's CPU time.
+- **Not in any branch:** moving Hostinger's DNS and email (see [Deployment](#deployment)). It's done by hand, before cancelling the hosting.
 
 ### Users and roles
 
@@ -87,7 +105,8 @@ The migrations are now:
   - **Changing someone's role ends their sessions**, like deactivating them: the new role applies at once, and the API doesn't have to reload the role on every request.
   - **Periodic jobs are triggered from outside**, not with `@Scheduled`: Cloud Run stops the API when there is no traffic, so a timer inside it wouldn't run. `POST /api/internal/housekeeping` (protected by a secret token) deletes old activity lines and expired sessions, and later the trash and R2's orphan files. A weekly GitHub Action calls it; the workflow comes with the deployment.
   - **Login endpoints under `/api`** (`/api/oauth2/authorization/google`, `/api/login/oauth2/code/google`), so they pass through the Worker in production and through the dev proxy locally.
-- **Google OAuth client:** Isaac's personal Google account for development. Before the first production deploy, create the Google Cloud project with a ministry account (see [Before merging](#before-merging)).
+- **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
+- **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
 - **Safety net instead of fewer permissions:** a trash and an activity log (2026-12-02).
 - **Trash:** churches and events have `deleted_at` and `deleted_by`; deleted records leave the public site and the dashboard's normal lists.
   - Owners see the trash, where they restore records or delete them for good.
@@ -286,7 +305,7 @@ docker compose up -d
 ## Before merging
 
 - [ ] Delete this file.
-- [ ] Before the first production deploy: Google Cloud project (OAuth client and Cloud Run) owned by a ministry account, with Isaac and João as owners; swap the client id and secret in the configuration.
+- [ ] In `dev-deploy`, before the first production deploy: Google Cloud project (OAuth client and Cloud Run) owned by a ministry account, with Isaac and João as owners; swap the client id and secret in the configuration.
 - [ ] Before 2027-04-04: turn off the Hostinger hosting's automatic renewal (see [Deployment](#deployment)).
 - [ ] Every clone recreates its local database (see above).
 - [ ] From the merge on, applied migrations are never edited again: changes go in new scripts (`V3`, `V4`…), as `CLAUDE.md` says.
