@@ -124,7 +124,7 @@ The migrations are now:
     - Not a valid email → the API doesn't start: it's a configuration mistake.
     - Two instances starting at once: the unique email stops the second one, which ignores the error.
     - The email isn't written to the logs, only the new user's id.
-  - **Owners can't be deactivated** either, only renamed, so the dashboard can never be left without an active owner. If an owner ever leaves, the other one removes them by hand in the database (to be written in the "what to do if…" guide).
+  - **An owner can deactivate another owner, as long as at least one active owner is left** (Isaac, 2026-12-02). Nobody can deactivate themselves, so a slip can't lock the last one out. Their role stays `owner` (it still can't be removed), and an owner can reactivate them. Both owners deactivating each other at the same moment can't leave zero: the check locks the owner rows (`SELECT … FOR UPDATE`) before counting.
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
