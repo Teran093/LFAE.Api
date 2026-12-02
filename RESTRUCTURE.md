@@ -262,6 +262,116 @@ domain 16.99 €/year, renews 2027-04-10).
   - export the mail stored at Hostinger.
 - **Turn off the hosting's automatic renewal before 2027-04-04**, or it charges 83.88 € again.
 
+#### Deployment steps
+
+Every step, manual ones included, in order. **(manual)** = done by hand in a provider's panel;
+**(code)** = a commit. Items marked _decide_ are medium decisions taken during `dev-deploy`.
+Keep the password, recovery codes and tokens of every account in a shared password manager
+(Bitwarden, free for two people), never in WhatsApp or in the repository.
+
+**1. Accounts (manual, before or during `dev-deploy`)**
+
+- [ ] Ministry Google account with `staff@lifeforall-europe.org`, as in
+      [docs/google-account.md](docs/google-account.md). Turn on 2-step verification. Its codes
+      arrive at `staff@`, so that mailbox must keep receiving mail through the email move (step 6).
+- [ ] Google Cloud project, created with that account. Add Isaac's and João's personal accounts as
+      owners.
+- [ ] Google Cloud billing account. **Cloud Run and Artifact Registry need a card on file even
+      inside the free plan**: Isaac's card (the 10 €/month he covers). Budget alert at 1 €, sent to
+      Isaac and João.
+- [ ] Turn on the Cloud Run and Artifact Registry APIs (plus Secret Manager if used, see step 4).
+- [ ] Neon account with the ministry account; invite Isaac and João. Project in Frankfurt, same
+      PostgreSQL major version as `docker-compose.yml` if Neon offers it. Compute capped at 0.25 CU,
+      suspend after 5 minutes. Create the database and the API's role.
+- [ ] Cloudflare: check which account owns the current Worker. Add the ministry account as a
+      member, or move the Worker to it. **R2 also asks for a card on file** even inside the free
+      plan (Isaac's).
+
+**2. Google sign-in for production (manual)**
+
+- [ ] OAuth consent screen: external, app name "Life For All Europe", support email `staff@`,
+      scopes `openid`, `email`, `profile` only (these don't need Google's review). **Publish it "In
+      production"**: in "Testing" only listed test users can sign in.
+- [ ] Authorized domain `lifeforall-europe.org`; Google may ask to verify it in Search Console
+      (a DNS TXT record, easier once the DNS is on Cloudflare).
+- [ ] Production OAuth client (web application), redirect URI
+      `https://lifeforall-europe.org/api/login/oauth2/code/google`. While testing on Cloud Run's own
+      address (step 5), its `…run.app` redirect URI too; remove it before going live.
+
+**3. Cloudflare (manual)**
+
+- [ ] Add the zone `lifeforall-europe.org` (free plan) and copy **every** DNS record from Hostinger,
+      MX, SPF, DKIM and DMARC included, so mail keeps working.
+- [ ] Change the nameservers at Hostinger to Cloudflare's. Check the old site and `staff@` mail
+      still work after the change.
+- [ ] R2 bucket for images, public through the custom domain `images.lifeforall-europe.org`.
+- [ ] Private R2 bucket for backups, with a lifecycle rule that deletes copies older than 12 weeks.
+- [ ] R2 API tokens, one per job: the API (images bucket, read and write) and the backup Action
+      (backups bucket, write only).
+- [ ] Workers KV namespace for the API cache.
+
+**4. Code in `dev-deploy` (code)**
+
+- [ ] GraalVM native image (Spring Boot AOT) with the hints Spring Security, the OAuth2 client and
+      Spring Session need. Test login and sessions on the native build, not only on the JVM.
+- [ ] Dockerfile for the native image.
+- [ ] Production configuration: database URL and credentials from the environment, forwarded
+      headers (so login redirects use `lifeforall-europe.org`, not the `run.app` address), secure
+      cookies.
+- [ ] _Decide:_ only the Worker can reach Cloud Run (e.g. a shared secret header the API checks),
+      or Cloud Run stays open and relies on the API's own security.
+- [ ] _Decide:_ secrets in Secret Manager (6 secret versions free per month) or as Cloud Run
+      environment variables.
+- [ ] Deploy Action: tests → native build → start it and check it answers → push to Artifact
+      Registry → deploy to Cloud Run. Started by hand until going live, then on every push to
+      `main`. Deploys through Workload Identity Federation (no service account key stored in
+      GitHub).
+- [ ] Artifact Registry repository in `europe-west1` with a cleanup policy keeping the last 3
+      images.
+- [ ] Weekly Actions: call `POST /api/internal/housekeeping` with its token; `pg_dump` into the
+      backups bucket.
+- [ ] GitHub repository secrets for these Actions (Google identity provider and service account,
+      Neon connection string for `pg_dump`, R2 backup token, housekeeping token).
+- [ ] The "what to do if…" guide, and update `CLAUDE.md` (the API is deployed).
+
+**5. Code in `LFAE.Client`, its own branch (code)**
+
+- [ ] The Worker forwards `/api/**` to Cloud Run and passes cookies and the original host.
+- [ ] KV cache for public answers, invalidated when a write passes through the Worker; KV binding
+      in `wrangler.jsonc`.
+- [ ] Production `API_BASE_URL` (today `null`).
+- [ ] Update the client's `CLAUDE.md` (no backend deployed → deployed).
+- [ ] Privacy policy: the dashboard's Google sign-in and the new providers (Google Cloud, Neon,
+      Cloudflare R2). Legal text isn't written by us: send the change to Isaac (see the client's
+      `CLAUDE.md`).
+
+**6. First deploy and checks (manual)**
+
+- [ ] Cloud Run service in `europe-west1`: minimum 0 instances, a low maximum (e.g. 2) so a traffic
+      spike can't cost money, its secrets and `LFAE_BOOTSTRAP_OWNER_EMAIL` (Isaac's personal Google
+      account).
+- [ ] Run the deploy Action. Flyway creates the schema in Neon.
+- [ ] Sign in as Isaac, check `/api/me`, make João an owner, João signs in.
+- [ ] Run the housekeeping and backup Actions by hand once. Download the copy from R2 and restore it
+      into a local database once, to know the backup works.
+- [ ] DBeaver against Neon (`sslmode=require`), and disconnect after.
+- [ ] Cloudflare dashboard: SSR CPU time per request. Over 10 ms → Workers Paid (5 $/month, Isaac).
+- [ ] Neon and Google Cloud usage after the first week, and the budget alert is set.
+
+**7. Going live (manual, with the final PR into `main`)**
+
+- [ ] **Reset the Neon database** before going live: migrations are still edited until the final
+      PR, so a database created by an earlier version fails Flyway's checks. The first owner is
+      created again from the variable.
+- [ ] Merge into `main`; the Worker serves `lifeforall-europe.org` with the API behind it.
+- [ ] Remove the `…run.app` redirect URI from the OAuth client.
+- [ ] Move the email off Hostinger: export the stored mail, set up the new service (Cloudflare Email
+      Routing to receive, _decide_ the mailbox it forwards to; send as `staff@` through Resend's
+      SMTP, or Zoho Mail), update MX, SPF and DKIM. Check that a message to `staff@` arrives and a
+      reply leaves.
+- [ ] Turn off the Hostinger hosting's automatic renewal (before 2027-04-04); keep the domain
+      renewing (2027-04-10).
+
 ### Contacts
 
 - **Consent for the current church contacts has been given** (2026-12-02). They are recorded with
