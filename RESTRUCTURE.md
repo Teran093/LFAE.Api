@@ -29,7 +29,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | ---------------------------------------------------------------------------------------------------------- | ------------------------- |
 | 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`)          |
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`)          |
-| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.2** |
+| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.3** |
 | 4. Sessions (request cache off, cleanup-cron off, 8 h / 30 days, revoke)                                   | Pending                   |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending                   |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending                   |
@@ -42,8 +42,8 @@ Step 3, in parts:
 | Part | What                                              | What for                                                                     | State            |
 | ---- | ------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
 | 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      | Done (`d44ac09`) |
-| 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | **Next**         |
-| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Pending          |
+| 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | Done (`92d735f`) |
+| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | **Next**         |
 | 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Pending          |
 | 3.5  | Google settings                                   | `application.properties` and `.env`; needs the Google OAuth dev client       | Pending          |
 
@@ -57,6 +57,20 @@ Carried over from part 3.1:
   `Isaac@Example.com` finds nothing. Keep it in mind in part 3.3.
 - `./mvnw clean test` after part 3.1: 29 tests, 0 failures, on a database recreated from scratch
   (`1, 2, 3.0, 3.1, 3.2`).
+
+Decided in part 3.2 (2026-12-03), `security/LfaeUser`:
+
+- **Our own principal, a `record LfaeUser(UUID id, Role role) implements OidcUser, Serializable`**,
+  not Google's `DefaultOidcUser`: the session (serialized into `spring_session`) keeps no personal
+  data from Google, and `@WithLfaeUser` needs no fake Google token. A record also skips Java's
+  `serialVersionUID` check, so stored sessions survive redeploys that change the class.
+- **`getName()` is the user id**: Spring Session writes it to `PRINCIPAL_NAME`, which is how all of
+  a user's sessions are found and ended (role change, deactivation, "sign out on every device").
+- **`getAuthorities()` is `ROLE_<NAME>`** (`ROLE_OWNER`), for `hasRole("OWNER")` in part 3.4.
+- **`getIdToken()` throws** instead of returning `null` (the interface promises non-null). Checked
+  in Spring Security 7.1.2: only Google logout (`OidcClientInitiatedLogoutSuccessHandler`), token
+  refresh and OIDC back-channel logout read it, and we use none of them. Claims and attributes are
+  empty maps; `getUserInfo()` is `null` (allowed).
 
 ## Working agreements
 
