@@ -161,6 +161,14 @@ The migrations are now:
     - **No Testcontainers:** tests keep using the Docker database. The deploy pipeline (`dev-deploy`) gives the tests a PostgreSQL service container of the same version.
     - Test data uses `example.com` emails only.
     - **Not automated:** the real round trip to Google. The PR lists the manual steps (sign in, `/api/me`, a rejected account, checking the rows in DBeaver).
+  - **Documentation in `dev-users`** (reviewed 2026-12-02):
+    - **`CLAUDE.md`:** a new "Security" section (where the rules live; every new endpoint gets its rule **and** a row in the security test table; how a controller reads the signed-in user; logging changes in `activity_log`; never `csrf.disable()`, never a `GET` that changes data, never log emails or tokens), the new error codes, the new packages, and "Current status" no longer says there is no authentication.
+    - **`.env.example`** (new, committed): every variable the API reads, with a one-line comment and **no values** (`DB_PASSWORD`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LFAE_BOOTSTRAP_OWNER_EMAIL`, `LFAE_HOUSEKEEPING_TOKEN`), so João knows what to fill in.
+    - **`README.md`:** short "run it locally" steps, including signing in from `localhost:4200`.
+    - **One development OAuth client for both developers**: Isaac shares its id and secret with João through the password manager, instead of each creating one. Both use the same `localhost` redirect URIs.
+    - **The PR** lists the manual test steps, the new error codes the client must map in `ERROR_I18N_KEYS`, and links the "Qué revisar en el código" section of Isaac's Spring report.
+    - **Isaac's Spring report** (a private Claude doc) is kept in step with the code: it already explains `@WithLfaeUser` and the security test table.
+    - **The client isn't touched** in `dev-users`: the login page, `authGuard` and the error mappings come when the client is adapted.
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
