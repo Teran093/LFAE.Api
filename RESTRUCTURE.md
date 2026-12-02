@@ -5,7 +5,7 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-01)
+## Where we left off (2026-12-02)
 
 - Nothing of the churches module has been written yet: no branch, no migration, no code.
 - All proposals were confirmed on 2026-12-02. The module order changed: users first.
@@ -106,8 +106,7 @@ The migrations are now:
 - **Work and mission centres are churches**, told apart by a `type` column (`church` / `mission_center`).
 - **Location:** city and country are required. Address and map position are optional: some churches meet in homes. A church without a map position shows up in lists and in the country filter, but has no marker on the map.
 - **Contact:** optional (contact name, email, phone). If a church has its own contact, it comes first. If it doesn't, the API returns `null` and the client shows the ministry's contact (staff@lifeforall-europe.org).
-- **Names** are written by the administrators, per language.
-- **Names live in `church_translations`** (2026-12-02), like languages and countries. The English
+- **Names live in `church_translations`** (2026-12-02), like languages and countries, written by the administrators per language. The English
   name (the API's default language) is required, with the usual fallback to it. A name that is the
   same everywhere ("CODE – Torres Vedras") is entered once; a descriptive one ("Church in Gijón")
   can be translated.
@@ -125,7 +124,7 @@ The migrations are now:
   - No redirects from old slugs for now (it would need a history table); added only if it's ever needed.
   - Whether events get slugs too (e.g. from the title) is decided with events.
 - **Images stored in PostgreSQL** (2026-12-02):
-  - No leftover files: deleting a church deletes its images in the same transaction. No hosting lock-in: they live wherever the database lives and are included in its backups. Size is fine (about 15 churches × 10 photos × 200 KB ≈ 30 MB).
+  - No leftover files: when a church is deleted for good (from the trash, by hand or after 90 days), its images are deleted in the same transaction. No hosting lock-in: they live wherever the database lives and are included in its backups. Size is fine (about 15 churches × 10 photos × 200 KB ≈ 30 MB).
   - Served at a stable URL (`/api/images/{id}`) behind a storage interface. Moving to R2, S3 or similar later only swaps that implementation; the URLs keep working.
   - Generic tables that events can reuse: `images` (type, width, height, size), `image_data` (the bytes, so listing metadata doesn't load them), `image_translations` (alt text and caption per language) and `church_images` (`church_id`, `image_id`, `kind` = `cover` / `gallery`, `position` for the gallery order). Events add their own `event_images` later.
   - One optional cover image (without one, the client shows a generic ministry photo) plus one gallery that mixes photos of the church and of its meetings.
@@ -173,8 +172,6 @@ The migrations are now:
   - Managed where it's used (inside the church form). Nothing of it is shown on the public site.
   - Later: a central "Consents" page once there are 2–3 purposes (it will also need who gave each consent, to answer GDPR access requests), and optional proof files (PDF or image) once the dashboard has login, in their own table and never served publicly.
   - How long to keep proof after a withdrawal: ask whoever handles data protection for the ministry.
-
-## Proposals awaiting confirmation
 
 ## Open questions
 
