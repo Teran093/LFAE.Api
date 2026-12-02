@@ -221,6 +221,10 @@ bots doubling the traffic, 10 dashboard users):
 | 50,000           | ~6 €                              | ~6 €          |
 | 500,000          | ~8–10 €                           | ~8–10 €       |
 
+Real traffic (Hostinger's panel, last 24 hours on 2026-12-02): 558 visitors, 1.4k requests, 86 MB,
+bots and crawlers included (47% of requests from the US, 11% Brunei, 9% China, 6% Portugal). That
+is the 50–5,000 row: about 1% of Workers' free daily requests.
+
 Today Hostinger costs ~8.40 €/month (Single Web Hosting 83.88 €/year, renews 2027-04-04; `.org`
 domain 16.99 €/year, renews 2027-04-10).
 
