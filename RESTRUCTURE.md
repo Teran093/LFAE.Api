@@ -43,12 +43,41 @@ Step 3, in parts:
 | ---- | ------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
 | 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      | Done (`d44ac09`) |
 | 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | Done (`92d735f`) |
-| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | **Next**         |
+| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | **In progress**  |
 | 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Pending          |
 | 3.5  | Google settings                                   | `application.properties` and `.env`; needs the Google OAuth dev client       | Pending          |
 
 How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
-explains each step, reviews it, runs `./mvnw test`, updates this file and commits.
+explains each step, reviews it, writes the Javadocs and comments, runs `./mvnw test`, updates this
+file and commits.
+
+### Part 3.3, where it stands (2026-12-03)
+
+| Step | What                                                                                | State                            |
+| ---- | ----------------------------------------------------------------------------------- | -------------------------------- |
+| 1    | Enums `ActivityAction`, `LoginRejectionReason` and their converters                 | Done (`5a588ba`)                 |
+| 2    | `ActivityLog` entity (`@Immutable`, static factories) and `ActivityLogRepository`   | Done (`5a588ba`)                 |
+| 3    | `config/ClockConfig`: the `Clock` bean (`Clock.systemUTC()`)                        | Done (`5a588ba`)                 |
+| 4    | `services/LoginResult` (sealed: `Accepted`, `Rejected`) and `services/LoginService` | Done (`5a588ba`)                 |
+| 5    | `security/LfaeOidcUserService`                                                      | **Next: explained, not started** |
+
+Step 5, as explained to Isaac (resume here):
+
+- `@Service` class `implements OAuth2UserService<OidcUserRequest, OidcUser>`, with a
+  `private final LoginService` injected through the constructor.
+- `loadUser(OidcUserRequest userRequest)`:
+  - reads `sub`, email and `email_verified` from `userRequest.getIdToken()` (`getSubject()`,
+    `getEmail()`, `getEmailVerified()`);
+  - `getEmailVerified()` returns a `Boolean` that can be `null`: turn it into `true` only when it is
+    exactly `true` (hint given: `Boolean.TRUE.equals(...)`, not written for him);
+  - calls `loginService.login(...)` and `switch`es over the sealed `LoginResult`: `Accepted` →
+    `new LfaeUser(userId, role)`; `Rejected` → `throw new OAuth2AuthenticationException(new
+OAuth2Error(NO_ACCESS))`.
+- `public static final String NO_ACCESS = "no_access";`, read by part 3.4's failure handler to
+  choose between `?error=no_access` and `?error=failed`.
+- **No `@Transactional`** on it, and **no reason in the `OAuth2Error`** (only owners see the reason,
+  in `activity_log`).
+- Then: `./mvnw clean test`, mark 3.3 as done here and commit; part 3.4 (`SecurityConfig`) next.
 
 Carried over from part 3.1:
 
@@ -57,6 +86,51 @@ Carried over from part 3.1:
   `Isaac@Example.com` finds nothing. Keep it in mind in part 3.3.
 - `./mvnw clean test` after part 3.1: 29 tests, 0 failures, on a database recreated from scratch
   (`1, 2, 3.0, 3.1, 3.2`).
+
+Decisions left for later:
+
+- **`ActivityLog.targetType`: `String` or an enum?** (raised 2026-12-03, part 3.3). It's a `String`
+  for now: no login line has a target, and the column has no `CHECK`. Decide in step 6, once the
+  endpoints show which target types exist (`user`, `language`, later `church`, `event`…). An enum
+  with a converter (like `ActivityAction`) would catch typos at compile time; if chosen, also add a
+  `CHECK` on `activity_log.target_type`.
+
+Decided in part 3.3 (2026-12-03):
+
+- **Two classes, so a rejection's log line survives:** `LoginService` (`services/`,
+  `@Transactional`) applies the rules, writes the user and the `activity_log` line, and **returns** a
+  `LoginResult`; `LfaeOidcUserService` (`security/`, no transaction) turns a `Rejected` into the
+  `OAuth2AuthenticationException` after the commit. Throwing inside the transaction would roll the
+  `login_rejected` line back. Two classes and not two methods: `@Transactional` works through
+  Spring's proxy, which a call inside the same class skips.
+- **`LoginService` takes three plain values** (`googleSubject`, `email`, `emailVerified`), not
+  Spring's `OidcUserRequest`, so it knows nothing of OAuth2 and its tests need no Google objects.
+  It returns its own `LoginResult`, not `LfaeUser`, so `services/` doesn't depend on `security/`.
+- **The claims are read from the ID token** Spring has already verified, instead of delegating to
+  Spring's `OidcUserService`, which would make a second HTTP call to Google's userinfo endpoint for
+  a profile we don't use.
+- **The rule order** (as coded): by `sub` → deactivated, or accept (following a verified email
+  change if no other user has it); else unverified/missing email → `email_unverified`; by email →
+  `not_registered`, then `account_mismatch` (already linked to another `sub`), then `deactivated`,
+  else link the `sub` and accept. `account_mismatch` is checked before `deactivated` because it's the
+  more useful reason for an owner.
+- **The time is taken once per login** (`Instant.now(clock)`), so `last_login_at` and the log line's
+  `occurred_at` are the same instant.
+- **An email change from Google isn't logged** in `activity_log`: it isn't an edit, the log keeps
+  no before/after values, and the `login` line of that moment is already there.
+- **`ActivityLog` is `@Immutable` with a private constructor and static factories** (`login`,
+  `loginRejected`), so Java can't build a line the table's checks would refuse. More factories come
+  with the endpoints. Its id is a `BIGINT` identity (`Long`), never exposed in public URLs.
+- **New package `config/`** for application-wide beans (`ClockConfig`). Add it to `CLAUDE.md` in
+  step 9.
+- **A login never touches `updated_at` / `updated_by`.** Linking the Google account, taking a new
+  email from Google and `last_login_at` aren't edits: `updated_*` answers "who last edited this
+  user in the dashboard".
+- **A new email from Google that another user already has is ignored**: the user keeps the old
+  email and signs in. Updating it would break `UNIQUE (email)` and block them over a row they can't
+  see; taking it from the other user could merge two people. It's harmless: once linked, a user is
+  matched by `google_subject`, and the other row can never link (Google emails are unique, so that
+  email always arrives with this user's `sub`). An owner deactivates the leftover row.
 
 Decided in part 3.2 (2026-12-03), `security/LfaeUser`:
 
