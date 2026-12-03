@@ -5,7 +5,27 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-02)
+## Where we left off (2026-12-03)
+
+- **`dev-users`: steps 1–3 done** (login with Google works locally). **Next: step 4, sessions**
+  (`cleanup-cron` off, 8 h / 30 days, revoke). Isaac continues on another machine.
+- Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
+  `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
+- **To resume on another machine:**
+  1. `git fetch` and `git switch dev-users` in both repos; `docker compose up -d` in LFAE.Api.
+  2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
+     `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager). Check keys only, never
+     print the values.
+  3. Until step 5, a fresh database has no users: insert yourself as owner by hand
+     (`INSERT INTO users (email, display_name, role, created_at, updated_at) VALUES
+('<google email, lowercase>', 'Isaac', 'owner', now(), now());`).
+  4. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
+     `http://localhost:4200/api/oauth2/authorization/google` (must end on `localhost:4200/dashboard`).
+- Open for Isaac: his questions about the Google Cloud setup (see
+  [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)), and the notes
+  in [To tell João](#to-tell-joão).
+
+Earlier (2026-12-02):
 
 - Nothing of the churches module has been written yet: no branch, no migration, no code.
 - All proposals were confirmed on 2026-12-02. The module order changed: users first.
