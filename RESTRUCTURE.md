@@ -83,12 +83,41 @@ file and commits.
 
 To do in part 3.5:
 
-- Create the dev OAuth client (Isaac's account, `localhost` redirect URIs) and put its id and
-  secret in `.env`.
+- ~~Create the dev OAuth client~~ (done 2026-12-03, see below) and put its id and secret in `.env`.
 - **The host behind the dev proxy:** `proxy.conf.json` has `changeOrigin: true`, so the API sees
   `localhost:8080`. Today `redirect_uri` comes out as `http://localhost:8080/api/login/oauth2/code/google`
   and `sendRedirect("/dashboard")` may become absolute on `8080`. Both must stay on `localhost:4200`
   (forwarded headers and/or `server.tomcat.use-relative-redirects=true`; decide and check by signing in).
+
+#### The dev OAuth client in Google Cloud (created 2026-12-03)
+
+Created with Isaac's personal account, for local development only. The production one goes in
+`dev-deploy`, under a ministry account (see [Before merging](#before-merging)). The console was in
+Spanish, so the Spanish labels are in brackets.
+
+1. **Project:** [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate),
+   name `lfae-dev`, no organization (Sin organización). No billing account: OAuth is free.
+2. **Consent screen:** APIs & Services → OAuth consent screen (Pantalla de consentimiento de
+   OAuth), or Google Auth Platform:
+   - App name `LFAE Dev`; support and developer contact emails: Isaac's.
+   - Audience (Público): **External** (Externo). Publishing status: **Testing** (Prueba), so only
+     the test users can sign in.
+   - Test users (Usuarios de prueba): Isaac. João is still to be added (see
+     [To tell João](#to-tell-joão)).
+   - Scopes: none added. `openid` and `email` are basic and need no review by Google.
+3. **Client:** Credentials → Create credentials → OAuth client ID (Credenciales → Crear
+   credenciales → ID de cliente de OAuth), or Clients → Create client:
+   - Type **Web application** (Aplicación web), name `LFAE API (local)`.
+   - Authorized JavaScript origins: empty. The API exchanges the code with Google, not the browser.
+   - Authorized redirect URI: `http://localhost:4200/api/login/oauth2/code/google`. Port **4200**,
+     because people sign in through Angular and the dev proxy forwards `/api/**`. Google compares it
+     character by character with the one the API sends; any difference gives `redirect_uri_mismatch`.
+4. **Credentials:** the client id and secret are kept in Isaac's password manager, then copied to
+   `.env`. Never in the repository or in a chat.
+
+Isaac's questions about this setup, to go through later:
+
+- TODO: Isaac to add them here.
 
 Decision left for later (raised 2026-12-03): **caching public endpoints.** Spring Security sends
 `Cache-Control: no-store` on every response, and `csrf.spa()` adds `Set-Cookie: XSRF-TOKEN` to
