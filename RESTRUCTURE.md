@@ -29,7 +29,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | ---------------------------------------------------------------------------------------------------------- | ------------------------- |
 | 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`)          |
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`)          |
-| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.3** |
+| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.4** |
 | 4. Sessions (request cache off, cleanup-cron off, 8 h / 30 days, revoke)                                   | Pending                   |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending                   |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending                   |
@@ -43,41 +43,30 @@ Step 3, in parts:
 | ---- | ------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
 | 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      | Done (`d44ac09`) |
 | 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | Done (`92d735f`) |
-| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | **In progress**  |
-| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Pending          |
+| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Done (`37c0fcb`) |
+| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | **Next**         |
 | 3.5  | Google settings                                   | `application.properties` and `.env`; needs the Google OAuth dev client       | Pending          |
 
 How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
 explains each step, reviews it, writes the Javadocs and comments, runs `./mvnw test`, updates this
 file and commits.
 
-### Part 3.3, where it stands (2026-12-03)
+### Part 3.3, done (2026-12-03)
 
-| Step | What                                                                                | State                            |
-| ---- | ----------------------------------------------------------------------------------- | -------------------------------- |
-| 1    | Enums `ActivityAction`, `LoginRejectionReason` and their converters                 | Done (`5a588ba`)                 |
-| 2    | `ActivityLog` entity (`@Immutable`, static factories) and `ActivityLogRepository`   | Done (`5a588ba`)                 |
-| 3    | `config/ClockConfig`: the `Clock` bean (`Clock.systemUTC()`)                        | Done (`5a588ba`)                 |
-| 4    | `services/LoginResult` (sealed: `Accepted`, `Rejected`) and `services/LoginService` | Done (`5a588ba`)                 |
-| 5    | `security/LfaeOidcUserService`                                                      | **Next: explained, not started** |
+| Step | What                                                                                | State            |
+| ---- | ----------------------------------------------------------------------------------- | ---------------- |
+| 1    | Enums `ActivityAction`, `LoginRejectionReason` and their converters                 | Done (`5a588ba`) |
+| 2    | `ActivityLog` entity (`@Immutable`, static factories) and `ActivityLogRepository`   | Done (`5a588ba`) |
+| 3    | `config/ClockConfig`: the `Clock` bean (`Clock.systemUTC()`)                        | Done (`5a588ba`) |
+| 4    | `services/LoginResult` (sealed: `Accepted`, `Rejected`) and `services/LoginService` | Done (`5a588ba`) |
+| 5    | `security/LfaeOidcUserService`                                                      | Done (`37c0fcb`) |
 
-Step 5, as explained to Isaac (resume here):
-
-- `@Service` class `implements OAuth2UserService<OidcUserRequest, OidcUser>`, with a
-  `private final LoginService` injected through the constructor.
-- `loadUser(OidcUserRequest userRequest)`:
-  - reads `sub`, email and `email_verified` from `userRequest.getIdToken()` (`getSubject()`,
-    `getEmail()`, `getEmailVerified()`);
-  - `getEmailVerified()` returns a `Boolean` that can be `null`: turn it into `true` only when it is
-    exactly `true` (hint given: `Boolean.TRUE.equals(...)`, not written for him);
-  - calls `loginService.login(...)` and `switch`es over the sealed `LoginResult`: `Accepted` →
-    `new LfaeUser(userId, role)`; `Rejected` → `throw new OAuth2AuthenticationException(new
-OAuth2Error(NO_ACCESS))`.
-- `public static final String NO_ACCESS = "no_access";`, read by part 3.4's failure handler to
+- `./mvnw clean test` after part 3.3: 29 tests, 0 failures (`contextLoads` wires
+  `LfaeOidcUserService`). It isn't called by anything yet: part 3.4 plugs it into `SecurityConfig`
+  (`.oauth2Login(o -> o.userInfoEndpoint(u -> u.oidcUserService(...)))`), and its own tests come in
+  step 8.
+- `LfaeOidcUserService.NO_ACCESS` (`"no_access"`) is what part 3.4's failure handler compares to
   choose between `?error=no_access` and `?error=failed`.
-- **No `@Transactional`** on it, and **no reason in the `OAuth2Error`** (only owners see the reason,
-  in `activity_log`).
-- Then: `./mvnw clean test`, mark 3.3 as done here and commit; part 3.4 (`SecurityConfig`) next.
 
 Carried over from part 3.1:
 
@@ -114,6 +103,10 @@ Decided in part 3.3 (2026-12-03):
   `not_registered`, then `account_mismatch` (already linked to another `sub`), then `deactivated`,
   else link the `sub` and accept. `account_mismatch` is checked before `deactivated` because it's the
   more useful reason for an owner.
+- **`LfaeOidcUserService` switches over `LoginResult` with record patterns and no `default`:**
+  `LoginResult` is `sealed`, so a third result type would stop the `switch` compiling instead of
+  falling into a silent `default`. `email_verified` missing from the token (`null`) counts as
+  unverified (`Boolean.TRUE.equals(...)`), never as a `NullPointerException`.
 - **The time is taken once per login** (`Instant.now(clock)`), so `last_login_at` and the log line's
   `occurred_at` are the same instant.
 - **An email change from Google isn't logged** in `activity_log`: it isn't an edit, the log keeps
