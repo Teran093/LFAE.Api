@@ -29,8 +29,8 @@ that pace when resuming: one part at a time, and pause before the next.
 | ---------------------------------------------------------------------------------------------------------- | ------------------------- |
 | 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`)          |
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`)          |
-| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.4** |
-| 4. Sessions (request cache off, cleanup-cron off, 8 h / 30 days, revoke)                                   | Pending                   |
+| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.5** |
+| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Pending                   |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending                   |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending                   |
 | 7. Housekeeping                                                                                            | Pending                   |
@@ -44,12 +44,56 @@ Step 3, in parts:
 | 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      | Done (`d44ac09`) |
 | 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | Done (`92d735f`) |
 | 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Done (`37c0fcb`) |
-| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | **Next**         |
-| 3.5  | Google settings                                   | `application.properties` and `.env`; needs the Google OAuth dev client       | Pending          |
+| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Done (`fa9a0d5`) |
+| 3.5  | Google settings                                   | The Google OAuth dev client, real values in `.env`, the `4200`/`8080` host   | **Next**         |
 
 How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
 explains each step, reviews it, writes the Javadocs and comments, runs `./mvnw test`, updates this
 file and commits.
+
+### Part 3.4, done (2026-12-03)
+
+`security/SecurityConfig` (`fa9a0d5`), built in blocks:
+
+| Block | What                                                                                                      |
+| ----- | --------------------------------------------------------------------------------------------------------- |
+| 1     | Rules: `ERROR` dispatch permitted, `GET /api/languages` public, `PUT /api/languages/*` owners, `denyAll`  |
+| 2     | `oauth2Login` under `/api` with `LfaeOidcUserService`; success → `/dashboard`, failure → `?error=…`       |
+| 3     | `prompt=select_account` (a `DefaultOAuth2AuthorizationRequestResolver` with a customizer)                 |
+| 4.1   | `exceptionHandling` hands rejections to `GlobalExceptionHandler`: `UNAUTHORIZED` 401, `ACCESS_DENIED` 403 |
+| 4.2   | `requestCache` off                                                                                        |
+| 4.3   | `csrf.spa()`: `XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header (Angular's `HttpClient` default names)           |
+
+- **Brought forward from 3.5:** the `google` registration in `application.properties` (`client-id`
+  and `client-secret` from `.env`, `scope=openid,email`, `redirect-uri` under `/api`). Without it
+  `oauth2Login` has no `ClientRegistrationRepository` and the app doesn't start. `.env` holds
+  placeholders (`pending`) until the dev client exists.
+- **Checked by hand with `curl`** (API running, no session): `GET /api/languages` 200 with the
+  `XSRF-TOKEN` cookie; unknown path 401 **without** `Set-Cookie: SESSION`; `PUT` without the token
+  403 (CSRF), with cookie and header 401; `/api/oauth2/authorization/google` 302 to Google with
+  `scope=openid email` and `prompt=select_account`. `./mvnw clean test`: 29 tests, 0 failures.
+- **Why the handlers delegate to `HandlerExceptionResolver`:** `@RestControllerAdvice` only sees
+  exceptions thrown in controllers; security rejections happen in filters. `@Qualifier
+("handlerExceptionResolver")` because Boot's `DefaultErrorAttributes` is a second bean of that type.
+- **An anonymous request refused by a role rule gets 401, not 403:** Spring turns the
+  `AccessDeniedException` into an `AuthenticationException` for anonymous users.
+- **`csrf.spa()` writes the token cookie on the first request**, a public `GET` included (checked
+  on 7.1.2): Angular has it before its first write. It's a cookie, not a session: no row in
+  `spring_session`.
+
+To do in part 3.5:
+
+- Create the dev OAuth client (Isaac's account, `localhost` redirect URIs) and put its id and
+  secret in `.env`.
+- **The host behind the dev proxy:** `proxy.conf.json` has `changeOrigin: true`, so the API sees
+  `localhost:8080`. Today `redirect_uri` comes out as `http://localhost:8080/api/login/oauth2/code/google`
+  and `sendRedirect("/dashboard")` may become absolute on `8080`. Both must stay on `localhost:4200`
+  (forwarded headers and/or `server.tomcat.use-relative-redirects=true`; decide and check by signing in).
+
+Decision left for later (raised 2026-12-03): **caching public endpoints.** Spring Security sends
+`Cache-Control: no-store` on every response, and `csrf.spa()` adds `Set-Cookie: XSRF-TOKEN` to
+public `GET`s; either stops the Worker from caching them. If public lists should be cached (to
+avoid waking Neon), both have to go for those endpoints only. Decide with the deployment.
 
 ### Part 3.3, done (2026-12-03)
 
