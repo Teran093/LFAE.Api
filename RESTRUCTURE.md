@@ -25,17 +25,17 @@
 Isaac writes or reviews each step with Claude (explain, propose, apply, check, commit), so keep
 that pace when resuming: one part at a time, and pause before the next.
 
-| Step                                                                                                       | State                     |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------- |
-| 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`)          |
-| 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`)          |
-| 3. Login with Google, in five parts (below)                                                                | **In progress: part 3.5** |
-| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Pending                   |
-| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending                   |
-| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending                   |
-| 7. Housekeeping                                                                                            | Pending                   |
-| 8. Tests                                                                                                   | Pending                   |
-| 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending                   |
+| Step                                                                                                       | State            |
+| ---------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`) |
+| 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`) |
+| 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
+| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Pending          |
+| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending          |
+| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending          |
+| 7. Housekeeping                                                                                            | Pending          |
+| 8. Tests                                                                                                   | Pending          |
+| 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
 
 Step 3, in parts:
 
@@ -45,7 +45,7 @@ Step 3, in parts:
 | 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | Done (`92d735f`) |
 | 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Done (`37c0fcb`) |
 | 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Done (`fa9a0d5`) |
-| 3.5  | Google settings                                   | The Google OAuth dev client, real values in `.env`, the `4200`/`8080` host   | **Next**         |
+| 3.5  | Google settings                                   | The Google OAuth dev client, real values in `.env`, the `4200`/`8080` host   | Done (`7832537`) |
 
 How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
 explains each step, reviews it, writes the Javadocs and comments, runs `./mvnw test`, updates this
@@ -81,13 +81,21 @@ file and commits.
   on 7.1.2): Angular has it before its first write. It's a cookie, not a session: no row in
   `spring_session`.
 
-To do in part 3.5:
+### Part 3.5, done (2026-12-03)
 
-- ~~Create the dev OAuth client~~ (done 2026-12-03, see below) and put its id and secret in `.env`.
-- **The host behind the dev proxy:** `proxy.conf.json` has `changeOrigin: true`, so the API sees
-  `localhost:8080`. Today `redirect_uri` comes out as `http://localhost:8080/api/login/oauth2/code/google`
-  and `sendRedirect("/dashboard")` may become absolute on `8080`. Both must stay on `localhost:4200`
-  (forwarded headers and/or `server.tomcat.use-relative-redirects=true`; decide and check by signing in).
+- **Dev OAuth client** created (see below); its id and secret are in `.env` (checked by key only).
+- **The host behind the dev proxy:** `changeOrigin: true` makes the API see `localhost:8080`, so
+  `redirect_uri` and the post-login redirects came out on `8080`. Fixed with forwarded headers, the
+  same mechanism the Worker will need in front of Cloud Run: `"xfwd": true` in the client's
+  `proxy.conf.json` (`4355f73`, client branch `dev-users`, created from `main`) and
+  `server.forward-headers-strategy=framework` in the API (`7832537`).
+- **Checked by signing in** at `http://localhost:4200/api/oauth2/authorization/google`: with no user,
+  `/dashboard/login?error=no_access` on `4200` and a `login_rejected`/`not_registered` row; after an
+  `INSERT` of Isaac as owner by hand (until step 5), `/dashboard`, `google_subject` and
+  `last_login_at` set, a `login` row, one `spring_session` row. `./mvnw test`: 29 tests, 0 failures.
+- **For `dev-deploy`:** `framework` trusts `X-Forwarded-*` from any caller. Cloud Run is reachable
+  without the Worker, so decide there whether that matters (the headers only change URLs in the
+  caller's own responses, and Google rejects unregistered redirect URIs) or restrict who can call it.
 
 #### The dev OAuth client in Google Cloud (created 2026-12-03)
 
@@ -369,7 +377,7 @@ The migrations are now:
     - **One development OAuth client for both developers**: Isaac shares its id and secret with João through the password manager, instead of each creating one. Both use the same `localhost` redirect URIs.
     - **The PR** lists the manual test steps, the new error codes the client must map in `ERROR_I18N_KEYS`, and links the "Qué revisar en el código" section of Isaac's Spring report.
     - **Isaac's Spring report** (a private Claude doc) is kept in step with the code: it already explains `@WithLfaeUser` and the security test table.
-    - **The client isn't touched** in `dev-users`: the login page, `authGuard` and the error mappings come when the client is adapted.
+    - **The client is barely touched** in `dev-users`: its own `dev-users` branch (from `main`) only adds `xfwd` to the dev proxy (part 3.5). The login page, `authGuard` and the error mappings come when the client is adapted.
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
