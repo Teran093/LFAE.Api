@@ -5,6 +5,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -44,6 +46,37 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problemDetail.setTitle("DATA_INTEGRITY_VIOLATION");
         problemDetail.setProperty("timestamp", Instant.now());
         problemDetail.setProperty("code", "DATA_INTEGRITY_VIOLATION");
+        return problemDetail;
+    }
+
+    /**
+     * No session, or not a valid one: 401. SecurityConfig sends the filter chain's rejections here too,
+     * so they get the same shape. It never says why, so it gives no hints to strangers.
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleAuthentication(AuthenticationException ex) {
+        log.warn("Unauthenticated request: {}", ex.getMessage());
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "You need to sign in."
+        );
+        problemDetail.setTitle("UNAUTHORIZED");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "UNAUTHORIZED");
+        return problemDetail;
+    }
+
+    /** Signed in, but the role doesn't allow it: 403. It never says which role is missing. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        log.warn("Forbidden request: {}", ex.getMessage());
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "You don't have permission to do this."
+        );
+        problemDetail.setTitle("ACCESS_DENIED");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "ACCESS_DENIED");
         return problemDetail;
     }
 
@@ -98,7 +131,4 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         return response;
     }
-
-    // TODO: when Spring Security is added, handle its AccessDeniedException (403, ACCESS_DENIED)
-    //  and AuthenticationException (401, UNAUTHORIZED) with the same ProblemDetail shape.
 }

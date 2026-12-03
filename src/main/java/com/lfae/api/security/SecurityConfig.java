@@ -1,0 +1,106 @@
+package com.lfae.api.security;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+
+import java.io.IOException;
+
+/**
+ * Who may call each endpoint, and how the dashboard signs in with Google.
+ * Every new endpoint needs its rule here: anything without one is refused.
+ */
+@Configuration
+public class SecurityConfig {
+    // Under /api so the dev proxy and the Worker forward them to the API (Spring's defaults have no /api)
+    private static final String AUTHORIZATION_BASE_URI = "/api/oauth2/authorization";
+    private static final String REDIRECTION_URI = "/api/login/oauth2/code/*";
+
+    /** The filter chain every request goes through before it reaches a controller. */
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            LfaeOidcUserService lfaeOidcUserService,
+            ClientRegistrationRepository clientRegistrationRepository,
+            // Two beans have this type; this one runs the @ExceptionHandler methods
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver
+    ) throws Exception {
+        // The first matching rule wins: specific rules first, the catch-all denyAll last
+        http.authorizeHttpRequests(auth -> auth
+                // Lets a real error reach /error, instead of turning into a misleading 401/403
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
+                .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
+                .anyRequest().denyAll()
+        );
+
+        // Rejections happen in filters, before any controller: hand them to GlobalExceptionHandler
+        // so they get the same ProblemDetail as every other error (401, 403), never a redirect
+        http.exceptionHandling(e -> e
+                .authenticationEntryPoint((request, response, authException) ->
+                        handlerExceptionResolver.resolveException(request, response, null, authException))
+                .accessDeniedHandler((request, response, accessDeniedException) ->
+                        handlerExceptionResolver.resolveException(request, response, null, accessDeniedException))
+        );
+
+        // Saving the refused request for later would create a spring_session row for every visitor
+        http.requestCache(cache -> cache.disable());
+
+        // Writes need the XSRF-TOKEN cookie copied into an X-XSRF-TOKEN header, which Angular's
+        // HttpClient does by itself. Another site can't read the cookie, so it can't forge a write
+        http.csrf(csrf -> csrf.spa());
+
+        // Always /dashboard after signing in: the API takes no "return to" address (open redirect)
+        http.oauth2Login(oauth2 -> oauth2
+                .authorizationEndpoint(a -> a
+                        .baseUri(AUTHORIZATION_BASE_URI)
+                        .authorizationRequestResolver(selectAccountResolver(clientRegistrationRepository)))
+                .redirectionEndpoint(r -> r.baseUri(REDIRECTION_URI))
+                .userInfoEndpoint(u -> u.oidcUserService(lfaeOidcUserService))
+                .successHandler((request, response, authentication) ->
+                        response.sendRedirect("/dashboard"))
+                .failureHandler(SecurityConfig::redirectToLoginError)
+        );
+
+        return http.build();
+    }
+
+    /** Makes Google always show the account chooser, so nobody is refused for the wrong account. */
+    private static OAuth2AuthorizationRequestResolver selectAccountResolver(
+            ClientRegistrationRepository clientRegistrationRepository
+    ) {
+        DefaultOAuth2AuthorizationRequestResolver resolver =
+                new DefaultOAuth2AuthorizationRequestResolver(clientRegistrationRepository, AUTHORIZATION_BASE_URI);
+        resolver.setAuthorizationRequestCustomizer(builder -> builder
+                .additionalParameters(params -> params.put("prompt", "select_account")));
+        return resolver;
+    }
+
+    /**
+     * Sends a failed login back to the client's login page: {@code no_access} when our rules refused
+     * it, {@code failed} for anything else (cancelled at Google, a technical error).
+     */
+    private static void redirectToLoginError(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            AuthenticationException exception
+    ) throws IOException {
+        boolean noAccess = exception instanceof OAuth2AuthenticationException oauth2Exception
+                && LfaeOidcUserService.NO_ACCESS.equals(oauth2Exception.getError().getErrorCode());
+
+        String error = noAccess ? LfaeOidcUserService.NO_ACCESS : "failed";
+        response.sendRedirect("/dashboard/login?error=" + error);
+    }
+}
