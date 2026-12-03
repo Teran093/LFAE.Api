@@ -660,6 +660,18 @@ Decided 2026-12-02 (Isaac): a private, user-friendly site for two audiences, in 
   - Later: a central "Consents" page once there are 2–3 purposes (it will also need who gave each consent, to answer GDPR access requests), and optional proof files (PDF or image) once the dashboard has login, in their own table and never served publicly.
   - How long to keep proof after a withdrawal: ask whoever handles data protection for the ministry.
 
+## To tell João
+
+- **Signing in to the dashboard locally (from part 3.5):**
+  - Isaac adds João's Google account as a test user of the dev OAuth client (Google Auth Platform
+    → Audience → Test users). Without it Google refuses him before the API is reached.
+  - Isaac passes him the client id and secret through the password manager; he puts them in his own
+    `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). The client is the same for both: its
+    redirect URI is `localhost:4200`, which works on any machine.
+  - Passing Google is not enough: `LoginService` then applies our rules, and if his email isn't in
+    his local `users` table the login ends in `no_access`. Step 5 solves it: each developer puts
+    their own email in `LFAE_BOOTSTRAP_OWNER_EMAIL` in their `.env`.
+
 ## Open questions
 
 - João is checking whether the ministry has nonprofit status. Nothing is planned around it.
