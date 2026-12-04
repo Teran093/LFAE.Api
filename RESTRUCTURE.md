@@ -92,6 +92,17 @@ Step 3, in parts:
     the caller's transaction fails afterwards. So in step 6, deactivating a user or changing their
     role **saves the change first and ends the sessions after the commit**: otherwise the person
     could sign in again before the commit and get the old role back in a new session.
+  - **How step 6 does it automatically (decided 2026-12-04):** only `UserService` changes a user's
+    role or active flag, or unlinks their Google account (controllers never call `setRole` and the
+    like). Those methods publish a `UserAccessChanged(userId)` event, and a
+    `@TransactionalEventListener(phase = AFTER_COMMIT)` calls `endAllSessions`. Spring runs the
+    listener only if the commit succeeds, so the order above holds by itself, and a failed change
+    leaves the sessions alone. "Sign out on every device" changes nothing in `users`, so its
+    endpoint calls `endAllSessions` directly.
+  - **One `SELECT` plus one `DELETE` per session, kept on purpose (2026-12-04):** a single
+    `DELETE FROM spring_session WHERE principal_name = ?` would be one query, but it would rely on
+    Spring Session's table, which is an internal detail. A user has one session per device and this
+    runs a few times a month, so the difference is a few milliseconds.
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
   is first created, so a volume made with an older password keeps it. Set it again from inside the
   container, without losing data:
