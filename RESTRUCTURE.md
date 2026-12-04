@@ -5,11 +5,11 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-04)
+## Where we left off (2026-12-05)
 
 - **`dev-users`: steps 1–4 done** (login with Google and sessions work locally). **Step 5, the
-  first owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`, in progress:** part 5.1 done (`0910e37`); next,
-  part 5.2. See [Step 5, in parts](#step-5-in-parts).
+  first owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`, in progress:** parts 5.1 and 5.2 done; next,
+  part 5.3. See [Step 5, in parts](#step-5-in-parts).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -110,7 +110,7 @@ Step 3, in parts:
 | Part | What                                                                           | State            |
 | ---- | ------------------------------------------------------------------------------ | ---------------- |
 | 5.1  | `lfae.bootstrap-owner-email` (empty allowed) and `UserRepository.existsByRole` | Done (`0910e37`) |
-| 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Pending          |
+| 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Done (`443c6a9`) |
 | 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Pending          |
 
 Proposed to Isaac (2026-12-04), to confirm before 5.3:
