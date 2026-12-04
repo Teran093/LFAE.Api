@@ -14,9 +14,11 @@ import org.springframework.security.oauth2.client.web.DefaultOAuth2Authorization
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
+import java.time.Clock;
 
 /**
  * Who may call each endpoint, and how the dashboard signs in with Google.
@@ -34,6 +36,7 @@ public class SecurityConfig {
             HttpSecurity http,
             LfaeOidcUserService lfaeOidcUserService,
             ClientRegistrationRepository clientRegistrationRepository,
+            Clock clock,
             // Two beans have this type; this one runs the @ExceptionHandler methods
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver
     ) throws Exception {
@@ -57,6 +60,10 @@ public class SecurityConfig {
 
         // Saving the refused request for later would create a spring_session row for every visitor
         http.requestCache(cache -> cache.disable());
+
+        // Before the filter that reads the signed-in user from the session, so an expired one is
+        // already gone and the request runs as anonymous
+        http.addFilterBefore(new SessionMaxAgeFilter(clock), SecurityContextHolderFilter.class);
 
         // Writes need the XSRF-TOKEN cookie copied into an X-XSRF-TOKEN header, which Angular's
         // HttpClient does by itself. Another site can't read the cookie, so it can't forge a write
