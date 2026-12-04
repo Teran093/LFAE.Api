@@ -14,6 +14,9 @@ import java.util.UUID;
 @Table(name = "activity_log")
 @Immutable
 public class ActivityLog {
+    // A constant until step 6 decides between a String and an enum for target types
+    private static final String TARGET_USER = "user";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -64,6 +67,15 @@ public class ActivityLog {
     /** A refused sign-in: no user id, only the email Google sent and why it was refused. */
     public static ActivityLog loginRejected(String attemptedEmail, LoginRejectionReason reason, Instant now) {
         return new ActivityLog(now, null, attemptedEmail, ActivityAction.LOGIN_REJECTED, reason, null, null, null);
+    }
+
+    /**
+     * A new dashboard user. {@code actorId} is who created it, {@code null} for the system (the first
+     * owner); the name is kept as it was then, even if it changes later.
+     */
+    public static ActivityLog userCreated(UUID actorId, UUID createdUserId, String createdUserName, Instant now) {
+        return new ActivityLog(now, actorId, null, ActivityAction.CREATE, null,
+                TARGET_USER, createdUserId.toString(), createdUserName);
     }
 
     public Long getId() {
