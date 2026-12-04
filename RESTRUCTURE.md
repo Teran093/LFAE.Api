@@ -8,7 +8,7 @@
 ## Where we left off (2026-12-04)
 
 - **`dev-users`: steps 1–3 done** (login with Google works locally). **Step 4, sessions, in
-  progress:** part 4.1 done; next, part 4.2 (the 30-day limit). See
+  progress:** parts 4.1 and 4.2 done; next, part 4.3 (ending all of a user's sessions). See
   [Step 4, in parts](#step-4-in-parts).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
@@ -73,10 +73,17 @@ Step 3, in parts:
 | Part | What                                                        | What for                                                                   | State            |
 | ---- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------- |
 | 4.1  | `cleanup-cron=-` and `session.timeout=8h`                   | No per-minute query that keeps Neon awake; idle sessions end after 8 hours | Done (`f72fd32`) |
-| 4.2  | A filter that refuses sessions older than 30 days           | Spring Session has no absolute limit of its own                            | Pending          |
+| 4.2  | A filter that refuses sessions older than 30 days           | Spring Session has no absolute limit of its own                            | Done (`a574cf3`) |
 | 4.3  | A service that ends all of a user's sessions (by principal) | "Sign out on every device", deactivation and role changes (step 6)         | Pending          |
 
-- `./mvnw clean test` after part 4.1: 29 tests, 0 failures.
+- `./mvnw clean test` after parts 4.1 and 4.2: 29 tests, 0 failures.
+- **Decided in part 4.2 (2026-12-04):** `security/SessionMaxAgeFilter` (`OncePerRequestFilter`)
+  invalidates a session whose `getCreationTime()` is more than 30 days old, and lets the request go
+  on without it (protected routes then answer 401). It runs before `SecurityContextHolderFilter`, so
+  the signed-in user is never loaded from an expired session. It isn't a bean (Spring Boot would
+  register it a second time as a servlet filter): `SecurityConfig` creates it with the `Clock` bean,
+  so step 8 can test day 31 with a fixed clock. Spring Session JDBC keeps the creation time when
+  signing in changes the session id, so the 30 days count from the start of the Google login.
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
   is first created, so a volume made with an older password keeps it. Set it again from inside the
   container, without losing data:
