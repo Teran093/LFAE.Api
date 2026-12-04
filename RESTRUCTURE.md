@@ -7,19 +7,17 @@
 
 ## Where we left off (2026-12-05)
 
-- **`dev-users`: steps 1–4 done** (login with Google and sessions work locally). **Step 5, the
-  first owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`, in progress:** parts 5.1 and 5.2 done; next,
-  part 5.3. See [Step 5, in parts](#step-5-in-parts).
+- **`dev-users`: steps 1–5 done** (login with Google, sessions and the first owner work locally).
+  **Next: step 6, the endpoints.** See [Step 5, in parts](#step-5-in-parts) for the last decisions.
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
   1. `git fetch` and `git switch dev-users` in both repos; `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
-     `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager). Check keys only, never
-     print the values.
-  3. Until step 5, a fresh database has no users: insert yourself as owner by hand
-     (`INSERT INTO users (email, display_name, role, created_at, updated_at) VALUES
-('<google email, lowercase>', 'Isaac', 'owner', now(), now());`).
+     `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
+     `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Check keys only, never print the values.
+  3. On a fresh database, the first start (`./mvnw test` or `spring-boot:run`) creates you as owner
+     from `LFAE_BOOTSTRAP_OWNER_EMAIL`: no `INSERT` by hand.
   4. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
      `http://localhost:4200/api/oauth2/authorization/google` (must end on `localhost:4200/dashboard`).
 - Open for Isaac: his questions about the Google Cloud setup (see
@@ -52,7 +50,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`) |
 | 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
 | 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
-| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | **In progress**  |
+| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending          |
 | 7. Housekeeping                                                                                            | Pending          |
 | 8. Tests                                                                                                   | Pending          |
@@ -111,9 +109,9 @@ Step 3, in parts:
 | ---- | ------------------------------------------------------------------------------ | ---------------- |
 | 5.1  | `lfae.bootstrap-owner-email` (empty allowed) and `UserRepository.existsByRole` | Done (`0910e37`) |
 | 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Done (`443c6a9`) |
-| 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Pending          |
+| 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Done (`2ff722d`) |
 
-Proposed to Isaac (2026-12-04), to confirm before 5.3:
+Confirmed by Isaac (2026-12-05) and coded in `BootstrapOwner`:
 
 - No owner and no email → a warning in the log (nobody can sign in), the API still starts.
 - The email is trimmed and lowercased. If it's already in `users` with another role → a warning,
@@ -121,6 +119,15 @@ Proposed to Isaac (2026-12-04), to confirm before 5.3:
 - `display_name` = the part before the `@` (Google gives us no name; editable in step 6).
   `created_by` = `null` (the system).
 - An `activity_log` `create` line with `user_id` empty (the system) and the new user as target.
+- Also: an email without a local part before `@` → a warning, nothing created. The email is never
+  written to the log (logs end up in Cloud Run). `run` is `@Transactional`: the user and its line
+  are saved together. Two instances starting at once on an empty database: the second hits
+  `UNIQUE (email)` and fails to start, and its retry finds the owner; not worth extra code.
+- Checked on the local database (2026-12-05): the first `./mvnw clean test` created the owner
+  (`created_by` empty, `display_name` = the part before `@`) and its `create` line; a second run
+  created nothing. `./mvnw clean test`: 29 tests, 0 failures.
+- `@SpringBootTest` tests run it too (`contextLoads`), so with the email in `.env` the first test
+  run on a fresh database creates you as owner. `@DataJpaTest` tests don't run it.
 
 ### Local database
 
