@@ -7,9 +7,8 @@
 
 ## Where we left off (2026-12-04)
 
-- **`dev-users`: steps 1–3 done** (login with Google works locally). **Step 4, sessions, in
-  progress:** parts 4.1 and 4.2 done; next, part 4.3 (ending all of a user's sessions). See
-  [Step 4, in parts](#step-4-in-parts).
+- **`dev-users`: steps 1–4 done** (login with Google and sessions work locally). **Next: step 5,
+  the first owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`.** See [Step 4, in parts](#step-4-in-parts).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -51,7 +50,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`) |
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`) |
 | 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
-| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | **In progress**  |
+| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending          |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending          |
 | 7. Housekeeping                                                                                            | Pending          |
@@ -74,9 +73,9 @@ Step 3, in parts:
 | ---- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------- |
 | 4.1  | `cleanup-cron=-` and `session.timeout=8h`                   | No per-minute query that keeps Neon awake; idle sessions end after 8 hours | Done (`f72fd32`) |
 | 4.2  | A filter that refuses sessions older than 30 days           | Spring Session has no absolute limit of its own                            | Done (`a574cf3`) |
-| 4.3  | A service that ends all of a user's sessions (by principal) | "Sign out on every device", deactivation and role changes (step 6)         | Pending          |
+| 4.3  | A service that ends all of a user's sessions (by principal) | "Sign out on every device", deactivation and role changes (step 6)         | Done (`3d0caf7`) |
 
-- `./mvnw clean test` after parts 4.1 and 4.2: 29 tests, 0 failures.
+- `./mvnw clean test` after parts 4.1, 4.2 and 4.3: 29 tests, 0 failures.
 - **Decided in part 4.2 (2026-12-04):** `security/SessionMaxAgeFilter` (`OncePerRequestFilter`)
   invalidates a session whose `getCreationTime()` is more than 30 days old, and lets the request go
   on without it (protected routes then answer 401). It runs before `SecurityContextHolderFilter`, so
@@ -84,6 +83,15 @@ Step 3, in parts:
   register it a second time as a servlet filter): `SecurityConfig` creates it with the `Clock` bean,
   so step 8 can test day 31 with a fixed clock. Spring Session JDBC keeps the creation time when
   signing in changes the session id, so the 30 days count from the start of the Google login.
+- **Decided in part 4.3 (2026-12-04):** `services/UserSessionService.endAllSessions(UUID userId)`
+  finds the sessions with `FindByIndexNameSessionRepository.findByPrincipalName(userId.toString())`
+  and deletes each one. That string must match `LfaeUser.getName()`. Written by Claude at Isaac's
+  request.
+  - **Spring Session deletes in its own new transaction** (`PROPAGATION_REQUIRES_NEW`, checked in
+    `JdbcHttpSessionConfiguration` of spring-session-jdbc 4.1.1): the deletes are committed even if
+    the caller's transaction fails afterwards. So in step 6, deactivating a user or changing their
+    role **saves the change first and ends the sessions after the commit**: otherwise the person
+    could sign in again before the commit and get the old role back in a new session.
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
   is first created, so a volume made with an older password keeps it. Set it again from inside the
   container, without losing data:
