@@ -7,8 +7,9 @@
 
 ## Where we left off (2026-12-04)
 
-- **`dev-users`: steps 1–4 done** (login with Google and sessions work locally). **Next: step 5,
-  the first owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`.** See [Step 4, in parts](#step-4-in-parts).
+- **`dev-users`: steps 1–4 done** (login with Google and sessions work locally). **Step 5, the
+  first owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`, in progress:** part 5.1 done (`0910e37`); next,
+  part 5.2. See [Step 5, in parts](#step-5-in-parts).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -51,7 +52,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`) |
 | 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
 | 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
-| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending          |
+| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | **In progress**  |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending          |
 | 7. Housekeeping                                                                                            | Pending          |
 | 8. Tests                                                                                                   | Pending          |
@@ -103,6 +104,26 @@ Step 3, in parts:
     `DELETE FROM spring_session WHERE principal_name = ?` would be one query, but it would rely on
     Spring Session's table, which is an internal detail. A user has one session per device and this
     runs a few times a month, so the difference is a few milliseconds.
+
+### Step 5, in parts
+
+| Part | What                                                                           | State            |
+| ---- | ------------------------------------------------------------------------------ | ---------------- |
+| 5.1  | `lfae.bootstrap-owner-email` (empty allowed) and `UserRepository.existsByRole` | Done (`0910e37`) |
+| 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Pending          |
+| 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Pending          |
+
+Proposed to Isaac (2026-12-04), to confirm before 5.3:
+
+- No owner and no email → a warning in the log (nobody can sign in), the API still starts.
+- The email is trimmed and lowercased. If it's already in `users` with another role → a warning,
+  nothing changed: promoting it silently would be a role change nobody decided.
+- `display_name` = the part before the `@` (Google gives us no name; editable in step 6).
+  `created_by` = `null` (the system).
+- An `activity_log` `create` line with `user_id` empty (the system) and the new user as target.
+
+### Local database
+
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
   is first created, so a volume made with an older password keeps it. Set it again from inside the
   container, without losing data:
