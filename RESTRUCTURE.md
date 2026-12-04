@@ -5,10 +5,11 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-03)
+## Where we left off (2026-12-04)
 
-- **`dev-users`: steps 1–3 done** (login with Google works locally). **Next: step 4, sessions**
-  (`cleanup-cron` off, 8 h / 30 days, revoke). Isaac continues on another machine.
+- **`dev-users`: steps 1–3 done** (login with Google works locally). **Step 4, sessions, in
+  progress:** part 4.1 done; next, part 4.2 (the 30-day limit). See
+  [Step 4, in parts](#step-4-in-parts).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -50,7 +51,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`) |
 | 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`) |
 | 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
-| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Pending          |
+| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | **In progress**  |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Pending          |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending          |
 | 7. Housekeeping                                                                                            | Pending          |
@@ -66,6 +67,20 @@ Step 3, in parts:
 | 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Done (`37c0fcb`) |
 | 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Done (`fa9a0d5`) |
 | 3.5  | Google settings                                   | The Google OAuth dev client, real values in `.env`, the `4200`/`8080` host   | Done (`7832537`) |
+
+### Step 4, in parts
+
+| Part | What                                                        | What for                                                                   | State            |
+| ---- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------- |
+| 4.1  | `cleanup-cron=-` and `session.timeout=8h`                   | No per-minute query that keeps Neon awake; idle sessions end after 8 hours | Done (`f72fd32`) |
+| 4.2  | A filter that refuses sessions older than 30 days           | Spring Session has no absolute limit of its own                            | Pending          |
+| 4.3  | A service that ends all of a user's sessions (by principal) | "Sign out on every device", deactivation and role changes (step 6)         | Pending          |
+
+- `./mvnw clean test` after part 4.1: 29 tests, 0 failures.
+- **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
+  is first created, so a volume made with an older password keeps it. Set it again from inside the
+  container, without losing data:
+  `docker exec lfae-db sh -c 'echo "ALTER USER lfae_admin PASSWORD :'\''pw'\'';" | psql -q -U lfae_admin -d lfae -v pw="$POSTGRES_PASSWORD"'`.
 
 How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
 explains each step, reviews it, writes the Javadocs and comments, runs `./mvnw test`, updates this
