@@ -172,8 +172,9 @@ unlinking Google still do, to delete the rows at once.
 
 Noted for later:
 
-- **Step 6:** `POST /api/logout` answering 204, and Spring's own `/login` and `/logout` pages off
-  (today `POST /logout` answers a 302); a distinct error code for a missing or stale CSRF token, so
+- **Step 6:** `POST /api/logout` answering 204, replacing Spring's default `LogoutFilter` on
+  `POST /logout` (today it answers a 302). There are no generated `/login` or `/logout` pages: the
+  startup debug log's filter list (2026-12-05) has no `DefaultLoginPageGeneratingFilter`; a distinct error code for a missing or stale CSRF token, so
   the client can tell it from `ACCESS_DENIED`; a test that a deactivation really deletes the
   sessions (an `AFTER_COMMIT` listener is skipped silently outside a transaction); no
   `WebAuthenticationDetails` in the session (it keeps the visitor's IP) and no in-memory
