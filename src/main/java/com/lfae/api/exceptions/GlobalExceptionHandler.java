@@ -55,7 +55,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthentication(AuthenticationException ex) {
-        log.warn("Unauthenticated request: {}", ex.getMessage());
+        // The type, not the message: messages can carry tokens (e.g. the CSRF one)
+        log.warn("Unauthenticated request: {}", ex.getClass().getSimpleName());
 
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
                 HttpStatus.UNAUTHORIZED, "You need to sign in."
@@ -69,7 +70,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     /** Signed in, but the role doesn't allow it: 403. It never says which role is missing. */
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
-        log.warn("Forbidden request: {}", ex.getMessage());
+        // The type, not the message: InvalidCsrfTokenException's message holds the token it received
+        log.warn("Forbidden request: {}", ex.getClass().getSimpleName());
 
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
                 HttpStatus.FORBIDDEN, "You don't have permission to do this."
