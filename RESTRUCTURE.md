@@ -8,7 +8,8 @@
 ## Where we left off (2026-12-05)
 
 - **`dev-users`: steps 1–5 done** (login with Google, sessions and the first owner work locally).
-  **Next: step 6, the endpoints.** See [Step 5, in parts](#step-5-in-parts) for the last decisions.
+  **Step 6 in progress: first part 6.0, the fixes from the review.** See
+  [Step 6, part 6.0](#step-6-part-60-fixes-from-the-review-2026-12-05).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -51,7 +52,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
 | 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
-| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Pending          |
+| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | **In progress**  |
 | 7. Housekeeping                                                                                            | Pending          |
 | 8. Tests                                                                                                   | Pending          |
 | 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
@@ -111,7 +112,9 @@ Step 3, in parts:
 | 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Done (`443c6a9`) |
 | 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Done (`2ff722d`) |
 
-Confirmed by Isaac (2026-12-05) and coded in `BootstrapOwner`:
+Coded in `BootstrapOwner` from a proposal of 2026-12-04 that missed the decisions of 2026-12-02
+(["First owner, in detail"](#users-and-roles)). **Isaac chose those of 12-02 on 2026-12-05**, so
+part 6.0.4 changes the existing email, invalid email and two-instance cases below:
 
 - No owner and no email → a warning in the log (nobody can sign in), the API still starts.
 - The email is trimmed and lowercased. If it's already in `users` with another role → a warning,
@@ -128,6 +131,40 @@ Confirmed by Isaac (2026-12-05) and coded in `BootstrapOwner`:
   created nothing. `./mvnw clean test`: 29 tests, 0 failures.
 - `@SpringBootTest` tests run it too (`contextLoads`), so with the email in `.env` the first test
   run on a fresh database creates you as owner. `@DataJpaTest` tests don't run it.
+
+### Step 6, part 6.0: fixes from the review (2026-12-05)
+
+Two subagents reviewed and tested steps 1–5 without context (2026-12-05): no auth bypass, open
+redirect or secret found; everything testable from outside behaved as designed (the real Google
+round trip couldn't be tested). Isaac chose to fix these before the endpoints:
+
+| Part  | What                                                                                                                                                                                                                    | Why                                                                                                                                                                | State   |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| 6.0.1 | No personal data in logs: `logServerErrorDetail=false` in the JDBC URL; `GlobalExceptionHandler` logs the exception type, not its message, for 401/403                                                                  | pgjdbc puts the duplicated value in the error (`Key (email)=(…)`); `InvalidCsrfTokenException`'s message holds the token                                           | Pending |
+| 6.0.2 | `LfaeOidcUserService` wraps any non-authentication exception in `InternalAuthenticationServiceException`                                                                                                                | Spring only sends `AuthenticationException`s to the failure handler: a database error during the login showed a raw 500 instead of `?error=failed`                 | Pending |
+| 6.0.3 | The session created before signing in (it holds Google's `state`) lives about 10 minutes, and gets the 8 hours back on success                                                                                          | Each `GET /api/oauth2/authorization/google` created an 8-hour `spring_session` row: 200 rows in 19 s with `curl`, nothing removes them before step 7               | Pending |
+| 6.0.4 | `BootstrapOwner` as decided on 2026-12-02: an existing email becomes an active owner (`role_change` logged); an invalid or too long email stops the startup; the second of two instances ignores the error; logs the id | Isaac's choice. Today a 120-character email crashes the startup by accident, and the race logs the email                                                           | Pending |
+| 6.0.5 | A filter reads `role` and `active` from `users` on every signed-in request: missing or inactive ends the session, a changed role applies at once                                                                        | A login racing a deactivation saves its session after `endAllSessions` ran, keeping access for up to 30 days. One indexed query on a database that's already awake | Pending |
+
+**Decided with 6.0.5 (2026-12-05):** the role in `LfaeUser` becomes a cache that the filter
+corrects, so a role change no longer needs to end sessions to apply. Proposed (Isaac to confirm in
+step 6): a role change doesn't end sessions (a promoted editor isn't signed out); deactivating and
+unlinking Google still do, to delete the rows at once.
+
+Noted for later:
+
+- **Step 6:** `POST /api/logout` answering 204, and Spring's own `/login` and `/logout` pages off
+  (today `POST /logout` answers a 302); a distinct error code for a missing or stale CSRF token, so
+  the client can tell it from `ACCESS_DENIED`; a test that a deactivation really deletes the
+  sessions (an `AFTER_COMMIT` listener is skipped silently outside a transaction); no
+  `WebAuthenticationDetails` in the session (it keeps the visitor's IP) and no in-memory
+  `OAuth2AuthorizedClientService` (it keeps Google's access token).
+- **`dev-deploy`:** serialization hints for everything stored in the session (`OAuth2AuthenticationToken`,
+  `OAuth2AuthorizationRequest`, `LfaeUser`, `Role`…), or nobody can sign in on the native image;
+  trust `X-Forwarded-*` only from the Worker; rate-limit `/api/oauth2/authorization/*` at the Worker.
+- **Minor:** an unknown provider (`/api/oauth2/authorization/github`) answers a 500 that isn't a
+  ProblemDetail; `BootstrapOwner`'s "nobody can sign in" warning is wrong when non-owners exist; the
+  30 days count from the first session even if the person signs in again in the same browser.
 
 ### Local database
 
@@ -400,7 +437,7 @@ The migrations are now:
 - **Taken while planning `dev-users`** (2026-12-02):
   - **Dashboard endpoints live under `/api/dashboard/**`**, not `/api/admin/**`: the `admin` role no longer exists.
   - **An owner can make someone else an owner, but nobody can remove the owner role.** That's how Isaac makes João an owner from the dashboard (the bootstrap variable only creates the first one).
-  - **Changing someone's role ends their sessions**, like deactivating them: the new role applies at once, and the API doesn't have to reload the role on every request.
+  - **Changing someone's role ends their sessions**, like deactivating them: the new role applies at once, and the API doesn't have to reload the role on every request. **Changed on 2026-12-05:** the API now reads the role and the active flag on every signed-in request (part 6.0.5), so this is no longer needed to apply the new role.
   - **Periodic jobs are triggered from outside**, not with `@Scheduled`: Cloud Run stops the API when there is no traffic, so a timer inside it wouldn't run. `POST /api/internal/housekeeping` (protected by a secret token) deletes old activity lines and expired sessions, and later the trash and R2's orphan files. A weekly GitHub Action calls it; the workflow comes with the deployment.
   - **Login endpoints under `/api`** (`/api/oauth2/authorization/google`, `/api/login/oauth2/code/google`), so they pass through the Worker in production and through the dev proxy locally.
   - **How a Google login is matched** (reviewed 2026-12-02): first by `google_subject`; if the email Google sends changed, `users.email` is updated. Otherwise by email (lowercase, only when Google says `email_verified`), and only if that user has no `google_subject` yet; then it's saved. An email already linked to another `google_subject` is rejected.
