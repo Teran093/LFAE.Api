@@ -8,8 +8,12 @@
 ## Where we left off (2026-12-05)
 
 - **`dev-users`: steps 1–5 done** (login with Google, sessions and the first owner work locally).
-  **Step 6 in progress: first part 6.0, the fixes from the review.** See
+  **Step 6 in progress: part 6.0, the fixes from the review, done up to 6.0.4. Next: 6.0.5** (a
+  filter that reads `role` and `active` on every signed-in request, already explained to Isaac),
+  then parts 6.1–6.7 (the endpoints, split as proposed on 2026-12-05). See
   [Step 6, part 6.0](#step-6-part-60-fixes-from-the-review-2026-12-05).
+- **For Isaac to check by hand:** a real Google login on this machine (`git switch dev-users` in
+  LFAE.Client); afterwards, his `spring_session` row must be back at `MAX_INACTIVE_INTERVAL` 28800.
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
