@@ -4,6 +4,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -19,6 +20,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 
 /**
  * Who may call each endpoint, and how the dashboard signs in with Google.
@@ -37,6 +39,7 @@ public class SecurityConfig {
             LfaeOidcUserService lfaeOidcUserService,
             ClientRegistrationRepository clientRegistrationRepository,
             Clock clock,
+            @Value("${server.servlet.session.timeout}") Duration sessionTimeout,
             // Two beans have this type; this one runs the @ExceptionHandler methods
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver
     ) throws Exception {
@@ -73,11 +76,17 @@ public class SecurityConfig {
         http.oauth2Login(oauth2 -> oauth2
                 .authorizationEndpoint(a -> a
                         .baseUri(AUTHORIZATION_BASE_URI)
-                        .authorizationRequestResolver(selectAccountResolver(clientRegistrationRepository)))
+                        .authorizationRequestResolver(selectAccountResolver(clientRegistrationRepository))
+                        // Also read back on Google's callback: the same instance must save and load
+                        .authorizationRequestRepository(new ShortLivedAuthorizationRequestRepository()))
                 .redirectionEndpoint(r -> r.baseUri(REDIRECTION_URI))
                 .userInfoEndpoint(u -> u.oidcUserService(lfaeOidcUserService))
-                .successHandler((request, response, authentication) ->
-                        response.sendRedirect("/dashboard"))
+                .successHandler((request, response, authentication) -> {
+                    // The session started for the login lives 10 minutes, and signing in keeps it
+                    // (with a new id): give it the normal timeout back
+                    request.getSession().setMaxInactiveInterval((int) sessionTimeout.toSeconds());
+                    response.sendRedirect("/dashboard");
+                })
                 .failureHandler(SecurityConfig::redirectToLoginError)
         );
 
