@@ -112,23 +112,30 @@ Step 3, in parts:
 | 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Done (`443c6a9`) |
 | 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Done (`2ff722d`) |
 
-Coded in `BootstrapOwner` from a proposal of 2026-12-04 that missed the decisions of 2026-12-02
-(["First owner, in detail"](#users-and-roles)). **Isaac chose those of 12-02 on 2026-12-05**, so
-part 6.0.4 changes the existing email, invalid email and two-instance cases below:
+Part 5.3 followed a proposal of 2026-12-04 that missed the decisions of 2026-12-02
+(["First owner, in detail"](#users-and-roles)). **Isaac chose those of 12-02 on 2026-12-05**, and
+part 6.0.4 applied them. What `BootstrapOwner` does now:
 
-- No owner and no email → a warning in the log (nobody can sign in), the API still starts.
-- The email is trimmed and lowercased. If it's already in `users` with another role → a warning,
-  nothing changed: promoting it silently would be a role change nobody decided.
-- `display_name` = the part before the `@` (Google gives us no name; editable in step 6).
-  `created_by` = `null` (the system).
-- An `activity_log` `create` line with `user_id` empty (the system) and the new user as target.
-- Also: an email without a local part before `@` → a warning, nothing created. The email is never
-  written to the log (logs end up in Cloud Run). `run` is `@Transactional`: the user and its line
-  are saved together. Two instances starting at once on an empty database: the second hits
-  `UNIQUE (email)` and fails to start, and its retry finds the owner; not worth extra code.
-- Checked on the local database (2026-12-05): the first `./mvnw clean test` created the owner
-  (`created_by` empty, `display_name` = the part before `@`) and its `create` line; a second run
-  created nothing. `./mvnw clean test`: 29 tests, 0 failures.
+- An owner exists (active or not) → nothing.
+- No owner and no email → a warning in the log (nobody can add or manage users), the API starts.
+- The email is trimmed and lowercased. Not a valid email (nothing before or after the `@`, two `@`)
+  or too long for the columns (254 for the email, 100 for the part before the `@`) → the API
+  doesn't start (`IllegalStateException`): it's a configuration mistake, better seen at once.
+- No user with that email → creates it: role `owner`, `display_name` = the part before the `@`
+  (Google gives us no name; editable in step 6), `created_by` empty (the system), and an
+  `activity_log` `create` line with `user_id` empty and the new user as target.
+- A user with that email (e.g. a backup restored without any owner) → it becomes an active owner:
+  `role_change` logged, plus `activate` if it was inactive; `updated_at` = now and `updated_by`
+  empty (an edit by the system, unlike a login).
+- Two instances starting at once: the loser's `saveAndFlush` hits `uq_users_email`; it finds the
+  owner the other created and starts normally. That's why it uses a `TransactionTemplate` and not
+  `@Transactional`: the exception can only be caught once the failed transaction is rolled back.
+- The log shows the user id, never the email.
+- Checked on a scratch database (2026-12-05), 6.0.4: create (email in mixed case and with spaces),
+  second start (nothing), empty email (warning), five invalid values including a 120-character one
+  (startup stopped, no rows), an inactive editor with the email in another case (promoted,
+  `role_change` and `activate` logged), and the race, forced with a trigger that delays inserts by
+  3 s (both instances started, one owner, one `create` line). No email in any log.
 - `@SpringBootTest` tests run it too (`contextLoads`), so with the email in `.env` the first test
   run on a fresh database creates you as owner. `@DataJpaTest` tests don't run it.
 
@@ -143,7 +150,7 @@ round trip couldn't be tested). Isaac chose to fix these before the endpoints:
 | 6.0.1 | No personal data in logs: `logServerErrorDetail=false` in the JDBC URL; `GlobalExceptionHandler` logs the exception type, not its message, for 401/403                                                                  | pgjdbc puts the duplicated value in the error (`Key (email)=(…)`); `InvalidCsrfTokenException`'s message holds the token                                           | Done (`f62fd53`) |
 | 6.0.2 | `LfaeOidcUserService` wraps any non-authentication exception in `InternalAuthenticationServiceException`                                                                                                                | Spring only sends `AuthenticationException`s to the failure handler: a database error during the login showed a raw 500 instead of `?error=failed`                 | Done (`5b58820`) |
 | 6.0.3 | The session created before signing in (it holds Google's `state`) lives about 10 minutes, and gets the 8 hours back on success                                                                                          | Each `GET /api/oauth2/authorization/google` created an 8-hour `spring_session` row: 200 rows in 19 s with `curl`, nothing removes them before step 7               | Done (`4546310`) |
-| 6.0.4 | `BootstrapOwner` as decided on 2026-12-02: an existing email becomes an active owner (`role_change` logged); an invalid or too long email stops the startup; the second of two instances ignores the error; logs the id | Isaac's choice. Today a 120-character email crashes the startup by accident, and the race logs the email                                                           | Pending          |
+| 6.0.4 | `BootstrapOwner` as decided on 2026-12-02: an existing email becomes an active owner (`role_change` logged); an invalid or too long email stops the startup; the second of two instances ignores the error; logs the id | Isaac's choice. Today a 120-character email crashes the startup by accident, and the race logs the email                                                           | Done (`20716a1`) |
 | 6.0.5 | A filter reads `role` and `active` from `users` on every signed-in request: missing or inactive ends the session, a changed role applies at once                                                                        | A login racing a deactivation saves its session after `endAllSessions` ran, keeping access for up to 30 days. One indexed query on a database that's already awake | Pending          |
 
 - **6.0.3, how and what was checked:** `security/ShortLivedAuthorizationRequestRepository` wraps
