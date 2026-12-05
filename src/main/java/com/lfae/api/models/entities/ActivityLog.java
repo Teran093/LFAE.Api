@@ -74,8 +74,22 @@ public class ActivityLog {
      * owner); the name is kept as it was then, even if it changes later.
      */
     public static ActivityLog userCreated(UUID actorId, UUID createdUserId, String createdUserName, Instant now) {
-        return new ActivityLog(now, actorId, null, ActivityAction.CREATE, null,
-                TARGET_USER, createdUserId.toString(), createdUserName);
+        return onUser(actorId, ActivityAction.CREATE, createdUserId, createdUserName, now);
+    }
+
+    /** A user's role changed; {@code actorId} is {@code null} for the system. No before/after values. */
+    public static ActivityLog roleChanged(UUID actorId, UUID userId, String userName, Instant now) {
+        return onUser(actorId, ActivityAction.ROLE_CHANGE, userId, userName, now);
+    }
+
+    /** A deactivated user was made active again; {@code actorId} is {@code null} for the system. */
+    public static ActivityLog userActivated(UUID actorId, UUID userId, String userName, Instant now) {
+        return onUser(actorId, ActivityAction.ACTIVATE, userId, userName, now);
+    }
+
+    // Every action on a user has the same shape: who did it, and the user as the target
+    private static ActivityLog onUser(UUID actorId, ActivityAction action, UUID userId, String userName, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_USER, userId.toString(), userName);
     }
 
     public Long getId() {
