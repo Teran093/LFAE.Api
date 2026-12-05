@@ -3,6 +3,7 @@ package com.lfae.api.security;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.services.LoginResult;
 import com.lfae.api.services.LoginService;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -37,7 +38,15 @@ public class LfaeOidcUserService implements OAuth2UserService<OidcUserRequest, O
         // The claim can be missing (null): treat that as unverified instead of failing
         boolean emailVerified = Boolean.TRUE.equals(token.getEmailVerified());
 
-        LoginResult result = loginService.login(googleSubject, email, emailVerified);
+        LoginResult result;
+        try {
+            result = loginService.login(googleSubject, email, emailVerified);
+        } catch (RuntimeException e) {
+            // Spring only sends AuthenticationExceptions to the failure handler: without this, a
+            // database error showed a raw 500 instead of ending on ?error=failed
+            throw new InternalAuthenticationServiceException("The login rules could not be applied", e);
+        }
+
         return switch (result) {
             case LoginResult.Accepted(UUID userId, Role role) -> new LfaeUser(userId, role);
             case LoginResult.Rejected r -> throw new OAuth2AuthenticationException(new OAuth2Error(NO_ACCESS));
