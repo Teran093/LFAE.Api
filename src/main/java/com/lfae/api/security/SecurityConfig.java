@@ -1,5 +1,6 @@
 package com.lfae.api.security;
 
+import com.lfae.api.repositories.UserRepository;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.client.web.DefaultOAuth2Authorization
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -39,6 +41,7 @@ public class SecurityConfig {
             LfaeOidcUserService lfaeOidcUserService,
             ClientRegistrationRepository clientRegistrationRepository,
             Clock clock,
+            UserRepository userRepository,
             @Value("${server.servlet.session.timeout}") Duration sessionTimeout,
             // Two beans have this type; this one runs the @ExceptionHandler methods
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver
@@ -67,6 +70,10 @@ public class SecurityConfig {
         // Before the filter that reads the signed-in user from the session, so an expired one is
         // already gone and the request runs as anonymous
         http.addFilterBefore(new SessionMaxAgeFilter(clock), SecurityContextHolderFilter.class);
+
+        // After the user is loaded from the session and before the anonymous fallback and the route
+        // rules, so the rules see the role and active flag users holds now
+        http.addFilterBefore(new CurrentUserFilter(userRepository), AnonymousAuthenticationFilter.class);
 
         // Writes need the XSRF-TOKEN cookie copied into an X-XSRF-TOKEN header, which Angular's
         // HttpClient does by itself. Another site can't read the cookie, so it can't forge a write
