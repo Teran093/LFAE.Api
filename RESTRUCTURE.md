@@ -5,13 +5,12 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-05)
+## Where we left off (2026-12-06)
 
-- **`dev-users`: steps 1–5 done** (login with Google, sessions and the first owner work locally).
-  **Step 6 in progress: part 6.0, the fixes from the review, done up to 6.0.4. Next: 6.0.5** (a
-  filter that reads `role` and `active` on every signed-in request, already explained to Isaac),
-  then parts 6.1–6.7 (the endpoints, split as proposed on 2026-12-05). See
-  [Step 6, part 6.0](#step-6-part-60-fixes-from-the-review-2026-12-05).
+- **`dev-users`: steps 1–5 and part 6.0 done** (login with Google, sessions, the first owner and
+  the review's fixes). **Next: part 6.1, `GET /api/me`** (Isaac may write it himself), then
+  6.2–6.7. See [Step 6, part 6.0](#step-6-part-60-fixes-from-the-review-2026-12-05).
+- **Before 6.1, Isaac reads** `LFAE.Docs`' two sign-in pages (`dev-users` branch there).
 - **For Isaac to check by hand:** a real Google login on this machine (`git switch dev-users` in
   LFAE.Client); afterwards, his `spring_session` row must be back at `MAX_INACTIVE_INTERVAL` 28800.
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
@@ -155,7 +154,7 @@ round trip couldn't be tested). Isaac chose to fix these before the endpoints:
 | 6.0.2 | `LfaeOidcUserService` wraps any non-authentication exception in `InternalAuthenticationServiceException`                                                                                                                | Spring only sends `AuthenticationException`s to the failure handler: a database error during the login showed a raw 500 instead of `?error=failed`                 | Done (`5b58820`) |
 | 6.0.3 | The session created before signing in (it holds Google's `state`) lives about 10 minutes, and gets the 8 hours back on success                                                                                          | Each `GET /api/oauth2/authorization/google` created an 8-hour `spring_session` row: 200 rows in 19 s with `curl`, nothing removes them before step 7               | Done (`4546310`) |
 | 6.0.4 | `BootstrapOwner` as decided on 2026-12-02: an existing email becomes an active owner (`role_change` logged); an invalid or too long email stops the startup; the second of two instances ignores the error; logs the id | Isaac's choice. Today a 120-character email crashes the startup by accident, and the race logs the email                                                           | Done (`20716a1`) |
-| 6.0.5 | A filter reads `role` and `active` from `users` on every signed-in request: missing or inactive ends the session, a changed role applies at once                                                                        | A login racing a deactivation saves its session after `endAllSessions` ran, keeping access for up to 30 days. One indexed query on a database that's already awake | Pending          |
+| 6.0.5 | A filter reads `role` and `active` from `users` on every signed-in request: missing or inactive ends the session, a changed role applies at once                                                                        | A login racing a deactivation saves its session after `endAllSessions` ran, keeping access for up to 30 days. One indexed query on a database that's already awake | Done (`ba0ff13`) |
 
 - **6.0.3, how and what was checked:** `security/ShortLivedAuthorizationRequestRepository` wraps
   Spring's `HttpSessionOAuth2AuthorizationRequestRepository` (a final class) and sets 10 minutes
@@ -169,6 +168,17 @@ round trip couldn't be tested). Isaac chose to fix these before the endpoints:
 corrects, so a role change no longer needs to end sessions to apply. Proposed (Isaac to confirm in
 step 6): a role change doesn't end sessions (a promoted editor isn't signed out); deactivating and
 unlinking Google still do, to delete the rows at once.
+
+- **6.0.5, how and what was checked (2026-12-06):** `security/CurrentUserFilter` (not a bean,
+  created in `SecurityConfig` with `UserRepository`) runs just before `AnonymousAuthenticationFilter`,
+  after the user is loaded from the session and before the route rules. For an `LfaeUser` it reads
+  `users` by id: missing or inactive → `invalidate()` and an empty context (anonymous, so 401 on
+  private routes); a different role → an `UsernamePasswordAuthenticationToken` with the current role,
+  for that request only (the session isn't rewritten; the next request corrects it again). Visitors
+  cost no query. Checked with a throwaway copy that puts an `LfaeUser` in a real JDBC session, on a
+  scratch database: owner 204; `users` changed to editor → 403 on the next request; back to owner →
+  204; session says editor but `users` owner → 204; deactivated → 401 and its `spring_session` row
+  deleted; deleted from `users` → 401 and row deleted; visitors create no rows. 29 tests, 0 failures.
 
 Noted for later:
 
