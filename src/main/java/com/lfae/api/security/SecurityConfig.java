@@ -50,6 +50,9 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                 // Lets a real error reach /error, instead of turning into a misleading 401/403
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                // The signed-in user, whatever their role
+                .requestMatchers(HttpMethod.GET, "/api/me").authenticated()
+                // Languages
                 .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
                 .anyRequest().denyAll()
