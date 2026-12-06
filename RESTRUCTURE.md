@@ -7,12 +7,11 @@
 
 ## Where we left off (2026-12-06)
 
-- **`dev-users`: steps 1–5 and part 6.0 done** (login with Google, sessions, the first owner and
-  the review's fixes). **Next: part 6.1, `GET /api/me`** (Isaac may write it himself), then
-  6.2–6.7. See [Step 6, part 6.0](#step-6-part-60-fixes-from-the-review-2026-12-05).
-- **Before 6.1, Isaac reads** `LFAE.Docs`' two sign-in pages (`dev-users` branch there).
-- **For Isaac to check by hand:** a real Google login on this machine (`git switch dev-users` in
-  LFAE.Client); afterwards, his `spring_session` row must be back at `MAX_INACTIVE_INTERVAL` 28800.
+- **`dev-users`: steps 1–5, part 6.0 and part 6.1 done** (login with Google, sessions, the first
+  owner, the review's fixes and `GET /api/me`). **Next: part 6.2, signing out.** See
+  [Step 6, in parts](#step-6-in-parts).
+- Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
+  parts himself (he wrote 6.1).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -142,6 +141,33 @@ part 6.0.4 applied them. What `BootstrapOwner` does now:
 - `@SpringBootTest` tests run it too (`contextLoads`), so with the email in `.env` the first test
   run on a fresh database creates you as owner. `@DataJpaTest` tests don't run it.
 
+### Step 6, in parts
+
+Proposed on 2026-12-05, in order of difficulty: each part uses what the previous ones built.
+
+| Part | What                                                           | State                      |
+| ---- | -------------------------------------------------------------- | -------------------------- |
+| 6.0  | The review's fixes (below)                                     | Done (`ba0ff13`)           |
+| 6.1  | `GET /api/me`                                                  | Done (`d5c768e`), by Isaac |
+| 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Pending                    |
+| 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Pending                    |
+| 6.4  | `POST /api/dashboard/users`                                    | Pending                    |
+| 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Pending                    |
+| 6.6  | Ending another user's sessions, unlinking Google               | Pending                    |
+| 6.7  | `GET /api/dashboard/activity`                                  | Pending                    |
+
+Decided in part 6.1 (2026-12-06):
+
+- **Roles are lowercase in JSON**, both ways (`"role": "owner"`): `@JsonValue` on `Role.dbValue()`,
+  the same value the database stores. Jackson also uses it to read requests, so `"EDITOR"` or an
+  unknown role is a 400.
+- `GET /api/me` reads everything from `users` (`UserService.findMe`), not from the session's
+  `LfaeUser`, which only has the id and role. Rule: `.requestMatchers(GET, "/api/me").authenticated()`.
+- Checked by Isaac with a real Google login through `localhost:4200`: his own JSON with
+  `"role": "owner"`; 401 without a session. A 403 seen on the way was an API started before the
+  code was saved (Java doesn't reload it): restarting the API keeps the session (it's in the
+  database).
+
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
 Two subagents reviewed and tested steps 1–5 without context (2026-12-05): no auth bypass, open
@@ -161,8 +187,8 @@ round trip couldn't be tested). Isaac chose to fix these before the endpoints:
   only on a session the request created (`isNew()`), so a signed-in user who starts a login and
   gives up keeps their 8 hours. The success handler sets `server.servlet.session.timeout` back.
   Checked on a scratch database: a new visitor's row has `MAX_INACTIVE_INTERVAL` 600, a second click
-  reuses the same row, and an existing 8-hour session stays at 28800. **Still to check by hand:**
-  after a real Google login, the row is back at 28800.
+  reuses the same row, and an existing 8-hour session stays at 28800. **Checked by hand on
+  2026-12-06:** after Isaac's real Google login, his row is back at 28800.
 
 **Decided with 6.0.5 (2026-12-05):** the role in `LfaeUser` becomes a cache that the filter
 corrects, so a role change no longer needs to end sessions to apply. Proposed (Isaac to confirm in
