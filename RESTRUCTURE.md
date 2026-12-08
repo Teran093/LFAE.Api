@@ -5,13 +5,13 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-06)
+## Where we left off (2026-12-08)
 
-- **`dev-users`: steps 1–5, part 6.0 and part 6.1 done** (login with Google, sessions, the first
-  owner, the review's fixes and `GET /api/me`). **Next: part 6.2, signing out.** See
+- **`dev-users`: steps 1–5 and parts 6.0–6.2 done** (login with Google, sessions, the first
+  owner, the review's fixes, `GET /api/me` and signing out). **Next: part 6.3, reading users.** See
   [Step 6, in parts](#step-6-in-parts).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
-  parts himself (he wrote 6.1).
+  parts himself (he wrote 6.1 and 6.2).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -149,7 +149,7 @@ Proposed on 2026-12-05, in order of difficulty: each part uses what the previous
 | ---- | -------------------------------------------------------------- | -------------------------- |
 | 6.0  | The review's fixes (below)                                     | Done (`ba0ff13`)           |
 | 6.1  | `GET /api/me`                                                  | Done (`d5c768e`), by Isaac |
-| 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Pending                    |
+| 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Done (`416f76e`), by Isaac |
 | 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Pending                    |
 | 6.4  | `POST /api/dashboard/users`                                    | Pending                    |
 | 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Pending                    |
@@ -167,6 +167,23 @@ Decided in part 6.1 (2026-12-06):
   `"role": "owner"`; 401 without a session. A 403 seen on the way was an API started before the
   code was saved (Java doesn't reload it): restarting the API keeps the session (it's in the
   database).
+
+Decided in part 6.2 (2026-12-08):
+
+- **`POST /api/logout` is Spring's `LogoutFilter`, configured** (`http.logout(...)`): no
+  controller and no rule in `authorizeHttpRequests`, because the filter answers before
+  `AuthorizationFilter`. 204 (`HttpStatusReturningLogoutSuccessHandler`), also without a session.
+  CSRF makes it POST-only. The old `POST /logout` is gone.
+- **`LogoutActivityHandler`** logs `logout`. Spring runs added handlers before its own, which
+  deletes the session, so the user is still known. Not a bean, like the two filters.
+- **`POST /api/me/sessions/revoke`**: `UserService.revokeAllSessions` saves `sessions_revoke`
+  (actor and target both the user; in 6.6 an owner is the actor) **before** `endAllSessions`,
+  which commits on its own (`REQUIRES_NEW`): a failure can't end sessions without a record. The
+  controller then calls `invalidate()` so the response expires the `SESSION` cookie.
+- Checked by Isaac with real logins through `localhost:4200`: logout → 204, then `/api/me` 401,
+  `logout` logged; revoke in a normal and a private window → 401 in both, `sessions_revoke`
+  logged, no session of his left. A first 403 was CSRF: the page hadn't called `/api` yet, so the
+  `XSRF-TOKEN` cookie didn't exist (any `/api` response sets it). 29 tests, 0 failures.
 
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
@@ -208,9 +225,7 @@ unlinking Google still do, to delete the rows at once.
 
 Noted for later:
 
-- **Step 6:** `POST /api/logout` answering 204, replacing Spring's default `LogoutFilter` on
-  `POST /logout` (today it answers a 302). There are no generated `/login` or `/logout` pages: the
-  startup debug log's filter list (2026-12-05) has no `DefaultLoginPageGeneratingFilter`; a distinct error code for a missing or stale CSRF token, so
+- **Step 6:** a distinct error code for a missing or stale CSRF token, so
   the client can tell it from `ACCESS_DENIED`; a test that a deactivation really deletes the
   sessions (an `AFTER_COMMIT` listener is skipped silently outside a transaction); no
   `WebAuthenticationDetails` in the session (it keeps the visitor's IP) and no in-memory
@@ -521,7 +536,7 @@ The migrations are now:
     | Endpoint                                         | Who                             | Notes                                                                                                                                                                                                                                                                                          |
     | ------------------------------------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
     | `GET /api/me`                                    | Signed in                       | `id`, `email`, `displayName`, `role`. The client's way to know who is signed in (the session cookie can't be read by JavaScript).                                                                                                                                                              |
-    | `POST /api/logout`                               | Signed in                       | 204.                                                                                                                                                                                                                                                                                           |
+    | `POST /api/logout`                               | Anyone                          | 204.                                                                                                                                                                                                                                                                                           |
     | `POST /api/me/sessions/revoke`                   | Signed in                       | Ends **all** their sessions, this one included. 204.                                                                                                                                                                                                                                           |
     | `GET /api/dashboard/users`                       | Owners                          | All users, no paging (a small team): active first, then by name. Shows `linkedToGoogle` (yes/no), never `google_subject`.                                                                                                                                                                      |
     | `GET /api/dashboard/users/{id}`                  | Owners                          | One user, for the edit page.                                                                                                                                                                                                                                                                   |
