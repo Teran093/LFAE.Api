@@ -1,5 +1,6 @@
 package com.lfae.api.security;
 
+import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.UserRepository;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -17,6 +19,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
@@ -42,6 +45,7 @@ public class SecurityConfig {
             ClientRegistrationRepository clientRegistrationRepository,
             Clock clock,
             UserRepository userRepository,
+            ActivityLogRepository activityLogRepository,
             @Value("${server.servlet.session.timeout}") Duration sessionTimeout,
             // Two beans have this type; this one runs the @ExceptionHandler methods
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver
@@ -52,6 +56,7 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 // The signed-in user, whatever their role
                 .requestMatchers(HttpMethod.GET, "/api/me").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/me/sessions/revoke").authenticated()
                 // Languages
                 .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
@@ -81,6 +86,14 @@ public class SecurityConfig {
         // Writes need the XSRF-TOKEN cookie copied into an X-XSRF-TOKEN header, which Angular's
         // HttpClient does by itself. Another site can't read the cookie, so it can't forge a write
         http.csrf(csrf -> csrf.spa());
+
+        // POST only (CSRF is on). Answered by LogoutFilter before the rules above, so it needs none;
+        // without a session it's a plain 204. Spring deletes the session and expires the cookie
+        http.logout(logout -> logout
+                .logoutUrl("/api/logout")
+                .addLogoutHandler(new LogoutActivityHandler(activityLogRepository, clock))
+                .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
+        );
 
         // Always /dashboard after signing in: the API takes no "return to" address (open redirect)
         http.oauth2Login(oauth2 -> oauth2

@@ -2,21 +2,34 @@ package com.lfae.api.services;
 
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.MeResponse;
+import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.User;
+import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.UUID;
 
-/** Reads dashboard users for the API's endpoints; user management joins it in step 6. */
+/** Dashboard users for the API's endpoints: read-only unless a method says otherwise. */
 @Service
 @Transactional(readOnly = true)
 public class UserService {
     private final UserRepository userRepository;
+    private final ActivityLogRepository activityLogRepository;
+    private final UserSessionService userSessionService;
+    private final Clock clock;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(
+            UserRepository userRepository,
+            ActivityLogRepository activityLogRepository,
+            UserSessionService userSessionService,
+            Clock clock) {
         this.userRepository = userRepository;
+        this.activityLogRepository = activityLogRepository;
+        this.userSessionService = userSessionService;
+        this.clock = clock;
     }
 
     /**
@@ -26,5 +39,16 @@ public class UserService {
     public MeResponse findMe(UUID userId) {
         User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
         return new MeResponse(user.getId(), user.getEmail(), user.getDisplayName(), user.getRole());
+    }
+
+    /**
+     * Signs the user out everywhere. The log line goes first: endAllSessions commits on its own at once,
+     * so if saving the line failed afterwards, the sessions would be gone with no record of it.
+     */
+    @Transactional
+    public void revokeAllSessions(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        activityLogRepository.save(ActivityLog.sessionsRevoked(userId, userId, user.getDisplayName(), clock.instant()));
+        userSessionService.endAllSessions(userId);
     }
 }

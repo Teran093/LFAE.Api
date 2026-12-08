@@ -69,6 +69,11 @@ public class ActivityLog {
         return new ActivityLog(now, null, attemptedEmail, ActivityAction.LOGIN_REJECTED, reason, null, null, null);
     }
 
+    /** This user signed out of one session. */
+    public static ActivityLog logout(UUID userId, Instant now) {
+        return new ActivityLog(now, userId, null, ActivityAction.LOGOUT, null, null, null, null);
+    }
+
     /**
      * A new dashboard user. {@code actorId} is who created it, {@code null} for the system (the first
      * owner); the name is kept as it was then, even if it changes later.
@@ -80,6 +85,11 @@ public class ActivityLog {
     /** A user's role changed; {@code actorId} is {@code null} for the system. No before/after values. */
     public static ActivityLog roleChanged(UUID actorId, UUID userId, String userName, Instant now) {
         return onUser(actorId, ActivityAction.ROLE_CHANGE, userId, userName, now);
+    }
+
+    /** All of a user's sessions were ended; {@code actorId} is the user themselves, or an owner (6.6). */
+    public static ActivityLog sessionsRevoked(UUID actorId, UUID userId, String userName, Instant now) {
+        return onUser(actorId, ActivityAction.SESSIONS_REVOKE, userId, userName, now);
     }
 
     /** A deactivated user was made active again; {@code actorId} is {@code null} for the system. */
