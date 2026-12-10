@@ -316,7 +316,8 @@ decision to be written down; Claude wrote all of it):
   same (`InvalidCsrfTokenException`), matching → 204.
 - **No `WebAuthenticationDetails` in the session**: `oauth2Login(...).authenticationDetailsSource(request -> null)`.
   Before it, Isaac's real session (checked in `spring_session_attributes` on 2026-12-10) stored
-  `WebAuthenticationDetails` with his `remoteAddress`.
+  `WebAuthenticationDetails` with his `remoteAddress`. After it, his new login (21:03) stored
+  neither: `SPRING_SECURITY_CONTEXT` holds only the `LfaeUser`.
 - **Google's access token isn't kept**: `oauth2Login(...).authorizedClientRepository(new NoOpAuthorizedClientRepository())`.
   The default kept one `OAuth2AuthorizedClient` per sign-in in an in-memory map that only grows;
   we never call Google after the login.
