@@ -7,13 +7,13 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–7 done** (login with Google, sessions, the first owner, every endpoint:
-  `GET /api/me`, signing out, managing users and the activity page; and the weekly housekeeping
-  endpoint). **Step 8, tests: all done but 8.5** (the `lfae_test` database, `@WithLfaeUser`, the
-  security table test, the login rules, `UserService`'s rules, real Spring Session rows). **Left:
-  8.5** (repositories: the `V3` constraints and the housekeeping deletes), proposed for Isaac to
-  write. See [Step 8, in parts](#step-8-in-parts).
-  See [Step 6, in parts](#step-6-in-parts) and [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it).
+- **`dev-users`: steps 1–8 done** (login with Google, sessions, the first owner, every endpoint:
+  `GET /api/me`, signing out, managing users and the activity page; the weekly housekeeping
+  endpoint; and 174 tests on their own `lfae_test` database). The tests found one real gap, fixed
+  by a new migration, `V3_3` (see part 8.5). **Next: step 9, docs** (`.env.example`, `CLAUDE.md`,
+  `README`, `LFAE.Docs`), then the PR into `dev-api-restructure`.
+  See [Step 6, in parts](#step-6-in-parts), [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it)
+  and [Step 8, in parts](#step-8-in-parts).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
@@ -67,7 +67,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Done (`02d1f7c`) |
 | 7. Housekeeping                                                                                            | Done (`7959119`) |
-| 8. Tests                                                                                                   | In progress      |
+| 8. Tests                                                                                                   | Done (`ffdd574`) |
 | 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
 
 Step 3, in parts:
@@ -420,7 +420,7 @@ Built as proposed under "Housekeeping, in detail" (`7959119`):
 | 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Done (`b887e56`) |
 | 8.3  | Login rules: `LoginService` against `lfae_test`, `LfaeOidcUserService` with Mockito                               | Done (`b939c37`) |
 | 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Done (`20b5bcd`) |
-| 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending          |
+| 8.5  | Repositories: the `V3` constraints (and the `V3_3` fix) and the housekeeping deletes                              | Done (`ffdd574`) |
 | 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Done (`a8eb0ec`) |
 
 Decided in part 8.1 (2026-12-10; Isaac asked Claude to write all of it):
@@ -545,6 +545,38 @@ himself as proposed):
   `account_mismatch` check → 1; following an email another user has → 1 (the unique constraint);
   a missing `email_verified` counted as verified → 1. All restored; 152 tests, 0 failures;
   `lfae_test` empty afterwards.
+
+Decided in part 8.5 (2026-12-10; Isaac asked Claude to write all of it, instead of writing it
+himself as proposed):
+
+- **`repositories/UserAndActivityConstraintsTest`** (`@DataJpaTest` against `lfae_test`, like
+  `LanguageTranslationRepositoryTest`; each test rolls back). Rows go in with **plain SQL**
+  (`JdbcClient`), not through the entities: `User.setEmail` lowercases the email, so an insert
+  through it could never show a missing lowercase check. Each test expects a
+  `DataIntegrityViolationException` naming the constraint (the name stays in the message with
+  `logServerErrorDetail=false`; only the values go). One violation per test: PostgreSQL refuses
+  anything else in a transaction after an error. 18 tests: `users` (lowercase and unique email,
+  unique `google_subject` but several `NULL`s, non-blank name, known lowercase role, `created_by`
+  must exist), `activity_log` (known action, reason only and always on `login_rejected`,
+  attempted email only there, target all-or-nothing, `user_id` must exist), and the repository
+  lookups the rules use (`findByRoleAndActiveTrue` skipping inactive owners, by email, by `sub`).
+- **The tests found a real gap: `V3_3__require_reason_on_rejected_logins.sql`** (`3b1f3da`).
+  `chk_activity_reason` accepted a `login_rejected` line with **no** reason: with `reason` `NULL`,
+  `reason IN (...)` is unknown rather than false, and a `CHECK` only refuses false. V3_3 drops and
+  recreates it with `reason IS NOT NULL`. A new migration, not an edit of V3_1: Isaac's `lfae`
+  already applied V3_1, and Flyway refuses a changed checksum. The API always set a reason, and
+  Isaac's `lfae` had no such line (checked), so his next start applies it cleanly. The other
+  checks have no such hole: their columns are `NOT NULL`, or they only use `IS NULL` tests.
+- **`services/HousekeepingServiceTest`** (`@SpringBootTest` + `@Transactional`; the service's
+  `TransactionTemplate` joins the test's, so everything rolls back). 4 tests, with rows on both
+  sides of each limit: lines 2 years + 1 day and + 5 minutes old deleted, − 5 minutes and 30 days
+  kept; sessions expired a minute and a millisecond ago deleted with their attributes (`ON DELETE
+CASCADE`), one alive kept; a second run → `(0, 0)`; no `activity_log` line of its own.
+  **Not covered:** one job failing while the other still runs (it needs a broken table or a
+  mocked repository; the code path is a plain try/catch).
+- **Checked that it catches mistakes:** the constraints test found the V3_1 gap on its own;
+  `minusYears(3)` instead of 2 → 1 failure; sessions deleted only an hour after expiry → 1. All
+  restored; 174 tests, 0 failures; `lfae_test` empty afterwards (and at version 3.3).
 
 ### Local database
 
