@@ -7,12 +7,12 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–5 and parts 6.0–6.3 done** (login with Google, sessions, the first
-  owner, the review's fixes, `GET /api/me`, signing out and reading users; Isaac checked
-  6.3 with a real login). **Next: part 6.4, adding users.** See
+- **`dev-users`: steps 1–5 and parts 6.0–6.4 done** (login with Google, sessions, the first
+  owner, the review's fixes, `GET /api/me`, signing out, reading and adding users). 6.4 still
+  needs Isaac's check with a real login. **Next: part 6.5, changing users.** See
   [Step 6, in parts](#step-6-in-parts).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
-  parts himself (he wrote 6.1, 6.2 and half of 6.3).
+  parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -152,7 +152,7 @@ Proposed on 2026-12-05, in order of difficulty: each part uses what the previous
 | 6.1  | `GET /api/me`                                                  | Done (`d5c768e`), by Isaac   |
 | 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Done (`416f76e`), by Isaac   |
 | 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Done (`b23887a`), with Isaac |
-| 6.4  | `POST /api/dashboard/users`                                    | Pending                      |
+| 6.4  | `POST /api/dashboard/users`                                    | Done (`2f2509c`), with Isaac |
 | 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Pending                      |
 | 6.6  | Ending another user's sessions, unlinking Google               | Pending                      |
 | 6.7  | `GET /api/dashboard/activity`                                  | Pending                      |
@@ -199,6 +199,22 @@ and the controller):
   `.requestMatchers(GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")`.
   An unknown id is a 404 (`ResourceNotFoundException`); one that isn't a UUID is a 400
   (`ResponseEntityExceptionHandler` handles the type mismatch).
+
+Decided in part 6.4 (2026-12-10; Isaac wrote `CreateUserRequest`, Claude the rest):
+
+- **`CreateUserRequest`** (`email`, `displayName`, `role`), its own input DTO: `id`, `active` and
+  the dates are the API's, so a client can't send them. Bean Validation (`@NotBlank`, `@Email`,
+  `@Size` matching the columns, `@NotNull`) gives a 400 `VALIDATION_ERROR` before the controller.
+  An unknown role (`"admin"`, `"EDITOR"`) is a 400 from Jackson, without our `code` yet.
+- **Taken email → 409 `USER_EMAIL_TAKEN`** (new `ConflictException`). Checked with
+  `existsByEmail(user.getEmail())`, after `User.setEmail` has trimmed and lowercased it, so any
+  spelling of the same email counts. The message never holds the email (it's logged). Two owners
+  adding the same email at once: the second hits `uq_users_email`, a 409
+  `DATA_INTEGRITY_VIOLATION`. Rare enough to leave like that.
+- `UserService.create` takes the time once (`created_at`, `updated_at` and the log line match),
+  records the owner in `created_by`/`updated_by` and logs `create` (`ActivityLog.userCreated`).
+  The controller answers 201 with `Location: /api/dashboard/users/{id}` and the `UserResponse`.
+- Rule: `.requestMatchers(POST, "/api/dashboard/users").hasRole("OWNER")`.
 
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
