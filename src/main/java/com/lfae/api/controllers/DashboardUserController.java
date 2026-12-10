@@ -6,6 +6,7 @@ import com.lfae.api.models.dto.UserResponse;
 import com.lfae.api.security.LfaeUser;
 import com.lfae.api.services.UserService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,13 +15,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
-/** Managing dashboard users, owners only (rules in SecurityConfig). Ending sessions and unlinking Google join it in part 6.6. */
+/** Managing dashboard users, owners only (rules in SecurityConfig). */
 @RestController
 @RequestMapping("/api/dashboard/users")
 public class DashboardUserController {
@@ -60,5 +62,22 @@ public class DashboardUserController {
             @Valid @RequestBody UpdateUserRequest request
     ) {
         return userService.update(currentUser.id(), id, request);
+    }
+
+    /**
+     * Signs the user out on every device; they stay active and can sign in again. Allowed on oneself,
+     * but unlike /api/me/sessions/revoke it leaves this browser's dead cookie in place.
+     */
+    @PostMapping("/{id}/sessions/revoke")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeAllSessions(@AuthenticationPrincipal LfaeUser currentUser, @PathVariable UUID id) {
+        userService.revokeAllSessions(currentUser.id(), id);
+    }
+
+    /** Unlinks the user's Google account and ends their sessions; 204 also if it wasn't linked. */
+    @PostMapping("/{id}/google/unlink")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unlinkGoogle(@AuthenticationPrincipal LfaeUser currentUser, @PathVariable UUID id) {
+        userService.unlinkGoogle(currentUser.id(), id);
     }
 }

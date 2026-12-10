@@ -53,13 +53,14 @@ public class UserService {
     }
 
     /**
-     * Signs the user out everywhere. The log line goes first: endAllSessions commits on its own at once,
-     * so if saving the line failed afterwards, the sessions would be gone with no record of it.
+     * Signs the user out everywhere; actorId is the user themselves or an owner. The log line goes
+     * first: endAllSessions commits on its own at once, so if saving the line failed afterwards, the
+     * sessions would be gone with no record of it. Nothing changes in users, so no event is needed.
      */
     @Transactional
-    public void revokeAllSessions(UUID userId) {
+    public void revokeAllSessions(UUID actorId, UUID userId) {
         User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
-        activityLogRepository.save(ActivityLog.sessionsRevoked(userId, userId, user.getDisplayName(), clock.instant()));
+        activityLogRepository.save(ActivityLog.sessionsRevoked(actorId, userId, user.getDisplayName(), clock.instant()));
         userSessionService.endAllSessions(userId);
     }
 
@@ -169,6 +170,26 @@ public class UserService {
         }
         // No save(): the user was read in this transaction, so Hibernate writes its changes on commit
         return toResponse(user);
+    }
+
+    /**
+     * Unlinks the user's Google account, for someone who replaced it with a new one under the same
+     * email: their next sign-in links the new one. Ends their sessions after the commit. Not linked
+     * is already the result asked for, so it changes and logs nothing.
+     */
+    @Transactional
+    public void unlinkGoogle(UUID actorId, UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        if (user.getGoogleSubject() == null) {
+            return;
+        }
+
+        Instant now = clock.instant();
+        user.setGoogleSubject(null);
+        user.setUpdatedAt(now);
+        user.setUpdatedBy(actorId);
+        activityLogRepository.save(ActivityLog.googleUnlinked(actorId, userId, user.getDisplayName(), now));
+        eventPublisher.publishEvent(new UserAccessChanged(userId));
     }
 
     /**

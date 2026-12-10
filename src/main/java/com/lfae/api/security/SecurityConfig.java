@@ -64,6 +64,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST, "/api/dashboard/users").hasRole("OWNER")
                 .requestMatchers(HttpMethod.PATCH, "/api/dashboard/users/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST,
+                        "/api/dashboard/users/*/sessions/revoke",
+                        "/api/dashboard/users/*/google/unlink").hasRole("OWNER")
                 .anyRequest().denyAll()
         );
 

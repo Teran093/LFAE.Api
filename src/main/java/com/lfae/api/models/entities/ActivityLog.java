@@ -102,6 +102,11 @@ public class ActivityLog {
         return onUser(actorId, ActivityAction.DEACTIVATE, userId, userName, now);
     }
 
+    /** A user's Google account was unlinked; their next sign-in links one again by email. */
+    public static ActivityLog googleUnlinked(UUID actorId, UUID userId, String userName, Instant now) {
+        return onUser(actorId, ActivityAction.GOOGLE_UNLINK, userId, userName, now);
+    }
+
     /** A deactivated user was made active again; {@code actorId} is {@code null} for the system. */
     public static ActivityLog userActivated(UUID actorId, UUID userId, String userName, Instant now) {
         return onUser(actorId, ActivityAction.ACTIVATE, userId, userName, now);

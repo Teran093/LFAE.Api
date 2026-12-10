@@ -32,7 +32,7 @@ public class MeController {
     @PostMapping("/sessions/revoke")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revokeAllSessions(@AuthenticationPrincipal LfaeUser currentUser, HttpServletRequest request) {
-        userService.revokeAllSessions(currentUser.id());
+        userService.revokeAllSessions(currentUser.id(), currentUser.id());
 
         HttpSession session = request.getSession(false);
         if (session != null) {
