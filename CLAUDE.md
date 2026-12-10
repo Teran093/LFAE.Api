@@ -107,7 +107,7 @@ Dashboard users sign in with Google; the `users` table decides who gets in and w
 
 ## Current status
 
-- Languages: `GET /api/languages?lang=&onlyActives=true` (public) and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204; owners only). Changing a language isn't logged in `activity_log` yet.
+- Languages: `GET /api/languages?lang=&onlyActives=true` (public) and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204; owners only). Each change is logged in `activity_log` with the language's name in the default language.
 - Dashboard users and sign-in: Google sign-in, `GET /api/me`, `POST /api/logout`, `POST /api/me/sessions/revoke`, the users endpoints under `/api/dashboard/users`, the activity page (`GET /api/dashboard/activity`) and the weekly housekeeping endpoint. The client doesn't use them yet: it gets a login page and `authGuard` when it's adapted.
 - Countries have the migration, seed data and entities.
 - Churches, events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.

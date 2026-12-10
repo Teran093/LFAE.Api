@@ -11,7 +11,7 @@
   [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into `dev-api-restructure`, and
   [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) (the two sign-in pages) into its
   `main`. Login with Google, sessions, the first owner, every endpoint, the weekly housekeeping
-  endpoint and 174 tests on their own `lfae_test` database. The tests found one real gap, fixed by
+  endpoint and 180 tests on their own `lfae_test` database. The tests found one real gap, fixed by
   `V3_3` (part 8.5). **Next:** Isaac (and João) review and merge both PRs; then `dev-deploy`, or
   the churches module (see [Branches](#branches)). See [Step 9, done](#step-9-done-2026-12-10).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
@@ -391,9 +391,8 @@ Noted for later:
 - **Minor:** an unknown provider (`/api/oauth2/authorization/github`) answers a 500 that isn't a
   ProblemDetail; `BootstrapOwner`'s "nobody can sign in" warning is wrong when non-owners exist; the
   30 days count from the first session even if the person signs in again in the same browser.
-- **Changing a language isn't logged** (found in step 9). The design says languages are logged too
-  (`target_id` is text for their codes), but `LanguageService.update` predates `activity_log` and
-  writes no line. Add it with the next change to languages, or with the churches module.
+- ~~Changing a language isn't logged~~ (found in step 9): **fixed the same day** (`7121f37`, see
+  "Step 9, done").
 
 ### Step 7, done (2026-12-10; Isaac asked Claude to write all of it)
 
@@ -599,8 +598,24 @@ LfaeUser`, logging changes, ending sessions through the event, the `Clock`, what
 - **`LFAE.Docs`:** a Tests section and the `CHECK`/`NULL` trap (part 8.5), no more step numbers, and
   the "what exists" note says built, tested, not deployed, not used by the client yet.
 - **Found while writing it:** the client has no `ERROR_I18N_KEYS` entry for `BAD_REQUEST` (part
-  6.8 said it had; corrected there), and changing a language writes no `activity_log` line (noted
-  for later).
+  6.8 said it had; corrected there), and changing a language wrote no `activity_log` line.
+- **Decided after the PRs were opened** (Isaac, 2026-12-10): the client's `BAD_REQUEST` waits for
+  the client's adaptation, with the other 7 codes (nothing breaks meanwhile: a 400 already shows
+  the generic error). The language log is fixed now, in PR #2 (`7121f37`):
+  - `LanguageService.update(actorId, code, request)` writes one `update` line (`target_type`
+    `language`, `target_id` the code) when something changed; same values or a refused change →
+    none. Making a language the default also unsets the old one: still one line, for the language
+    edited.
+  - `target_name` is the language's name **in the site's default language**, read **before** the
+    default may move (making Spanish the default logs "Spanish", named in English). Its code if
+    untranslated. New query `LanguageTranslationRepository.findName(code, displayCode)`.
+  - The controller passes `@AuthenticationPrincipal LfaeUser`. `ActivityLog.languageUpdated` and a
+    `TARGET_LANGUAGE` constant (the old "until step 6 decides" comment on `TARGET_USER` replaced:
+    target types stay plain strings, so a new module adds one without a migration).
+  - Tests: 4 more in `LanguageServiceTest` (no longer `@InjectMocks`: it builds the service with a
+    fixed `Clock`), `findName` in `LanguageTranslationRepositoryTest`, and `LanguageControllerTest`
+    (HTTP `PUT` as an owner → the line names him and "French"). Removing the `save` → 3 failures.
+    180 tests, 0 failures.
 - **PRs (2026-12-10):** [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into
   `dev-api-restructure`. It lists every change, the 8 codes the client must map (`BAD_REQUEST`,
   `ACCESS_DENIED`, `CSRF_TOKEN_INVALID` and the five 409s), the setup (`.env`, `lfae_test`, the
