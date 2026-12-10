@@ -36,6 +36,7 @@ public class SecurityConfig {
     // Under /api so the dev proxy and the Worker forward them to the API (Spring's defaults have no /api)
     private static final String AUTHORIZATION_BASE_URI = "/api/oauth2/authorization";
     private static final String REDIRECTION_URI = "/api/login/oauth2/code/*";
+    private static final String HOUSEKEEPING_URI = "/api/internal/housekeeping";
 
     /** The filter chain every request goes through before it reaches a controller. */
     @Bean
@@ -69,6 +70,8 @@ public class SecurityConfig {
                         "/api/dashboard/users/*/google/unlink").hasRole("OWNER")
                 // Activity log: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/activity").hasRole("OWNER")
+                // Weekly housekeeping: called by a GitHub Action, it checks its own token
+                .requestMatchers(HttpMethod.POST, HOUSEKEEPING_URI).permitAll()
                 .anyRequest().denyAll()
         );
 
@@ -93,8 +96,9 @@ public class SecurityConfig {
         http.addFilterBefore(new CurrentUserFilter(userRepository), AnonymousAuthenticationFilter.class);
 
         // Writes need the XSRF-TOKEN cookie copied into an X-XSRF-TOKEN header, which Angular's
-        // HttpClient does by itself. Another site can't read the cookie, so it can't forge a write
-        http.csrf(csrf -> csrf.spa());
+        // HttpClient does by itself. Another site can't read the cookie, so it can't forge a write.
+        // The only exception, housekeeping, uses a token header and no cookie: nothing to forge
+        http.csrf(csrf -> csrf.spa().ignoringRequestMatchers(HOUSEKEEPING_URI));
 
         // POST only (CSRF is on). Answered by LogoutFilter before the rules above, so it needs none;
         // without a session it's a plain 204. Spring deletes the session and expires the cookie
