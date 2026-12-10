@@ -7,13 +7,13 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–8 done** (login with Google, sessions, the first owner, every endpoint:
-  `GET /api/me`, signing out, managing users and the activity page; the weekly housekeeping
-  endpoint; and 174 tests on their own `lfae_test` database). The tests found one real gap, fixed
-  by a new migration, `V3_3` (see part 8.5). **Next: step 9, docs** (`.env.example`, `CLAUDE.md`,
-  `README`, `LFAE.Docs`), then the PR into `dev-api-restructure`.
-  See [Step 6, in parts](#step-6-in-parts), [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it)
-  and [Step 8, in parts](#step-8-in-parts).
+- **`dev-users` is finished (steps 1–9) and waiting for review**:
+  [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into `dev-api-restructure`, and
+  [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) (the two sign-in pages) into its
+  `main`. Login with Google, sessions, the first owner, every endpoint, the weekly housekeeping
+  endpoint and 174 tests on their own `lfae_test` database. The tests found one real gap, fixed by
+  `V3_3` (part 8.5). **Next:** Isaac (and João) review and merge both PRs; then `dev-deploy`, or
+  the churches module (see [Branches](#branches)). See [Step 9, done](#step-9-done-2026-12-10).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
@@ -68,7 +68,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Done (`02d1f7c`) |
 | 7. Housekeeping                                                                                            | Done (`7959119`) |
 | 8. Tests                                                                                                   | Done (`ffdd574`) |
-| 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
+| 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Done (PR #2)     |
 
 Step 3, in parts:
 
@@ -582,6 +582,33 @@ CASCADE`), one alive kept; a second run → `(0, 0)`; no `activity_log` line of 
 - **Checked that it catches mistakes:** the constraints test found the V3_1 gap on its own;
   `minusYears(3)` instead of 2 → 1 failure; sessions deleted only an hour after expiry → 1. All
   restored; 174 tests, 0 failures; `lfae_test` empty afterwards (and at version 3.3).
+
+### Step 9, done (2026-12-10)
+
+Isaac asked Claude to write all of it.
+
+- **`.env.example`** (committed; `.gitignore` only ignores `.env`): the five variables, no values,
+  one comment each.
+- **`README.md`:** run it locally in five steps (`.env`, `docker compose up -d` and creating
+  `lfae_test` on an older volume, the API, the client, signing in from `4200`), and the tests.
+- **`CLAUDE.md`:** the stack, `.env.example`, the new packages, every error code, a **Security**
+  section (rules in `SecurityConfig` and a row in `SecurityRulesTest`, `@AuthenticationPrincipal
+LfaeUser`, logging changes, ending sessions through the event, the `Clock`, what never to do),
+  a **Tests** section (`lfae_test`, rollback or self-cleaning, `@WithLfaeUser`, `csrf()` and
+  `@DirtiesContext`, plain-SQL constraint tests) and the current status.
+- **`LFAE.Docs`:** a Tests section and the `CHECK`/`NULL` trap (part 8.5), no more step numbers, and
+  the "what exists" note says built, tested, not deployed, not used by the client yet.
+- **Found while writing it:** the client has no `ERROR_I18N_KEYS` entry for `BAD_REQUEST` (part
+  6.8 said it had; corrected there), and changing a language writes no `activity_log` line (noted
+  for later).
+- **PRs (2026-12-10):** [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into
+  `dev-api-restructure`. It lists every change, the 8 codes the client must map (`BAD_REQUEST`,
+  `ACCESS_DENIED`, `CSRF_TOKEN_INVALID` and the five 409s), the setup (`.env`, `lfae_test`, the
+  client's `dev-users`), six manual test steps and what's left out.
+  [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) into its `main`, to merge with or
+  after the API's. The client's `dev-users` (only `xfwd`) has no PR yet.
+- **Not done:** the link to the "Qué revisar en el código" section of Isaac's Spring report (a
+  private Claude doc Claude can't reach from here), and keeping that report in step with steps 7–9.
 
 ### Local database
 
