@@ -9,7 +9,7 @@
 
 - **`dev-users`: steps 1–7 done** (login with Google, sessions, the first owner, every endpoint:
   `GET /api/me`, signing out, managing users and the activity page; and the weekly housekeeping
-  endpoint). **Next: step 8, tests** (planned under "Tests for `dev-users`"; Isaac may write some).
+  endpoint). **Step 8, tests: 8.1 done** (the `lfae_test` database and `@WithLfaeUser`). **Next: 8.2**, the security table test. See [Step 8, in parts](#step-8-in-parts).
   See [Step 6, in parts](#step-6-in-parts) and [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
@@ -60,7 +60,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Done (`02d1f7c`) |
 | 7. Housekeeping                                                                                            | Done (`7959119`) |
-| 8. Tests                                                                                                   | Pending          |
+| 8. Tests                                                                                                   | In progress      |
 | 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
 
 Step 3, in parts:
@@ -406,6 +406,43 @@ Built as proposed under "Housekeeping, in detail" (`7959119`):
 - Isaac's `.env` doesn't have `LFAE_HOUSEKEEPING_TOKEN` yet: without it the endpoint is off (404).
   He adds it himself to try it.
 
+### Step 8, in parts
+
+| Part | What                                                                                                              | State             |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ----------------- |
+| 8.1  | Test base: the `lfae_test` database and `@WithLfaeUser`                                                           | Done (`6f027d1`) |
+| 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Pending           |
+| 8.3  | Login rules: unit tests of `LoginService` (Isaac may write it)                                                    | Pending           |
+| 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Pending           |
+| 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending           |
+| 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Pending           |
+
+Decided in part 8.1 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **Tests use their own database, `lfae_test`**, in the same container, never `lfae`: the tests of
+  8.6 must commit (Spring Session and the `AFTER_COMMIT` listener only act after a commit), and
+  would leave users and sessions in Isaac's data. Flyway builds it on the first test run.
+- **How it's chosen:** `src/test/resources/config/application.properties`. Spring Boot reads
+  `config/` after the classpath root, so its keys win over `src/main/resources/application.properties`
+  and the rest are kept; it applies to every test, in Maven and in the IDE, with no profile to
+  remember. It also sets placeholder Google values (tests need only `DB_PASSWORD` from `.env`), no
+  bootstrap owner, `show-sql` off and a fixed housekeeping token for 8.2.
+- **Creating it:** `docker/initdb/01-test-database.sql`, mounted in `docker-compose.yml` on
+  `/docker-entrypoint-initdb.d`, runs only on a new volume (so `docker compose down -v` in "Local
+  setup after pulling this branch" creates it too). On an existing volume, once:
+  `docker exec lfae-db psql -U lfae_admin -d lfae -c "CREATE DATABASE lfae_test OWNER lfae_admin"`
+  (done on Isaac's machine on 2026-12-10).
+- **`@WithLfaeUser(role = …)`** (`support/`, default `EDITOR`) saves a real user
+  (`<role>-<uuid>@example.com`, "Test <role>") and signs in with the same
+  `OAuth2AuthenticationToken(LfaeUser)` a real login creates. A mock user wouldn't do: controllers
+  read an `LfaeUser`, and `CurrentUserFilter` needs the row. The test must be `@Transactional` so
+  the row is rolled back; the factory throws "@WithLfaeUser needs a @Transactional test" otherwise
+  (checked by removing it: all 4 tests failed with that message).
+- **Checked:** 33 tests, 0 failures (`WithLfaeUserTest`: none → 401, default editor → `/api/me`
+  says editor, owner → 200 on the users list, contributor → 403 `ACCESS_DENIED`, so the filter
+  found the row). Afterwards `lfae_test` had no users, sessions or activity lines, and `lfae`'s
+  counts were unchanged.
+
 ### Local database
 
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
@@ -747,7 +784,7 @@ The migrations are now:
     - **Time comes from an injected `Clock`** (30-day limit, first owner), so tests set the date instead of waiting.
     - **Repository tests** against the local PostgreSQL, like `LanguageTranslationRepositoryTest`: the `V3` constraints (role, lowercase and unique email, unique `google_subject`, `reason` only on `login_rejected`) and the housekeeping deletes.
     - **A few integration tests** (`@SpringBootTest` with the local database) for what crosses Spring Session: ending all of a user's sessions deletes their rows, and a public request creates none.
-    - **No Testcontainers:** tests keep using the Docker database. The deploy pipeline (`dev-deploy`) gives the tests a PostgreSQL service container of the same version.
+    - **No Testcontainers:** tests keep using the Docker database. Since part 8.1, its `lfae_test` database, never `lfae`. The deploy pipeline (`dev-deploy`) gives the tests a PostgreSQL service container of the same version.
     - Test data uses `example.com` emails only.
     - **Not automated:** the real round trip to Google. The PR lists the manual steps (sign in, `/api/me`, a rejected account, checking the rows in DBeaver).
   - **Documentation in `dev-users`** (reviewed 2026-12-02):
