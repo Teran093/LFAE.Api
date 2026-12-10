@@ -8,8 +8,8 @@
 ## Where we left off (2026-12-10)
 
 - **`dev-users`: steps 1–6 done** (login with Google, sessions, the first owner, and every
-  endpoint: `GET /api/me`, signing out, managing users and the activity page). 6.7 still needs
-  Isaac's check with a real login. **Next: step 7, housekeeping.** See
+  endpoint: `GET /api/me`, signing out, managing users and the activity page; Isaac checked 6.7
+  with a real login). **Next: step 7, housekeeping.** See
   [Step 6, in parts](#step-6-in-parts) for how step 6 was done.
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
