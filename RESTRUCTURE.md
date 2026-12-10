@@ -9,7 +9,7 @@
 
 - **`dev-users`: steps 1–7 done** (login with Google, sessions, the first owner, every endpoint:
   `GET /api/me`, signing out, managing users and the activity page; and the weekly housekeeping
-  endpoint). **Step 8, tests: 8.1 done** (the `lfae_test` database and `@WithLfaeUser`). **Next: 8.2**, the security table test. See [Step 8, in parts](#step-8-in-parts).
+  endpoint). **Step 8, tests: 8.1 and 8.2 done** (the `lfae_test` database, `@WithLfaeUser`, the security table test). **Next: 8.3** (login rules) and **8.5** (repositories), proposed for Isaac to write; else 8.4. See [Step 8, in parts](#step-8-in-parts).
   See [Step 6, in parts](#step-6-in-parts) and [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
@@ -415,7 +415,7 @@ Built as proposed under "Housekeeping, in detail" (`7959119`):
 | Part | What                                                                                                              | State            |
 | ---- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 8.1  | Test base: the `lfae_test` database and `@WithLfaeUser`                                                           | Done (`6f027d1`) |
-| 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Pending          |
+| 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Done (`b887e56`) |
 | 8.3  | Login rules: unit tests of `LoginService` (Isaac may write it)                                                    | Pending          |
 | 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Pending          |
 | 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending          |
