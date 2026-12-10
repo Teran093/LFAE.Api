@@ -60,6 +60,8 @@ public class SecurityConfig {
                 // Languages
                 .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
+                // Dashboard users: owners only
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")
                 .anyRequest().denyAll()
         );
 

@@ -2,6 +2,7 @@ package com.lfae.api.services;
 
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.MeResponse;
+import com.lfae.api.models.dto.UserResponse;
 import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.User;
 import com.lfae.api.repositories.ActivityLogRepository;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 
 /** Dashboard users for the API's endpoints: read-only unless a method says otherwise. */
@@ -50,5 +52,30 @@ public class UserService {
         User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User", userId));
         activityLogRepository.save(ActivityLog.sessionsRevoked(userId, userId, user.getDisplayName(), clock.instant()));
         userSessionService.endAllSessions(userId);
+    }
+
+    /** Every user for the dashboard's Users page: active first, then by name. */
+    public List<UserResponse> findAll() {
+        return userRepository.findAllByOrderByActiveDescDisplayNameAsc().stream()
+                .map(UserService::toResponse)
+                .toList();
+    }
+
+    /** One user, for the edit page. */
+    public UserResponse findById(UUID id) {
+        return toResponse(userRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id)));
+    }
+
+    /** Says whether the user is linked to Google, never which account. */
+    private static UserResponse toResponse(User user) {
+        return new UserResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getDisplayName(),
+                user.getRole(),
+                user.isActive(),
+                user.getGoogleSubject() != null,
+                user.getLastLoginAt(),
+                user.getCreatedAt());
     }
 }
