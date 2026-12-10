@@ -9,7 +9,10 @@
 
 - **`dev-users`: steps 1–7 done** (login with Google, sessions, the first owner, every endpoint:
   `GET /api/me`, signing out, managing users and the activity page; and the weekly housekeeping
-  endpoint). **Step 8, tests: 8.1, 8.2, 8.4 and 8.6 done** (the `lfae_test` database, `@WithLfaeUser`, the security table test, `UserService`'s rules, real Spring Session rows). **Left: 8.3** (login rules) and **8.5** (repositories), proposed for Isaac to write. See [Step 8, in parts](#step-8-in-parts).
+  endpoint). **Step 8, tests: all done but 8.5** (the `lfae_test` database, `@WithLfaeUser`, the
+  security table test, the login rules, `UserService`'s rules, real Spring Session rows). **Left:
+  8.5** (repositories: the `V3` constraints and the housekeeping deletes), proposed for Isaac to
+  write. See [Step 8, in parts](#step-8-in-parts).
   See [Step 6, in parts](#step-6-in-parts) and [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
@@ -415,7 +418,7 @@ Built as proposed under "Housekeeping, in detail" (`7959119`):
 | ---- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 8.1  | Test base: the `lfae_test` database and `@WithLfaeUser`                                                           | Done (`6f027d1`) |
 | 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Done (`b887e56`) |
-| 8.3  | Login rules: unit tests of `LoginService` (Isaac may write it)                                                    | Pending          |
+| 8.3  | Login rules: `LoginService` against `lfae_test`, `LfaeOidcUserService` with Mockito                               | Done (`b939c37`) |
 | 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Done (`20b5bcd`) |
 | 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending          |
 | 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Done (`a8eb0ec`) |
@@ -518,6 +521,30 @@ Decided in part 8.6 (2026-12-10; Isaac asked Claude to write all of it):
 - **Checked that it catches mistakes:** the listener not ending sessions → 2 failures (deactivate,
   unlink); no 30-day `invalidate()` → 1; `getSession(true)` in `SessionMaxAgeFilter` → 1 (visitors).
   All restored; 135 tests, 0 failures; `lfae_test` empty afterwards, `lfae` unchanged.
+
+Decided in part 8.3 (2026-12-10; Isaac asked Claude to write all of it, instead of writing it
+himself as proposed):
+
+- **Two classes, split where Google's data stops.** `services/LoginServiceTest` runs the rules
+  against `lfae_test` (`@SpringBootTest` + `@Transactional`, like 8.4), since they read and write
+  `users` and `activity_log`. `security/LfaeOidcUserServiceTest` is plain Mockito: it builds the
+  `OidcUserRequest` Spring would hand over (an ID token with made-up claims, Google's registration
+  from `CommonOAuth2Provider`) and mocks `LoginService`. Google is never called.
+- **`LoginServiceTest`, 13 tests:** first sign-in links by verified email (Google's case and spaces
+  ignored; `last_login_at` set; one `login` line with the user and no email); unverified email →
+  `email_unverified` and not linked; no email → `email_unverified` with no attempted email; unknown
+  → `not_registered`; email linked to another `sub` → `account_mismatch`, the link kept;
+  deactivated, by email (not linked) or by `sub` (`last_login_at` untouched) → `deactivated`; once
+  linked, the `sub` alone is enough (even with an unverified email); an email changed at Google is
+  followed if verified and free, kept otherwise (still signed in); the role comes from `users`.
+  Every refusal: one `login_rejected` line with the normalized email tried and no user.
+- **`LfaeOidcUserServiceTest`, 4 tests:** accepted → an `LfaeUser` with no claims; refused → only
+  `no_access`; a missing `email_verified` claim → `false`; a database error →
+  `InternalAuthenticationServiceException` (so `?error=failed`, part 6.0.2).
+- **Checked that it catches mistakes:** linking with an unverified email → 1 failure; no
+  `account_mismatch` check → 1; following an email another user has → 1 (the unique constraint);
+  a missing `email_verified` counted as verified → 1. All restored; 152 tests, 0 failures;
+  `lfae_test` empty afterwards.
 
 ### Local database
 
