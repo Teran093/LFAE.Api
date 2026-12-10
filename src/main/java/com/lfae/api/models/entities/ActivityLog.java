@@ -14,8 +14,9 @@ import java.util.UUID;
 @Table(name = "activity_log")
 @Immutable
 public class ActivityLog {
-    // A constant until step 6 decides between a String and an enum for target types
+    // What target_type stores. Plain strings: a new module adds its own without a migration
     private static final String TARGET_USER = "user";
+    private static final String TARGET_LANGUAGE = "language";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -110,6 +111,11 @@ public class ActivityLog {
     /** A deactivated user was made active again; {@code actorId} is {@code null} for the system. */
     public static ActivityLog userActivated(UUID actorId, UUID userId, String userName, Instant now) {
         return onUser(actorId, ActivityAction.ACTIVATE, userId, userName, now);
+    }
+
+    /** A language was turned on or off, or made the default. Its id is its code ('es'). */
+    public static ActivityLog languageUpdated(UUID actorId, String code, String languageName, Instant now) {
+        return new ActivityLog(now, actorId, null, ActivityAction.UPDATE, null, TARGET_LANGUAGE, code, languageName);
     }
 
     // Every action on a user has the same shape: who did it, and the user as the target
