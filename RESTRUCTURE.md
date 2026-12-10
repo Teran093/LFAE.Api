@@ -9,7 +9,7 @@
 
 - **`dev-users`: steps 1–7 done** (login with Google, sessions, the first owner, every endpoint:
   `GET /api/me`, signing out, managing users and the activity page; and the weekly housekeeping
-  endpoint). **Step 8, tests: 8.1, 8.2 and 8.4 done** (the `lfae_test` database, `@WithLfaeUser`, the security table test, `UserService`'s rules). **Next: 8.3** (login rules) and **8.5** (repositories), proposed for Isaac to write; then 8.6. See [Step 8, in parts](#step-8-in-parts).
+  endpoint). **Step 8, tests: 8.1, 8.2, 8.4 and 8.6 done** (the `lfae_test` database, `@WithLfaeUser`, the security table test, `UserService`'s rules, real Spring Session rows). **Left: 8.3** (login rules) and **8.5** (repositories), proposed for Isaac to write. See [Step 8, in parts](#step-8-in-parts).
   See [Step 6, in parts](#step-6-in-parts) and [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
@@ -419,7 +419,7 @@ Built as proposed under "Housekeeping, in detail" (`7959119`):
 | 8.3  | Login rules: unit tests of `LoginService` (Isaac may write it)                                                    | Pending          |
 | 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Done (`20b5bcd`) |
 | 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending          |
-| 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Pending          |
+| 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Done (`a8eb0ec`) |
 
 Decided in part 8.1 (2026-12-10; Isaac asked Claude to write all of it):
 
@@ -493,6 +493,32 @@ Decided in part 8.4 (2026-12-10; Isaac asked Claude to write all of it):
 - **Checked that it catches mistakes:** setting the email before `existsByEmail` → 2 failures
   (the constraint error, and fixing an email finding itself "taken"); no self-deactivation check →
   1; no event on deactivation → 1. All restored; 125 tests, 0 failures; `lfae_test` empty.
+
+Decided in part 8.6 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`security/SessionIntegrationTest`**: real rows in `spring_session`. **Not `@Transactional`**:
+  the `AFTER_COMMIT` listener and Spring Session only act after a commit. Each test commits, and
+  `@BeforeEach`/`@AfterEach` empty `spring_session`, `activity_log` and `users`, **after checking
+  `current_database()` is `lfae_test`** (otherwise it fails without deleting anything).
+- A session is saved the way a Google sign-in leaves it (`SPRING_SECURITY_CONTEXT` with an
+  `OAuth2AuthenticationToken(LfaeUser)`, through `FindByIndexNameSessionRepository`, so
+  `PRINCIPAL_NAME` is indexed), and requests send its `SESSION` cookie (the id in Base64).
+- 10 tests: a saved session signs in; deactivating, unlinking Google and an owner revoking delete
+  every session of that user and nobody else's; signing out everywhere deletes your own; a role
+  change keeps the session and applies on the next request (editor → owner: 403, then 200); a user
+  deactivated by hand in the database → 401 and the row deleted (`CurrentUserFilter`); 30 days + 1
+  minute → 401 and deleted, 30 days − 1 minute → 200; visitors (`/api/languages`, `/api/me`, a
+  dashboard route, sign-out) create no row.
+- **A trap of spring-security-test:** its `csrf()` post-processor replaces the app's CSRF store
+  (the `XSRF-TOKEN` cookie) with one kept **in the session**, for the rest of the Spring context's
+  life. In the full run, `SecurityRulesTest` (same context) made every visitor request after it
+  create a session: 3 rows instead of 0. Fixes: this test sends CSRF as Angular does (reads the
+  `XSRF-TOKEN` cookie, sends it back in `X-XSRF-TOKEN`), and `SecurityRulesTest` is
+  `@DirtiesContext`, so its changed context is thrown away. **A new test class that uses `csrf()`
+  needs `@DirtiesContext` too.** The app itself was never affected (checked by hand in 6.0.3).
+- **Checked that it catches mistakes:** the listener not ending sessions → 2 failures (deactivate,
+  unlink); no 30-day `invalidate()` → 1; `getSession(true)` in `SessionMaxAgeFilter` → 1 (visitors).
+  All restored; 135 tests, 0 failures; `lfae_test` empty afterwards, `lfae` unchanged.
 
 ### Local database
 
