@@ -7,9 +7,9 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–5 and parts 6.0–6.4 done** (login with Google, sessions, the first
-  owner, the review's fixes, `GET /api/me`, signing out, reading and adding users; Isaac checked 6.4
-  with a real login). **Next: part 6.5, changing users.** See
+- **`dev-users`: steps 1–5 and parts 6.0–6.5 done** (login with Google, sessions, the first
+  owner, the review's fixes, `GET /api/me`, signing out, reading, adding and changing users).
+  **Next: part 6.6, ending another user's sessions and unlinking Google.** See
   [Step 6, in parts](#step-6-in-parts).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
@@ -153,7 +153,7 @@ Proposed on 2026-12-05, in order of difficulty: each part uses what the previous
 | 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Done (`416f76e`), by Isaac   |
 | 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Done (`b23887a`), with Isaac |
 | 6.4  | `POST /api/dashboard/users`                                    | Done (`2f2509c`), with Isaac |
-| 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Pending                      |
+| 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Done (`33ccc3e`), by Claude  |
 | 6.6  | Ending another user's sessions, unlinking Google               | Pending                      |
 | 6.7  | `GET /api/dashboard/activity`                                  | Pending                      |
 
@@ -218,6 +218,38 @@ Decided in part 6.4 (2026-12-10; Isaac wrote `CreateUserRequest`, Claude the res
   The controller answers 201 with `Location: /api/dashboard/users/{id}` and the `UserResponse`.
 - Rule: `.requestMatchers(POST, "/api/dashboard/users").hasRole("OWNER")`.
 
+Decided in part 6.5 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **A role change doesn't end sessions** (Isaac confirmed the 6.0.5 proposal): `CurrentUserFilter`
+  applies the new role on the next request, and a promoted editor isn't signed out. **A
+  deactivation does**, to delete the rows at once.
+- **`UpdateUserRequest`**: every field optional, `null` = no change (`displayName`, `email`, `role`,
+  `active` as `Boolean`). Trimmed in the compact constructor; `@Size(min = 1, …)` refuses a blank
+  value while letting `null` through. A field equal to the stored value is no change either: `{}`
+  or the same values give a 200 with nothing saved or logged.
+- **Rules, each a 409 that saves nothing:** `EMAIL_MANAGED_BY_GOOGLE` (email edited after the first
+  login), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`,
+  `LAST_ACTIVE_OWNER`.
+- **The new email is compared with `User.normalizeEmail` before the entity changes.** Setting it
+  first would make Hibernate flush it before `existsByEmail` (auto flush before a query on the same
+  table), and a taken email would fail on `uq_users_email` instead of giving our 409.
+- **Last active owner:** `findByRoleAndActiveTrue(OWNER)` with `@Lock(PESSIMISTIC_WRITE)`
+  (`SELECT … FOR UPDATE`) before counting. A concurrent deactivation waits for the first one's
+  commit, then PostgreSQL re-checks `active` on the rows it waited for, so it counts one.
+- **`UserAccessChanged(userId)`**, published by `UserService.update` on a deactivation;
+  `UserAccessChangedListener` (`@TransactionalEventListener(AFTER_COMMIT)`) calls
+  `endAllSessions`. Part 6.6 publishes it again for unlinking Google.
+- **Log lines:** `update` (name and/or email, one line), `role_change`, `deactivate`, `activate`,
+  with the name as it is after the change. New factories `userUpdated` and `userDeactivated`.
+- **Checked on a scratch database** (`lfae_check`, dropped afterwards; a throwaway copy with a test
+  login): linked email → 409 and the name sent with it not saved; taken email in other case → 409;
+  free email → 200 stored lowercase; blank name → 400; role `admin` → 400; contributor → editor →
+  200 and their session still works; owner → editor → 409; deactivating self → 409; editor calling
+  it → 403; deactivating an editor → 200, their 2 sessions deleted, 401 next; reactivating → 200;
+  `{}` → 200; unknown id → 404; deactivated owner → 401, and a new login stays 401. **Race:** with a
+  3-second trigger on `UPDATE users`, two owners deactivating each other → one 200, the other 409
+  `LAST_ACTIVE_OWNER`, one active owner left. 29 tests, 0 failures.
+
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
 Two subagents reviewed and tested steps 1–5 without context (2026-12-05): no auth bypass, open
@@ -241,8 +273,8 @@ round trip couldn't be tested). Isaac chose to fix these before the endpoints:
   2026-12-06:** after Isaac's real Google login, his row is back at 28800.
 
 **Decided with 6.0.5 (2026-12-05):** the role in `LfaeUser` becomes a cache that the filter
-corrects, so a role change no longer needs to end sessions to apply. Proposed (Isaac to confirm in
-step 6): a role change doesn't end sessions (a promoted editor isn't signed out); deactivating and
+corrects, so a role change no longer needs to end sessions to apply. Confirmed by Isaac in part
+6.5: a role change doesn't end sessions (a promoted editor isn't signed out); deactivating and
 unlinking Google still do, to delete the rows at once.
 
 - **6.0.5, how and what was checked (2026-12-06):** `security/CurrentUserFilter` (not a bean,
@@ -259,8 +291,9 @@ unlinking Google still do, to delete the rows at once.
 Noted for later:
 
 - **Step 6:** a distinct error code for a missing or stale CSRF token, so
-  the client can tell it from `ACCESS_DENIED`; a test that a deactivation really deletes the
-  sessions (an `AFTER_COMMIT` listener is skipped silently outside a transaction); no
+  the client can tell it from `ACCESS_DENIED`; an automated test (step 8) that a deactivation
+  really deletes the sessions (an `AFTER_COMMIT` listener is skipped silently outside a
+  transaction; checked by hand in 6.5); no
   `WebAuthenticationDetails` in the session (it keeps the visitor's IP) and no in-memory
   `OAuth2AuthorizedClientService` (it keeps Google's access token).
 - **`dev-deploy`:** serialization hints for everything stored in the session (`OAuth2AuthenticationToken`,
@@ -564,7 +597,7 @@ The migrations are now:
     - Two instances starting at once: the unique email stops the second one, which ignores the error.
     - The email isn't written to the logs, only the new user's id.
   - **An owner can deactivate another owner, as long as at least one active owner is left** (Isaac, 2026-12-02). Nobody can deactivate themselves, so a slip can't lock the last one out. Their role stays `owner` (it still can't be removed), and an owner can reactivate them. Both owners deactivating each other at the same moment can't leave zero: the check locks the owner rows (`SELECT … FOR UPDATE`) before counting.
-  - **`dev-users` endpoints** (reviewed 2026-12-02). Every change is logged in `activity_log`; role and active changes also end that user's sessions.
+  - **`dev-users` endpoints** (reviewed 2026-12-02). Every change is logged in `activity_log`; deactivating a user also ends their sessions (a role change doesn't since 6.5).
 
     | Endpoint                                         | Who                             | Notes                                                                                                                                                                                                                                                                                          |
     | ------------------------------------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
