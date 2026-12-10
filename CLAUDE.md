@@ -2,17 +2,19 @@
 
 REST API for **Life For All Europe (LFAE)**, an evangelical Christian ministry with churches across Europe. It serves the public website and the private dashboard of the Angular front end in the sibling repository [../LFAE.Client](../LFAE.Client) (read its `CLAUDE.md` for the product context).
 
-Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (Hibernate), Bean Validation, PostgreSQL 18, Flyway.
+Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (Hibernate), Bean Validation, PostgreSQL 18, Flyway, Spring Security 7 (Google sign-in through OAuth2 / OpenID Connect), Spring Session JDBC.
 
 ## Commands
 
 - `docker compose up -d`: start PostgreSQL (`lfae-db`, `localhost:5432`, database `lfae`, user `lfae_admin`).
 - `docker compose down -v`: delete the local database (its volume). Flyway recreates the schema on the next start.
 - `./mvnw spring-boot:run`: run the API on http://localhost:8080. The front end's dev proxy forwards `/api/**` there.
-- `./mvnw test`: run the tests. They need the database running: `contextLoads()` and the `@DataJpaTest` repository tests use the local PostgreSQL (each test rolls back). Service tests are plain Mockito unit tests ([LanguageServiceTest](src/test/java/com/lfae/api/services/LanguageServiceTest.java) is the reference).
+- `./mvnw test`: run the tests (see [Tests](#tests)). They need the database running.
 - `./mvnw package`: build the jar into `target/`.
 
-The database password comes from `DB_PASSWORD` in a `.env` file at the repository root (git-ignored). Both `docker-compose.yml` and `application.properties` read it. Never commit `.env` or print its values.
+Settings and secrets come from a `.env` file at the repository root (git-ignored). [.env.example](.env.example) lists every variable the API reads, with what it's for. Both `docker-compose.yml` and `application.properties` read `.env`. Never commit `.env` or print its values: when checking it, look at the keys only.
+
+To sign in locally, run the client too (`pnpm start` in LFAE.Client) and open `http://localhost:4200/api/oauth2/authorization/google`, never the API's `8080` (see [README.md](README.md)).
 
 ## Architecture
 
@@ -24,9 +26,16 @@ src/main/java/com/lfae/api/
   models/entities/    JPA entities (tables)
   models/dto/         request and response records
   exceptions/         AppException hierarchy + GlobalExceptionHandler
+  security/           SecurityConfig (every access rule), Google sign-in, session filters
+  config/             beans and startup jobs: Clock, the first owner, request parameter converters
+  utils/              small static helpers (LanguageCodes)
 src/main/resources/
   application.properties
   db/migration/       Flyway scripts (V<n>__<description>.sql)
+src/test/java/com/lfae/api/
+  support/            @WithLfaeUser and TestUsers, for tests that need a signed-in user
+src/test/resources/config/
+  application.properties   test-only overrides (lfae_test, placeholder Google values)
 ```
 
 The flow is controller → service → repository. Controllers only map HTTP and validate input (`@Valid`). Services hold the rules. Entities never leave the service layer: controllers receive and return DTO records.
@@ -60,14 +69,49 @@ Errors are RFC 7807 `ProblemDetail` responses built by [GlobalExceptionHandler](
 
 - Throw `ResourceNotFoundException` (404, `RESOURCE_NOT_FOUND`) or `BusinessValidationException` (400, with a specific `UPPER_SNAKE_CASE` code such as `DEFAULT_LANGUAGE_MUST_BE_ACTIVE`).
 - For another status, extend `AppException`. Don't return `ResponseEntity` errors by hand from controllers.
+- A rule broken by the current state (a taken email, the last owner) is a `ConflictException` (409) with its own code. Its message must not contain personal data.
 - Database constraint violations become 409 `DATA_INTEGRITY_VIOLATION`; anything unexpected becomes 500 `INTERNAL_SERVER_ERROR` (logged, details hidden from the client).
+- Spring's own 400s (an unknown enum value, a parameter that doesn't convert) carry `BAD_REQUEST`.
+
+Codes the API answers today:
+
+| Status | `code`                                                                                                                                              |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `VALIDATION_ERROR`, `BAD_REQUEST`, `DEFAULT_LANGUAGE_MUST_BE_ACTIVE`, `DEFAULT_LANGUAGE_REQUIRED`                                                 |
+| 401    | `UNAUTHORIZED`: no valid session, or a wrong housekeeping token                                                                                     |
+| 403    | `ACCESS_DENIED` (the role doesn't allow it), `CSRF_TOKEN_INVALID` (missing or stale CSRF token: reload and retry)                                   |
+| 404    | `RESOURCE_NOT_FOUND`; `NOT_FOUND` for the housekeeping endpoint when it's switched off                                                              |
+| 409    | `USER_EMAIL_TAKEN`, `EMAIL_MANAGED_BY_GOOGLE`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`, `LAST_ACTIVE_OWNER`, `DATA_INTEGRITY_VIOLATION` |
+
+## Security
+
+Dashboard users sign in with Google; the `users` table decides who gets in and with which role (`owner`, `editor`, `contributor`). Sessions are stored in PostgreSQL by Spring Session (`spring_session`), last 8 hours idle and 30 days at most. The full design, case by case, is in LFAE.Docs ("How sign-in works" and "Sign-in: technical guide").
+
+- **Every access rule lives in [SecurityConfig](src/main/java/com/lfae/api/security/SecurityConfig.java)**, one `requestMatchers(method, path)` line per endpoint. Anything without a rule is refused (`anyRequest().denyAll()`).
+- **A new endpoint needs its rule and a row in `ENDPOINTS` of [SecurityRulesTest](src/test/java/com/lfae/api/security/SecurityRulesTest.java)**. The test compares that table with every mapped endpoint, so forgetting the row fails the build.
+- **The signed-in user:** take `@AuthenticationPrincipal LfaeUser user` in the controller and pass `user.id()` to the service. [LfaeUser](src/main/java/com/lfae/api/security/LfaeUser.java) only holds the id and role; read anything else from `users`. `CurrentUserFilter` already applies the current role and signs out deactivated users on each request.
+- **Log every dashboard change in `activity_log`**: `activityLogRepository.save(ActivityLog.<factory>(actorId, …, now))` inside the service's transaction, with the target's name at that moment. Add a factory to [ActivityLog](src/main/java/com/lfae/api/models/entities/ActivityLog.java) for a new action (and the value to `chk_activity_action` in a migration).
+- **Ending someone's sessions** goes through `UserSessionService.endAllSessions`, which commits on its own. After a change that should end them, publish `UserAccessChanged` from a `@Transactional` method instead: the listener ends them only once the change is committed.
+- **Times come from the injected `Clock`**, never `Instant.now()` alone, so tests can set the date.
+- **Never:** `csrf.disable()` (writes need the `X-XSRF-TOKEN` header, which Angular sends by itself); a `GET` that changes data; logging emails, tokens or an exception's message from security code (`InvalidCsrfTokenException`'s holds the token): log the exception's type.
+- `POST /api/internal/housekeeping` is for machines: no session, no CSRF, its own token (`LFAE_HOUSEKEEPING_TOKEN`). It deletes activity lines older than 2 years and expired sessions.
+
+## Tests
+
+- `./mvnw test` uses its own database, **`lfae_test`**, never `lfae`: [src/test/resources/config/application.properties](src/test/resources/config/application.properties) overrides the URL and Flyway builds it. A new Docker volume creates it ([docker/initdb](docker/initdb)); on an older one, create it once: `docker exec lfae-db psql -U lfae_admin -d lfae -c "CREATE DATABASE lfae_test OWNER lfae_admin"`.
+- Tests that touch the database are `@Transactional`, so each one rolls back. A test that needs a commit (Spring Session, an `AFTER_COMMIT` listener) empties its tables itself after checking it's on `lfae_test`, like [SessionIntegrationTest](src/test/java/com/lfae/api/security/SessionIntegrationTest.java).
+- Signed in: `@WithLfaeUser(role = Role.OWNER)` on a `@Transactional` test. It saves a real user, which `CurrentUserFilter` needs; Spring's `@WithMockUser` doesn't work here.
+- spring-security-test's `csrf()` swaps the app's CSRF store for a session-based one for as long as the Spring context lives: a test class that uses it needs `@DirtiesContext`.
+- Database constraints are tested with plain SQL inserts ([UserAndActivityConstraintsTest](src/test/java/com/lfae/api/repositories/UserAndActivityConstraintsTest.java)), so the entities' own normalization can't hide a missing one. Plain service rules can be Mockito unit tests ([LanguageServiceTest](src/test/java/com/lfae/api/services/LanguageServiceTest.java)).
+- Test data uses `example.com` emails only.
 
 ## Current status
 
-- Only the languages resource is implemented: `GET /api/languages?lang=&onlyActives=true` and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204).
+- Languages: `GET /api/languages?lang=&onlyActives=true` (public) and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204; owners only). Each change is logged in `activity_log` with the language's name in the default language.
+- Dashboard users and sign-in: Google sign-in, `GET /api/me`, `POST /api/logout`, `POST /api/me/sessions/revoke`, the users endpoints under `/api/dashboard/users`, the activity page (`GET /api/dashboard/activity`) and the weekly housekeeping endpoint. The client doesn't use them yet: it gets a login page and `authGuard` when it's adapted.
 - Countries have the migration, seed data and entities.
 - Churches, events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
-- There is no authentication: Spring Security isn't a dependency yet. The dashboard endpoints must be protected before going live.
+- Not deployed yet. The deployment (Cloud Run, Neon, the weekly GitHub Action that calls the housekeeping endpoint) comes in its own branch.
 - `postman/` has the Postman workspace folders, still empty.
 
 ## Conventions

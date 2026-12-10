@@ -5,7 +5,40 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-02)
+## Where we left off (2026-12-10)
+
+- **`dev-users` is finished (steps 1–9) and waiting for review**:
+  [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into `dev-api-restructure`, and
+  [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) (the two sign-in pages) into its
+  `main`. Login with Google, sessions, the first owner, every endpoint, the weekly housekeeping
+  endpoint and 180 tests on their own `lfae_test` database. The tests found one real gap, fixed by
+  `V3_3` (part 8.5). **Next:** Isaac (and João) review and merge both PRs; then `dev-deploy`, or
+  the churches module (see [Branches](#branches)). See [Step 9, done](#step-9-done-2026-12-10).
+- **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
+  codes).
+- Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
+  parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
+- Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
+  `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
+- **To resume on another machine:**
+  1. `git fetch` and `git switch dev-users` in both repos; `docker compose up -d` in LFAE.Api.
+  2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
+     `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
+     `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
+     (`openssl rand -base64 32`) to call the housekeeping endpoint. Check keys only, never print the values.
+  3. **The tests' database, once per machine** (since part 8.1; a brand-new Docker volume creates
+     it by itself, an older one doesn't). Without it `./mvnw test` fails to connect:
+     `docker exec lfae-db psql -U lfae_admin -d lfae -c "CREATE DATABASE lfae_test OWNER lfae_admin"`
+  4. On a fresh database, the first `spring-boot:run` creates you as owner from
+     `LFAE_BOOTSTRAP_OWNER_EMAIL`: no `INSERT` by hand. (Tests no longer do it: they use
+     `lfae_test`, with no bootstrap owner.)
+  5. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
+     `http://localhost:4200/api/oauth2/authorization/google` (must end on `localhost:4200/dashboard`).
+- Open for Isaac: his questions about the Google Cloud setup (see
+  [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)), and the notes
+  in [To tell João](#to-tell-joão).
+
+Earlier (2026-12-02):
 
 - Nothing of the churches module has been written yet: no branch, no migration, no code.
 - All proposals were confirmed on 2026-12-02. The module order changed: users first.
@@ -13,11 +46,764 @@
 - João answered the deck on 2026-12-02: no budget, no time to maintain a server, fewer roles. The
   roles, the images and the deployment were changed to fit (see [Deployment](#deployment)). The
   new plan was approved on 2026-12-02.
-- **Next step:** create `dev-users` from this branch and start with the schema (`V3`). The
-  deployment comes after it, in `dev-deploy` (see [Branches](#branches)).
+- **`dev-users` is in progress** (see [`dev-users` progress](#dev-users-progress)): Isaac builds it
+  step by step with Claude, to learn. The deployment comes after it, in `dev-deploy` (see
+  [Branches](#branches)).
 - The schema comes from the decisions below. The client's current church model
   (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
   was used as a reference for the fields; it is temporary and is not the target shape.
+
+## `dev-users` progress
+
+Isaac writes or reviews each step with Claude (explain, propose, apply, check, commit), so keep
+that pace when resuming: one part at a time, and pause before the next.
+
+| Step                                                                                                       | State            |
+| ---------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1. Dependencies (security, oauth2-client, session-jdbc, security-test)                                     | Done (`18124bb`) |
+| 2. Migrations `V3_0` users, `V3_1` activity log, `V3_2` Spring Session                                     | Done (`d212053`) |
+| 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
+| 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
+| 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
+| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Done (`02d1f7c`) |
+| 7. Housekeeping                                                                                            | Done (`7959119`) |
+| 8. Tests                                                                                                   | Done (`ffdd574`) |
+| 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Done (PR #2)     |
+
+Step 3, in parts:
+
+| Part | What                                              | What for                                                                     | State            |
+| ---- | ------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------- |
+| 3.1  | `Role`, `RoleConverter`, `User`, `UserRepository` | Java reads and writes the `users` table                                      | Done (`d44ac09`) |
+| 3.2  | `LfaeUser`, our principal                         | What the session holds: the user's id and role                               | Done (`92d735f`) |
+| 3.3  | `ActivityLog` and `LfaeOidcUserService`           | The `sub`/email matching rules, rejections, and logging the login            | Done (`37c0fcb`) |
+| 3.4  | `SecurityConfig`                                  | Login routes, `prompt=select_account`, redirects, 401 instead of redirecting | Done (`fa9a0d5`) |
+| 3.5  | Google settings                                   | The Google OAuth dev client, real values in `.env`, the `4200`/`8080` host   | Done (`7832537`) |
+
+### Step 4, in parts
+
+| Part | What                                                        | What for                                                                   | State            |
+| ---- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------- |
+| 4.1  | `cleanup-cron=-` and `session.timeout=8h`                   | No per-minute query that keeps Neon awake; idle sessions end after 8 hours | Done (`f72fd32`) |
+| 4.2  | A filter that refuses sessions older than 30 days           | Spring Session has no absolute limit of its own                            | Done (`a574cf3`) |
+| 4.3  | A service that ends all of a user's sessions (by principal) | "Sign out on every device", deactivation and role changes (step 6)         | Done (`3d0caf7`) |
+
+- `./mvnw clean test` after parts 4.1, 4.2 and 4.3: 29 tests, 0 failures.
+- **Decided in part 4.2 (2026-12-04):** `security/SessionMaxAgeFilter` (`OncePerRequestFilter`)
+  invalidates a session whose `getCreationTime()` is more than 30 days old, and lets the request go
+  on without it (protected routes then answer 401). It runs before `SecurityContextHolderFilter`, so
+  the signed-in user is never loaded from an expired session. It isn't a bean (Spring Boot would
+  register it a second time as a servlet filter): `SecurityConfig` creates it with the `Clock` bean,
+  so step 8 can test day 31 with a fixed clock. Spring Session JDBC keeps the creation time when
+  signing in changes the session id, so the 30 days count from the start of the Google login.
+- **Decided in part 4.3 (2026-12-04):** `services/UserSessionService.endAllSessions(UUID userId)`
+  finds the sessions with `FindByIndexNameSessionRepository.findByPrincipalName(userId.toString())`
+  and deletes each one. That string must match `LfaeUser.getName()`. Written by Claude at Isaac's
+  request.
+  - **Spring Session deletes in its own new transaction** (`PROPAGATION_REQUIRES_NEW`, checked in
+    `JdbcHttpSessionConfiguration` of spring-session-jdbc 4.1.1): the deletes are committed even if
+    the caller's transaction fails afterwards. So in step 6, deactivating a user or changing their
+    role **saves the change first and ends the sessions after the commit**: otherwise the person
+    could sign in again before the commit and get the old role back in a new session.
+  - **How step 6 does it automatically (decided 2026-12-04):** only `UserService` changes a user's
+    role or active flag, or unlinks their Google account (controllers never call `setRole` and the
+    like). Those methods publish a `UserAccessChanged(userId)` event, and a
+    `@TransactionalEventListener(phase = AFTER_COMMIT)` calls `endAllSessions`. Spring runs the
+    listener only if the commit succeeds, so the order above holds by itself, and a failed change
+    leaves the sessions alone. "Sign out on every device" changes nothing in `users`, so its
+    endpoint calls `endAllSessions` directly.
+  - **One `SELECT` plus one `DELETE` per session, kept on purpose (2026-12-04):** a single
+    `DELETE FROM spring_session WHERE principal_name = ?` would be one query, but it would rely on
+    Spring Session's table, which is an internal detail. A user has one session per device and this
+    runs a few times a month, so the difference is a few milliseconds.
+
+### Step 5, in parts
+
+| Part | What                                                                           | State            |
+| ---- | ------------------------------------------------------------------------------ | ---------------- |
+| 5.1  | `lfae.bootstrap-owner-email` (empty allowed) and `UserRepository.existsByRole` | Done (`0910e37`) |
+| 5.2  | `ActivityLog.userCreated(...)`: the log line for the new owner                 | Done (`443c6a9`) |
+| 5.3  | `config/BootstrapOwner`, an `ApplicationRunner` run at startup                 | Done (`2ff722d`) |
+
+Part 5.3 followed a proposal of 2026-12-04 that missed the decisions of 2026-12-02
+(["First owner, in detail"](#users-and-roles)). **Isaac chose those of 12-02 on 2026-12-05**, and
+part 6.0.4 applied them. What `BootstrapOwner` does now:
+
+- An owner exists (active or not) → nothing.
+- No owner and no email → a warning in the log (nobody can add or manage users), the API starts.
+- The email is trimmed and lowercased. Not a valid email (nothing before or after the `@`, two `@`)
+  or too long for the columns (254 for the email, 100 for the part before the `@`) → the API
+  doesn't start (`IllegalStateException`): it's a configuration mistake, better seen at once.
+- No user with that email → creates it: role `owner`, `display_name` = the part before the `@`
+  (Google gives us no name; editable in step 6), `created_by` empty (the system), and an
+  `activity_log` `create` line with `user_id` empty and the new user as target.
+- A user with that email (e.g. a backup restored without any owner) → it becomes an active owner:
+  `role_change` logged, plus `activate` if it was inactive; `updated_at` = now and `updated_by`
+  empty (an edit by the system, unlike a login).
+- Two instances starting at once: the loser's `saveAndFlush` hits `uq_users_email`; it finds the
+  owner the other created and starts normally. That's why it uses a `TransactionTemplate` and not
+  `@Transactional`: the exception can only be caught once the failed transaction is rolled back.
+- The log shows the user id, never the email.
+- Checked on a scratch database (2026-12-05), 6.0.4: create (email in mixed case and with spaces),
+  second start (nothing), empty email (warning), five invalid values including a 120-character one
+  (startup stopped, no rows), an inactive editor with the email in another case (promoted,
+  `role_change` and `activate` logged), and the race, forced with a trigger that delays inserts by
+  3 s (both instances started, one owner, one `create` line). No email in any log.
+- `@SpringBootTest` tests run it too (`contextLoads`), so with the email in `.env` the first test
+  run on a fresh database creates you as owner. `@DataJpaTest` tests don't run it.
+
+### Step 6, in parts
+
+Proposed on 2026-12-05, in order of difficulty: each part uses what the previous ones built.
+
+| Part | What                                                           | State                        |
+| ---- | -------------------------------------------------------------- | ---------------------------- |
+| 6.0  | The review's fixes (below)                                     | Done (`ba0ff13`)             |
+| 6.1  | `GET /api/me`                                                  | Done (`d5c768e`), by Isaac   |
+| 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Done (`416f76e`), by Isaac   |
+| 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Done (`b23887a`), with Isaac |
+| 6.4  | `POST /api/dashboard/users`                                    | Done (`2f2509c`), with Isaac |
+| 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Done (`33ccc3e`), by Claude  |
+| 6.6  | Ending another user's sessions, unlinking Google               | Done (`206b0a1`), by Claude  |
+| 6.7  | `GET /api/dashboard/activity`                                  | Done (`02d1f7c`), by Claude  |
+| 6.8  | What step 6 left open: CSRF code, no IP or Google token kept   | Done (`1cbbdd4`), by Claude  |
+
+Decided in part 6.1 (2026-12-06):
+
+- **Roles are lowercase in JSON**, both ways (`"role": "owner"`): `@JsonValue` on `Role.dbValue()`,
+  the same value the database stores. Jackson also uses it to read requests, so `"EDITOR"` or an
+  unknown role is a 400.
+- `GET /api/me` reads everything from `users` (`UserService.findMe`), not from the session's
+  `LfaeUser`, which only has the id and role. Rule: `.requestMatchers(GET, "/api/me").authenticated()`.
+- Checked by Isaac with a real Google login through `localhost:4200`: his own JSON with
+  `"role": "owner"`; 401 without a session. A 403 seen on the way was an API started before the
+  code was saved (Java doesn't reload it): restarting the API keeps the session (it's in the
+  database).
+
+Decided in part 6.2 (2026-12-08):
+
+- **`POST /api/logout` is Spring's `LogoutFilter`, configured** (`http.logout(...)`): no
+  controller and no rule in `authorizeHttpRequests`, because the filter answers before
+  `AuthorizationFilter`. 204 (`HttpStatusReturningLogoutSuccessHandler`), also without a session.
+  CSRF makes it POST-only. The old `POST /logout` is gone.
+- **`LogoutActivityHandler`** logs `logout`. Spring runs added handlers before its own, which
+  deletes the session, so the user is still known. Not a bean, like the two filters.
+- **`POST /api/me/sessions/revoke`**: `UserService.revokeAllSessions` saves `sessions_revoke`
+  (actor and target both the user; in 6.6 an owner is the actor) **before** `endAllSessions`,
+  which commits on its own (`REQUIRES_NEW`): a failure can't end sessions without a record. The
+  controller then calls `invalidate()` so the response expires the `SESSION` cookie.
+- Checked by Isaac with real logins through `localhost:4200`: logout → 204, then `/api/me` 401,
+  `logout` logged; revoke in a normal and a private window → 401 in both, `sessions_revoke`
+  logged, no session of his left. A first 403 was CSRF: the page hadn't called `/api` yet, so the
+  `XSRF-TOKEN` cookie didn't exist (any `/api` response sets it). 29 tests, 0 failures.
+
+Decided in part 6.3 (2026-12-10; Isaac wrote the DTO, the query and the rule, Claude the service
+and the controller):
+
+- **`UserResponse`**, not `MeResponse`: "what an owner knows about each user" grows apart from "who
+  am I". Fields: `id`, `email`, `displayName`, `role`, `active`, `linkedToGoogle`, `lastLoginAt`
+  (null until the first sign-in), `createdAt`. No `createdBy`/`updatedBy`: bare ids mean nothing
+  on the page; add them with the person's name if they are ever needed.
+- **Order** from the method name, no query written: `findAllByOrderByActiveDescDisplayNameAsc`.
+- **`DashboardUserController`** on `/api/dashboard/users`, apart from `MeController` (every role):
+  6.4–6.6 add their writes to it. Rule:
+  `.requestMatchers(GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")`.
+  An unknown id is a 404 (`ResourceNotFoundException`); one that isn't a UUID is a 400
+  (`ResponseEntityExceptionHandler` handles the type mismatch).
+
+Decided in part 6.4 (2026-12-10; Isaac wrote `CreateUserRequest`, Claude the rest):
+
+- **`CreateUserRequest`** (`email`, `displayName`, `role`), its own input DTO: `id`, `active` and
+  the dates are the API's, so a client can't send them. Bean Validation (`@NotBlank`, `@Email`,
+  `@Size` matching the columns, `@NotNull`) gives a 400 `VALIDATION_ERROR` before the controller.
+  The record's compact constructor trims `email` and `displayName` first: Isaac's test showed
+  `@Email` refusing `"ana@example.com "` (400 instead of the expected 409).
+  An unknown role (`"admin"`, `"EDITOR"`) is a 400 from Jackson with the generic code `BAD_REQUEST` (see part 6.8).
+- **Taken email → 409 `USER_EMAIL_TAKEN`** (new `ConflictException`). Checked with
+  `existsByEmail(user.getEmail())`, after `User.setEmail` has trimmed and lowercased it, so any
+  spelling of the same email counts. The message never holds the email (it's logged). Two owners
+  adding the same email at once: the second hits `uq_users_email`, a 409
+  `DATA_INTEGRITY_VIOLATION`. Rare enough to leave like that.
+- `UserService.create` takes the time once (`created_at`, `updated_at` and the log line match),
+  records the owner in `created_by`/`updated_by` and logs `create` (`ActivityLog.userCreated`).
+  The controller answers 201 with `Location: /api/dashboard/users/{id}` and the `UserResponse`.
+- Rule: `.requestMatchers(POST, "/api/dashboard/users").hasRole("OWNER")`.
+
+Decided in part 6.5 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **A role change doesn't end sessions** (Isaac confirmed the 6.0.5 proposal): `CurrentUserFilter`
+  applies the new role on the next request, and a promoted editor isn't signed out. **A
+  deactivation does**, to delete the rows at once.
+- **`UpdateUserRequest`**: every field optional, `null` = no change (`displayName`, `email`, `role`,
+  `active` as `Boolean`). Trimmed in the compact constructor; `@Size(min = 1, …)` refuses a blank
+  value while letting `null` through. A field equal to the stored value is no change either: `{}`
+  or the same values give a 200 with nothing saved or logged.
+- **Rules, each a 409 that saves nothing:** `EMAIL_MANAGED_BY_GOOGLE` (email edited after the first
+  login), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`,
+  `LAST_ACTIVE_OWNER`.
+- **The new email is compared with `User.normalizeEmail` before the entity changes.** Setting it
+  first would make Hibernate flush it before `existsByEmail` (auto flush before a query on the same
+  table), and a taken email would fail on `uq_users_email` instead of giving our 409.
+- **Last active owner:** `findByRoleAndActiveTrue(OWNER)` with `@Lock(PESSIMISTIC_WRITE)`
+  (`SELECT … FOR UPDATE`) before counting. A concurrent deactivation waits for the first one's
+  commit, then PostgreSQL re-checks `active` on the rows it waited for, so it counts one.
+- **`UserAccessChanged(userId)`**, published by `UserService.update` on a deactivation;
+  `UserAccessChangedListener` (`@TransactionalEventListener(AFTER_COMMIT)`) calls
+  `endAllSessions`. Part 6.6 publishes it again for unlinking Google.
+- **Log lines:** `update` (name and/or email, one line), `role_change`, `deactivate`, `activate`,
+  with the name as it is after the change. New factories `userUpdated` and `userDeactivated`.
+- **Checked on a scratch database** (`lfae_check`, dropped afterwards; a throwaway copy with a test
+  login): linked email → 409 and the name sent with it not saved; taken email in other case → 409;
+  free email → 200 stored lowercase; blank name → 400; role `admin` → 400; contributor → editor →
+  200 and their session still works; owner → editor → 409; deactivating self → 409; editor calling
+  it → 403; deactivating an editor → 200, their 2 sessions deleted, 401 next; reactivating → 200;
+  `{}` → 200; unknown id → 404; deactivated owner → 401, and a new login stays 401. **Race:** with a
+  3-second trigger on `UPDATE users`, two owners deactivating each other → one 200, the other 409
+  `LAST_ACTIVE_OWNER`, one active owner left. 29 tests, 0 failures. Isaac checked it with a real
+  login on his "Prueba" user.
+
+Decided in part 6.6 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`POST /api/dashboard/users/{id}/sessions/revoke`** reuses `UserService.revokeAllSessions`, which
+  now takes `(actorId, userId)`; `/api/me/sessions/revoke` passes its own id twice. It changes
+  nothing in `users`, so it calls `endAllSessions` directly (log line first, as in 6.2). The user
+  stays active and can sign in again.
+- **`POST /api/dashboard/users/{id}/google/unlink`** (`UserService.unlinkGoogle`): empties
+  `google_subject`, sets `updated_*`, logs `google_unlink` (new factory `googleUnlinked`) and
+  publishes `UserAccessChanged`, so the 6.5 listener ends the sessions after the commit. Not linked
+  → 204 with nothing changed or logged. Once unlinked, the email can be edited again (no more
+  `EMAIL_MANAGED_BY_GOOGLE`).
+- **Both allowed on oneself** (Isaac, 2026-12-10): neither can leave the site without an owner. The
+  dashboard revoke on oneself doesn't expire this browser's cookie (`/api/me/sessions/revoke`
+  does); the client should use the `/api/me` one for "sign out everywhere".
+- Both 204, unknown id → 404. One rule:
+  `.requestMatchers(POST, "/api/dashboard/users/*/sessions/revoke", "/api/dashboard/users/*/google/unlink").hasRole("OWNER")`.
+- **Checked on a scratch database** (same throwaway setup as 6.5): editor calling revoke → 403;
+  owner revokes a contributor → 204, their session deleted, 401 next, still active; unknown id →
+  404; linked user's email edit → 409, unlink → 204, both their sessions deleted, 401 next,
+  `google_subject` empty, then the email edit → 200; unlinking again and unlinking a never-linked
+  user → 204 with no log line; an owner revoking their own sessions → 204, both deleted. Log: one
+  `google_unlink`, two `sessions_revoke` (one on another user, one on oneself). 29 tests, 0
+  failures. Isaac checked it with a real login (unlinking himself, then signing in again).
+
+Decided in part 6.7 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`GET /api/dashboard/activity`** (`DashboardActivityController` → `ActivityLogService.find`),
+  owners only. Optional `userId`, `targetType`, `action`, `from` (included), `to` (excluded, ISO
+  instants); `page` from 0, `size` 50 by default, 1–100 (`@Min`/`@Max` on the parameters: a 400
+  `BAD_REQUEST`, like a bad UUID or date). Newest first, `id` breaking ties.
+- **Filters as a `Specification`** (`ActivityLogRepository` also extends
+  `JpaSpecificationExecutor`): one condition per filter sent. **Spring Data 4's `and()` refuses
+  `null`** (the scratch run caught a 500): a filter not sent is `Specification.unrestricted()`.
+- **`PageResponse<T>`** (`content`, `page`, `size`, `totalElements`, `totalPages`), with
+  `PageResponse.of(page, mapper)`; reusable for churches and events.
+- **`ActivityLogResponse`**: `id`, `occurredAt`, `userId`, `userDisplayName` (current name, read
+  with one `findAllById` per page; null for the system and refused sign-ins), `action`,
+  `attemptedEmail` and `reason` (only on `login_rejected`), `targetType`, `targetId`, `targetName`
+  (the name at that moment).
+- **Lowercase actions and reasons:** `@JsonValue` on `dbValue()` of `ActivityAction` and
+  `LoginRejectionReason`, like `Role`. `?action=role_change` needs
+  `config/ActivityActionParamConverter` (checked: without it, a 400); `ROLE_CHANGE` also works,
+  through Spring's own enum conversion. An unknown action is a 400.
+- **Checked on a scratch database** (same throwaway setup): editor → 403; no session → 401; all
+  lines newest first with the system's `create` line (no name) and the renamed owner's current
+  name, while `targetName` kept the old one; `action=login_rejected` → the line with
+  `attemptedEmail` and `reason: "not_registered"`; `action=foo` → 400; `userId` → only theirs;
+  `targetType=user` → the two user lines; `from`/`to` → `to` excluded; `size=2&page=1` → the 3rd
+  and 4th lines, `totalPages: 3`; `size=101`, `page=-1`, `from=yesterday`, `userId=abc` → 400.
+  29 tests, 0 failures.
+
+Decided in part 6.8 (2026-12-10; what step 6 had left open, found when Isaac asked for every
+decision to be written down; Claude wrote all of it):
+
+- **`CSRF_TOKEN_INVALID` (403)** for a missing or wrong `X-XSRF-TOKEN`: its own
+  `@ExceptionHandler(CsrfException.class)`, more specific than the `AccessDeniedException` one, so a
+  role that doesn't allow the action is still `ACCESS_DENIED`. The client can reload the token and
+  retry instead of saying "no permission". Logs the exception type only (the message holds the
+  token). Checked: no header → `CSRF_TOKEN_INVALID` (`MissingCsrfTokenException`), wrong one →
+  same (`InvalidCsrfTokenException`), matching → 204.
+- **No `WebAuthenticationDetails` in the session**: `oauth2Login(...).authenticationDetailsSource(request -> null)`.
+  Before it, Isaac's real session (checked in `spring_session_attributes` on 2026-12-10) stored
+  `WebAuthenticationDetails` with his `remoteAddress`. After it, his new login (21:03) stored
+  neither: `SPRING_SECURITY_CONTEXT` holds only the `LfaeUser`.
+- **Google's access token isn't kept**: `oauth2Login(...).authorizedClientRepository(new NoOpAuthorizedClientRepository())`.
+  The default kept one `OAuth2AuthorizedClient` per sign-in in an in-memory map that only grows;
+  we never call Google after the login.
+- **Error codes: the plan changes, not the code.** The 400s Spring raises itself (an unknown enum
+  in a JSON body, a parameter out of range or that doesn't convert) already carry
+  `code: "BAD_REQUEST"` (`handleExceptionInternal`). (Corrected in step 9: the client knows the
+  code, in `KnownErrorCode`, and derives it from a 400 itself, but `ERROR_I18N_KEYS` has no entry
+  for it yet, so it's in the PR's list.) An unknown
+  user stays a 404 `RESOURCE_NOT_FOUND`, the same as an unknown language, also mapped already; the
+  `USER_NOT_FOUND` of 2026-12-02 is dropped. They come from bugs in the client, not from what a
+  person types in a form, so a generic message is enough.
+- **New code for the client** (step 9's PR lists it): `CSRF_TOKEN_INVALID`.
+
+### Step 6, part 6.0: fixes from the review (2026-12-05)
+
+Two subagents reviewed and tested steps 1–5 without context (2026-12-05): no auth bypass, open
+redirect or secret found; everything testable from outside behaved as designed (the real Google
+round trip couldn't be tested). Isaac chose to fix these before the endpoints:
+
+| Part  | What                                                                                                                                                                                                                    | Why                                                                                                                                                                | State            |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| 6.0.1 | No personal data in logs: `logServerErrorDetail=false` in the JDBC URL; `GlobalExceptionHandler` logs the exception type, not its message, for 401/403                                                                  | pgjdbc puts the duplicated value in the error (`Key (email)=(…)`); `InvalidCsrfTokenException`'s message holds the token                                           | Done (`f62fd53`) |
+| 6.0.2 | `LfaeOidcUserService` wraps any non-authentication exception in `InternalAuthenticationServiceException`                                                                                                                | Spring only sends `AuthenticationException`s to the failure handler: a database error during the login showed a raw 500 instead of `?error=failed`                 | Done (`5b58820`) |
+| 6.0.3 | The session created before signing in (it holds Google's `state`) lives about 10 minutes, and gets the 8 hours back on success                                                                                          | Each `GET /api/oauth2/authorization/google` created an 8-hour `spring_session` row: 200 rows in 19 s with `curl`, nothing removes them before step 7               | Done (`4546310`) |
+| 6.0.4 | `BootstrapOwner` as decided on 2026-12-02: an existing email becomes an active owner (`role_change` logged); an invalid or too long email stops the startup; the second of two instances ignores the error; logs the id | Isaac's choice. Today a 120-character email crashes the startup by accident, and the race logs the email                                                           | Done (`20716a1`) |
+| 6.0.5 | A filter reads `role` and `active` from `users` on every signed-in request: missing or inactive ends the session, a changed role applies at once                                                                        | A login racing a deactivation saves its session after `endAllSessions` ran, keeping access for up to 30 days. One indexed query on a database that's already awake | Done (`ba0ff13`) |
+
+- **6.0.3, how and what was checked:** `security/ShortLivedAuthorizationRequestRepository` wraps
+  Spring's `HttpSessionOAuth2AuthorizationRequestRepository` (a final class) and sets 10 minutes
+  only on a session the request created (`isNew()`), so a signed-in user who starts a login and
+  gives up keeps their 8 hours. The success handler sets `server.servlet.session.timeout` back.
+  Checked on a scratch database: a new visitor's row has `MAX_INACTIVE_INTERVAL` 600, a second click
+  reuses the same row, and an existing 8-hour session stays at 28800. **Checked by hand on
+  2026-12-06:** after Isaac's real Google login, his row is back at 28800.
+
+**Decided with 6.0.5 (2026-12-05):** the role in `LfaeUser` becomes a cache that the filter
+corrects, so a role change no longer needs to end sessions to apply. Confirmed by Isaac in part
+6.5: a role change doesn't end sessions (a promoted editor isn't signed out); deactivating and
+unlinking Google still do, to delete the rows at once.
+
+- **6.0.5, how and what was checked (2026-12-06):** `security/CurrentUserFilter` (not a bean,
+  created in `SecurityConfig` with `UserRepository`) runs just before `AnonymousAuthenticationFilter`,
+  after the user is loaded from the session and before the route rules. For an `LfaeUser` it reads
+  `users` by id: missing or inactive → `invalidate()` and an empty context (anonymous, so 401 on
+  private routes); a different role → an `UsernamePasswordAuthenticationToken` with the current role,
+  for that request only (the session isn't rewritten; the next request corrects it again). Visitors
+  cost no query. Checked with a throwaway copy that puts an `LfaeUser` in a real JDBC session, on a
+  scratch database: owner 204; `users` changed to editor → 403 on the next request; back to owner →
+  204; session says editor but `users` owner → 204; deactivated → 401 and its `spring_session` row
+  deleted; deleted from `users` → 401 and row deleted; visitors create no rows. 29 tests, 0 failures.
+
+Noted for later:
+
+- ~~Left over from step 6~~: the CSRF error code, no `WebAuthenticationDetails` and no in-memory
+  authorized clients. **Done in part 6.8.**
+- ~~Step 8: an automated test that a deactivation and a Google unlink really delete the
+  sessions~~: **done in part 8.6** (`SessionIntegrationTest`).
+- ~~Error codes that don't match the plan~~: **decided in part 6.8** (the plan changes, not the
+  code).
+- **`dev-deploy`:** serialization hints for everything stored in the session (`OAuth2AuthenticationToken`,
+  `OAuth2AuthorizationRequest`, `LfaeUser`, `Role`…), or nobody can sign in on the native image;
+  trust `X-Forwarded-*` only from the Worker; `?logServerErrorDetail=false` on the Neon JDBC URL too (6.0.1); rate-limit `/api/oauth2/authorization/*` at the Worker.
+- **Minor:** an unknown provider (`/api/oauth2/authorization/github`) answers a 500 that isn't a
+  ProblemDetail; `BootstrapOwner`'s "nobody can sign in" warning is wrong when non-owners exist; the
+  30 days count from the first session even if the person signs in again in the same browser.
+- ~~Changing a language isn't logged~~ (found in step 9): **fixed the same day** (`7121f37`, see
+  "Step 9, done").
+
+### Step 7, done (2026-12-10; Isaac asked Claude to write all of it)
+
+Built as proposed under "Housekeeping, in detail" (`7959119`):
+
+- `controllers/InternalController` (`/api/internal`, for machines, not people) checks the token
+  itself; `services/HousekeepingService.run()` runs the two jobs; `models/dto/HousekeepingResult`;
+  `ActivityLogRepository.deleteOlderThan(Instant)`; `lfae.housekeeping-token` in
+  `application.properties`. In `SecurityConfig` the path is a `HOUSEKEEPING_URI` constant, used by
+  the `permitAll()` rule and by `csrf.ignoringRequestMatchers`.
+- **A wrong token is a `BadCredentialsException`**, so the existing 401 handler answers
+  (`UNAUTHORIZED`). No token configured → `ResponseStatusException(NOT_FOUND)` (`NOT_FOUND`).
+- A `GET` on the path is still refused (`denyAll`, 401 with no session): only `POST` is open.
+- **Checked on a scratch database:** an 11-character token → the API doesn't start ("must be at
+  least 32 characters"); no header, a wrong token, the token without `Bearer ` → 401; the right
+  token, without CSRF header or cookie → 200. Sessions expired a minute and a second ago deleted,
+  one expiring in 10 minutes kept; activity lines 3 years and 2 years + 1 day old deleted, 2 years
+  − 1 day and 1 year kept; a second call → `{"activityLinesDeleted":0,"sessionsDeleted":0}`. No
+  token configured → 404, even with a header. The token and the emails never appear in the log
+  (only the counts).
+- Isaac's `.env` doesn't have `LFAE_HOUSEKEEPING_TOKEN` yet: without it the endpoint is off (404).
+  He adds it himself to try it.
+
+### Step 8, in parts
+
+| Part | What                                                                                                              | State            |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 8.1  | Test base: the `lfae_test` database and `@WithLfaeUser`                                                           | Done (`6f027d1`) |
+| 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Done (`b887e56`) |
+| 8.3  | Login rules: `LoginService` against `lfae_test`, `LfaeOidcUserService` with Mockito                               | Done (`b939c37`) |
+| 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Done (`20b5bcd`) |
+| 8.5  | Repositories: the `V3` constraints (and the `V3_3` fix) and the housekeeping deletes                              | Done (`ffdd574`) |
+| 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Done (`a8eb0ec`) |
+
+Decided in part 8.1 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **Tests use their own database, `lfae_test`**, in the same container, never `lfae`: the tests of
+  8.6 must commit (Spring Session and the `AFTER_COMMIT` listener only act after a commit), and
+  would leave users and sessions in Isaac's data. Flyway builds it on the first test run.
+- **How it's chosen:** `src/test/resources/config/application.properties`. Spring Boot reads
+  `config/` after the classpath root, so its keys win over `src/main/resources/application.properties`
+  and the rest are kept; it applies to every test, in Maven and in the IDE, with no profile to
+  remember. It also sets placeholder Google values (tests need only `DB_PASSWORD` from `.env`), no
+  bootstrap owner, `show-sql` off and a fixed housekeeping token for 8.2.
+- **Creating it:** `docker/initdb/01-test-database.sql`, mounted in `docker-compose.yml` on
+  `/docker-entrypoint-initdb.d`, runs only on a new volume (so `docker compose down -v` in "Local
+  setup after pulling this branch" creates it too). On an existing volume, once:
+  `docker exec lfae-db psql -U lfae_admin -d lfae -c "CREATE DATABASE lfae_test OWNER lfae_admin"`
+  (done on Isaac's machine on 2026-12-10).
+- **`@WithLfaeUser(role = …)`** (`support/`, default `EDITOR`) saves a real user
+  (`<role>-<uuid>@example.com`, "Test <role>") and signs in with the same
+  `OAuth2AuthenticationToken(LfaeUser)` a real login creates. A mock user wouldn't do: controllers
+  read an `LfaeUser`, and `CurrentUserFilter` needs the row. The test must be `@Transactional` so
+  the row is rolled back; the factory throws "@WithLfaeUser needs a @Transactional test" otherwise
+  (checked by removing it: all 4 tests failed with that message).
+- **Checked:** 33 tests, 0 failures (`WithLfaeUserTest`: none → 401, default editor → `/api/me`
+  says editor, owner → 200 on the users list, contributor → 403 `ACCESS_DENIED`, so the filter
+  found the row). Afterwards `lfae_test` had no users, sessions or activity lines, and `lfae`'s
+  counts were unchanged.
+
+Decided in part 8.2 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`security/SecurityRulesTest`**: one `ENDPOINTS` table (method, pattern as the controller
+  declares it, and `PUBLIC`, `SIGNED_IN`, `OWNER` or `NOBODY`), run against each caller (nobody,
+  contributor, editor, owner): 64 cases. Refused → 401 `UNAUTHORIZED` or 403 `ACCESS_DENIED`;
+  allowed → anything but 401, 403 or a 5xx (ids that don't exist, so a 404 or 400 is fine).
+  `NOBODY` rows check the final `denyAll()`: `DELETE` on a user, `GET` on housekeeping, unknown
+  paths.
+- **`everyEndpointIsInTheTable`** reads every `/api/` mapping from `RequestMappingHandlerMapping`
+  and compares it with the table: **adding an endpoint means adding its row**, or the build fails.
+- Users come from `TestUsers.save(...)` (also used by `@WithLfaeUser`), one per role in
+  `@BeforeEach`, and sign in with `SecurityMockMvcRequestPostProcessors.authentication(...)`: a
+  parameterized test can't change its annotation per case.
+- Also: a write without a CSRF token, or with a wrong one → `CSRF_TOKEN_INVALID`; sign-out → 204
+  signed in or not, 403 without CSRF; housekeeping → 401 without a token, with a wrong one or with
+  `Bearer ` missing, 401 for an owner's session without the token, 200 with it and no CSRF; the
+  Google sign-in link redirects anyone.
+- **Spring Session's rows survive the rollback** (it commits in a transaction of its own): 36 were
+  left in `lfae_test` after one run. Tests that use MockMvc delete them in an `@AfterTransaction`
+  method (`DELETE FROM spring_session`, only ever in `lfae_test`).
+- **Checked that it catches mistakes:** with `PATCH /api/dashboard/users/*` changed to
+  `authenticated()`, 2 cases failed (editor and contributor got 404 instead of 403); with the
+  activity row removed from the table, `everyEndpointIsInTheTable` failed. Both restored. 103
+  tests, 0 failures; `lfae_test` empty afterwards.
+
+Decided in part 8.4 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`services/UserServiceTest`**: `@SpringBootTest` + `@Transactional` against `lfae_test`,
+  calling `UserService` directly, not Mockito: the unique email and Hibernate's flush before
+  queries (the trap of part 6.5) only show up with a real database. 22 tests: create (email
+  normalized, `create` line; a taken email in another case → `USER_EMAIL_TAKEN`), the list order,
+  unknown ids → `ResourceNotFoundException`, renaming (`updated_by`/`updated_at`), same values →
+  nothing changed or logged, fixing the email before the first sign-in, every 409, an inactive owner
+  not counting as "another owner", several changes → one line each with the new name, unlink (and
+  not linked → nothing), revoke.
+- **Events, not sessions:** each test rolls back, so the `AFTER_COMMIT` listener never runs.
+  `@RecordApplicationEvents` checks `UserAccessChanged` is published on deactivation and unlink
+  only (not on a role change or activation). `UserSessionService` is a `@MockitoBean` (its deletes
+  commit on their own); 8.6 checks with real sessions.
+- The tests expect `activity_log` empty at the start: tests that commit (8.6) must clean up after
+  themselves.
+- **Not covered:** the race between two owners deactivating each other (the row lock); it needs
+  two threads and was checked by hand in 6.5.
+- **Checked that it catches mistakes:** setting the email before `existsByEmail` → 2 failures
+  (the constraint error, and fixing an email finding itself "taken"); no self-deactivation check →
+  1; no event on deactivation → 1. All restored; 125 tests, 0 failures; `lfae_test` empty.
+
+Decided in part 8.6 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`security/SessionIntegrationTest`**: real rows in `spring_session`. **Not `@Transactional`**:
+  the `AFTER_COMMIT` listener and Spring Session only act after a commit. Each test commits, and
+  `@BeforeEach`/`@AfterEach` empty `spring_session`, `activity_log` and `users`, **after checking
+  `current_database()` is `lfae_test`** (otherwise it fails without deleting anything).
+- A session is saved the way a Google sign-in leaves it (`SPRING_SECURITY_CONTEXT` with an
+  `OAuth2AuthenticationToken(LfaeUser)`, through `FindByIndexNameSessionRepository`, so
+  `PRINCIPAL_NAME` is indexed), and requests send its `SESSION` cookie (the id in Base64).
+- 10 tests: a saved session signs in; deactivating, unlinking Google and an owner revoking delete
+  every session of that user and nobody else's; signing out everywhere deletes your own; a role
+  change keeps the session and applies on the next request (editor → owner: 403, then 200); a user
+  deactivated by hand in the database → 401 and the row deleted (`CurrentUserFilter`); 30 days + 1
+  minute → 401 and deleted, 30 days − 1 minute → 200; visitors (`/api/languages`, `/api/me`, a
+  dashboard route, sign-out) create no row.
+- **A trap of spring-security-test:** its `csrf()` post-processor replaces the app's CSRF store
+  (the `XSRF-TOKEN` cookie) with one kept **in the session**, for the rest of the Spring context's
+  life. In the full run, `SecurityRulesTest` (same context) made every visitor request after it
+  create a session: 3 rows instead of 0. Fixes: this test sends CSRF as Angular does (reads the
+  `XSRF-TOKEN` cookie, sends it back in `X-XSRF-TOKEN`), and `SecurityRulesTest` is
+  `@DirtiesContext`, so its changed context is thrown away. **A new test class that uses `csrf()`
+  needs `@DirtiesContext` too.** The app itself was never affected (checked by hand in 6.0.3).
+- **Checked that it catches mistakes:** the listener not ending sessions → 2 failures (deactivate,
+  unlink); no 30-day `invalidate()` → 1; `getSession(true)` in `SessionMaxAgeFilter` → 1 (visitors).
+  All restored; 135 tests, 0 failures; `lfae_test` empty afterwards, `lfae` unchanged.
+
+Decided in part 8.3 (2026-12-10; Isaac asked Claude to write all of it, instead of writing it
+himself as proposed):
+
+- **Two classes, split where Google's data stops.** `services/LoginServiceTest` runs the rules
+  against `lfae_test` (`@SpringBootTest` + `@Transactional`, like 8.4), since they read and write
+  `users` and `activity_log`. `security/LfaeOidcUserServiceTest` is plain Mockito: it builds the
+  `OidcUserRequest` Spring would hand over (an ID token with made-up claims, Google's registration
+  from `CommonOAuth2Provider`) and mocks `LoginService`. Google is never called.
+- **`LoginServiceTest`, 13 tests:** first sign-in links by verified email (Google's case and spaces
+  ignored; `last_login_at` set; one `login` line with the user and no email); unverified email →
+  `email_unverified` and not linked; no email → `email_unverified` with no attempted email; unknown
+  → `not_registered`; email linked to another `sub` → `account_mismatch`, the link kept;
+  deactivated, by email (not linked) or by `sub` (`last_login_at` untouched) → `deactivated`; once
+  linked, the `sub` alone is enough (even with an unverified email); an email changed at Google is
+  followed if verified and free, kept otherwise (still signed in); the role comes from `users`.
+  Every refusal: one `login_rejected` line with the normalized email tried and no user.
+- **`LfaeOidcUserServiceTest`, 4 tests:** accepted → an `LfaeUser` with no claims; refused → only
+  `no_access`; a missing `email_verified` claim → `false`; a database error →
+  `InternalAuthenticationServiceException` (so `?error=failed`, part 6.0.2).
+- **Checked that it catches mistakes:** linking with an unverified email → 1 failure; no
+  `account_mismatch` check → 1; following an email another user has → 1 (the unique constraint);
+  a missing `email_verified` counted as verified → 1. All restored; 152 tests, 0 failures;
+  `lfae_test` empty afterwards.
+
+Decided in part 8.5 (2026-12-10; Isaac asked Claude to write all of it, instead of writing it
+himself as proposed):
+
+- **`repositories/UserAndActivityConstraintsTest`** (`@DataJpaTest` against `lfae_test`, like
+  `LanguageTranslationRepositoryTest`; each test rolls back). Rows go in with **plain SQL**
+  (`JdbcClient`), not through the entities: `User.setEmail` lowercases the email, so an insert
+  through it could never show a missing lowercase check. Each test expects a
+  `DataIntegrityViolationException` naming the constraint (the name stays in the message with
+  `logServerErrorDetail=false`; only the values go). One violation per test: PostgreSQL refuses
+  anything else in a transaction after an error. 18 tests: `users` (lowercase and unique email,
+  unique `google_subject` but several `NULL`s, non-blank name, known lowercase role, `created_by`
+  must exist), `activity_log` (known action, reason only and always on `login_rejected`,
+  attempted email only there, target all-or-nothing, `user_id` must exist), and the repository
+  lookups the rules use (`findByRoleAndActiveTrue` skipping inactive owners, by email, by `sub`).
+- **The tests found a real gap: `V3_3__require_reason_on_rejected_logins.sql`** (`3b1f3da`).
+  `chk_activity_reason` accepted a `login_rejected` line with **no** reason: with `reason` `NULL`,
+  `reason IN (...)` is unknown rather than false, and a `CHECK` only refuses false. V3_3 drops and
+  recreates it with `reason IS NOT NULL`. A new migration, not an edit of V3_1: Isaac's `lfae`
+  already applied V3_1, and Flyway refuses a changed checksum. The API always set a reason, and
+  Isaac's `lfae` had no such line (checked), so his next start applies it cleanly. The other
+  checks have no such hole: their columns are `NOT NULL`, or they only use `IS NULL` tests.
+- **`services/HousekeepingServiceTest`** (`@SpringBootTest` + `@Transactional`; the service's
+  `TransactionTemplate` joins the test's, so everything rolls back). 4 tests, with rows on both
+  sides of each limit: lines 2 years + 1 day and + 5 minutes old deleted, − 5 minutes and 30 days
+  kept; sessions expired a minute and a millisecond ago deleted with their attributes (`ON DELETE
+CASCADE`), one alive kept; a second run → `(0, 0)`; no `activity_log` line of its own.
+  **Not covered:** one job failing while the other still runs (it needs a broken table or a
+  mocked repository; the code path is a plain try/catch).
+- **Checked that it catches mistakes:** the constraints test found the V3_1 gap on its own;
+  `minusYears(3)` instead of 2 → 1 failure; sessions deleted only an hour after expiry → 1. All
+  restored; 174 tests, 0 failures; `lfae_test` empty afterwards (and at version 3.3).
+
+### Step 9, done (2026-12-10)
+
+Isaac asked Claude to write all of it.
+
+- **`.env.example`** (committed; `.gitignore` only ignores `.env`): the five variables, no values,
+  one comment each.
+- **`README.md`:** run it locally in five steps (`.env`, `docker compose up -d` and creating
+  `lfae_test` on an older volume, the API, the client, signing in from `4200`), and the tests.
+- **`CLAUDE.md`:** the stack, `.env.example`, the new packages, every error code, a **Security**
+  section (rules in `SecurityConfig` and a row in `SecurityRulesTest`, `@AuthenticationPrincipal
+LfaeUser`, logging changes, ending sessions through the event, the `Clock`, what never to do),
+  a **Tests** section (`lfae_test`, rollback or self-cleaning, `@WithLfaeUser`, `csrf()` and
+  `@DirtiesContext`, plain-SQL constraint tests) and the current status.
+- **`LFAE.Docs`:** a Tests section and the `CHECK`/`NULL` trap (part 8.5), no more step numbers, and
+  the "what exists" note says built, tested, not deployed, not used by the client yet.
+- **Found while writing it:** the client has no `ERROR_I18N_KEYS` entry for `BAD_REQUEST` (part
+  6.8 said it had; corrected there), and changing a language wrote no `activity_log` line.
+- **Decided after the PRs were opened** (Isaac, 2026-12-10): the client's `BAD_REQUEST` waits for
+  the client's adaptation, with the other 7 codes (nothing breaks meanwhile: a 400 already shows
+  the generic error). The language log is fixed now, in PR #2 (`7121f37`):
+  - `LanguageService.update(actorId, code, request)` writes one `update` line (`target_type`
+    `language`, `target_id` the code) when something changed; same values or a refused change →
+    none. Making a language the default also unsets the old one: still one line, for the language
+    edited.
+  - `target_name` is the language's name **in the site's default language**, read **before** the
+    default may move (making Spanish the default logs "Spanish", named in English). Its code if
+    untranslated. New query `LanguageTranslationRepository.findName(code, displayCode)`.
+  - The controller passes `@AuthenticationPrincipal LfaeUser`. `ActivityLog.languageUpdated` and a
+    `TARGET_LANGUAGE` constant (the old "until step 6 decides" comment on `TARGET_USER` replaced:
+    target types stay plain strings, so a new module adds one without a migration).
+  - Tests: 4 more in `LanguageServiceTest` (no longer `@InjectMocks`: it builds the service with a
+    fixed `Clock`), `findName` in `LanguageTranslationRepositoryTest`, and `LanguageControllerTest`
+    (HTTP `PUT` as an owner → the line names him and "French"). Removing the `save` → 3 failures.
+    180 tests, 0 failures.
+- **PRs (2026-12-10):** [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into
+  `dev-api-restructure`. It lists every change, the 8 codes the client must map (`BAD_REQUEST`,
+  `ACCESS_DENIED`, `CSRF_TOKEN_INVALID` and the five 409s), the setup (`.env`, `lfae_test`, the
+  client's `dev-users`), six manual test steps and what's left out.
+  [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) into its `main`, to merge with or
+  after the API's. The client's `dev-users` (only `xfwd`) has no PR yet.
+- **Not done:** the link to the "Qué revisar en el código" section of Isaac's Spring report (a
+  private Claude doc Claude can't reach from here), and keeping that report in step with steps 7–9.
+
+### Local database
+
+- **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
+  is first created, so a volume made with an older password keeps it. Set it again from inside the
+  container, without losing data:
+  `docker exec lfae-db sh -c 'echo "ALTER USER lfae_admin PASSWORD :'\''pw'\'';" | psql -q -U lfae_admin -d lfae -v pw="$POSTGRES_PASSWORD"'`.
+
+How the work is split (2026-12-02): Isaac writes the code, one small step at a time; Claude
+explains each step, reviews it, writes the Javadocs and comments, runs `./mvnw test`, updates this
+file and commits.
+
+### Part 3.4, done (2026-12-03)
+
+`security/SecurityConfig` (`fa9a0d5`), built in blocks:
+
+| Block | What                                                                                                      |
+| ----- | --------------------------------------------------------------------------------------------------------- |
+| 1     | Rules: `ERROR` dispatch permitted, `GET /api/languages` public, `PUT /api/languages/*` owners, `denyAll`  |
+| 2     | `oauth2Login` under `/api` with `LfaeOidcUserService`; success → `/dashboard`, failure → `?error=…`       |
+| 3     | `prompt=select_account` (a `DefaultOAuth2AuthorizationRequestResolver` with a customizer)                 |
+| 4.1   | `exceptionHandling` hands rejections to `GlobalExceptionHandler`: `UNAUTHORIZED` 401, `ACCESS_DENIED` 403 |
+| 4.2   | `requestCache` off                                                                                        |
+| 4.3   | `csrf.spa()`: `XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header (Angular's `HttpClient` default names)           |
+
+- **Brought forward from 3.5:** the `google` registration in `application.properties` (`client-id`
+  and `client-secret` from `.env`, `scope=openid,email`, `redirect-uri` under `/api`). Without it
+  `oauth2Login` has no `ClientRegistrationRepository` and the app doesn't start. `.env` holds
+  placeholders (`pending`) until the dev client exists.
+- **Checked by hand with `curl`** (API running, no session): `GET /api/languages` 200 with the
+  `XSRF-TOKEN` cookie; unknown path 401 **without** `Set-Cookie: SESSION`; `PUT` without the token
+  403 (CSRF), with cookie and header 401; `/api/oauth2/authorization/google` 302 to Google with
+  `scope=openid email` and `prompt=select_account`. `./mvnw clean test`: 29 tests, 0 failures.
+- **Why the handlers delegate to `HandlerExceptionResolver`:** `@RestControllerAdvice` only sees
+  exceptions thrown in controllers; security rejections happen in filters. `@Qualifier
+("handlerExceptionResolver")` because Boot's `DefaultErrorAttributes` is a second bean of that type.
+- **An anonymous request refused by a role rule gets 401, not 403:** Spring turns the
+  `AccessDeniedException` into an `AuthenticationException` for anonymous users.
+- **`csrf.spa()` writes the token cookie on the first request**, a public `GET` included (checked
+  on 7.1.2): Angular has it before its first write. It's a cookie, not a session: no row in
+  `spring_session`.
+
+### Part 3.5, done (2026-12-03)
+
+- **Dev OAuth client** created (see below); its id and secret are in `.env` (checked by key only).
+- **The host behind the dev proxy:** `changeOrigin: true` makes the API see `localhost:8080`, so
+  `redirect_uri` and the post-login redirects came out on `8080`. Fixed with forwarded headers, the
+  same mechanism the Worker will need in front of Cloud Run: `"xfwd": true` in the client's
+  `proxy.conf.json` (`4355f73`, client branch `dev-users`, created from `main`) and
+  `server.forward-headers-strategy=framework` in the API (`7832537`).
+- **Checked by signing in** at `http://localhost:4200/api/oauth2/authorization/google`: with no user,
+  `/dashboard/login?error=no_access` on `4200` and a `login_rejected`/`not_registered` row; after an
+  `INSERT` of Isaac as owner by hand (until step 5), `/dashboard`, `google_subject` and
+  `last_login_at` set, a `login` row, one `spring_session` row. `./mvnw test`: 29 tests, 0 failures.
+- **For `dev-deploy`:** `framework` trusts `X-Forwarded-*` from any caller. Cloud Run is reachable
+  without the Worker, so decide there whether that matters (the headers only change URLs in the
+  caller's own responses, and Google rejects unregistered redirect URIs) or restrict who can call it.
+
+#### The dev OAuth client in Google Cloud (created 2026-12-03)
+
+Created with Isaac's personal account, for local development only. The production one goes in
+`dev-deploy`, under a ministry account (see [Before merging](#before-merging)). The console was in
+Spanish, so the Spanish labels are in brackets.
+
+1. **Project:** [console.cloud.google.com/projectcreate](https://console.cloud.google.com/projectcreate),
+   name `lfae-dev`, no organization (Sin organización). No billing account: OAuth is free.
+2. **Consent screen:** APIs & Services → OAuth consent screen (Pantalla de consentimiento de
+   OAuth), or Google Auth Platform:
+   - App name `LFAE Dev`; support and developer contact emails: Isaac's.
+   - Audience (Público): **External** (Externo). Publishing status: **Testing** (Prueba), so only
+     the test users can sign in.
+   - Test users (Usuarios de prueba): Isaac. João is still to be added (see
+     [To tell João](#to-tell-joão)).
+   - Scopes: none added. `openid` and `email` are basic and need no review by Google.
+3. **Client:** Credentials → Create credentials → OAuth client ID (Credenciales → Crear
+   credenciales → ID de cliente de OAuth), or Clients → Create client:
+   - Type **Web application** (Aplicación web), name `LFAE API (local)`.
+   - Authorized JavaScript origins: empty. The API exchanges the code with Google, not the browser.
+   - Authorized redirect URI: `http://localhost:4200/api/login/oauth2/code/google`. Port **4200**,
+     because people sign in through Angular and the dev proxy forwards `/api/**`. Google compares it
+     character by character with the one the API sends; any difference gives `redirect_uri_mismatch`.
+4. **Credentials:** the client id and secret are kept in Isaac's password manager, then copied to
+   `.env`. Never in the repository or in a chat.
+
+Isaac's questions about this setup, to go through later:
+
+- TODO: Isaac to add them here.
+
+Decision left for later (raised 2026-12-03): **caching public endpoints.** Spring Security sends
+`Cache-Control: no-store` on every response, and `csrf.spa()` adds `Set-Cookie: XSRF-TOKEN` to
+public `GET`s; either stops the Worker from caching them. If public lists should be cached (to
+avoid waking Neon), both have to go for those endpoints only. Decide with the deployment.
+
+### Part 3.3, done (2026-12-03)
+
+| Step | What                                                                                | State            |
+| ---- | ----------------------------------------------------------------------------------- | ---------------- |
+| 1    | Enums `ActivityAction`, `LoginRejectionReason` and their converters                 | Done (`5a588ba`) |
+| 2    | `ActivityLog` entity (`@Immutable`, static factories) and `ActivityLogRepository`   | Done (`5a588ba`) |
+| 3    | `config/ClockConfig`: the `Clock` bean (`Clock.systemUTC()`)                        | Done (`5a588ba`) |
+| 4    | `services/LoginResult` (sealed: `Accepted`, `Rejected`) and `services/LoginService` | Done (`5a588ba`) |
+| 5    | `security/LfaeOidcUserService`                                                      | Done (`37c0fcb`) |
+
+- `./mvnw clean test` after part 3.3: 29 tests, 0 failures (`contextLoads` wires
+  `LfaeOidcUserService`). It isn't called by anything yet: part 3.4 plugs it into `SecurityConfig`
+  (`.oauth2Login(o -> o.userInfoEndpoint(u -> u.oidcUserService(...)))`), and its own tests come in
+  step 8.
+- `LfaeOidcUserService.NO_ACCESS` (`"no_access"`) is what part 3.4's failure handler compares to
+  choose between `?error=no_access` and `?error=failed`.
+
+Carried over from part 3.1:
+
+- `User.setEmail` normalizes what is **stored**, not what is **searched**: callers of
+  `UserRepository.findByEmail` pass the email already trimmed and lowercased (`Locale.ROOT`), or
+  `Isaac@Example.com` finds nothing. Keep it in mind in part 3.3.
+- `./mvnw clean test` after part 3.1: 29 tests, 0 failures, on a database recreated from scratch
+  (`1, 2, 3.0, 3.1, 3.2`).
+
+Decisions left for later:
+
+- **`ActivityLog.targetType`: `String` or an enum?** (raised 2026-12-03, part 3.3). It's a `String`
+  for now: no login line has a target, and the column has no `CHECK`. Decide in step 6, once the
+  endpoints show which target types exist (`user`, `language`, later `church`, `event`…). An enum
+  with a converter (like `ActivityAction`) would catch typos at compile time; if chosen, also add a
+  `CHECK` on `activity_log.target_type`.
+
+Decided in part 3.3 (2026-12-03):
+
+- **Two classes, so a rejection's log line survives:** `LoginService` (`services/`,
+  `@Transactional`) applies the rules, writes the user and the `activity_log` line, and **returns** a
+  `LoginResult`; `LfaeOidcUserService` (`security/`, no transaction) turns a `Rejected` into the
+  `OAuth2AuthenticationException` after the commit. Throwing inside the transaction would roll the
+  `login_rejected` line back. Two classes and not two methods: `@Transactional` works through
+  Spring's proxy, which a call inside the same class skips.
+- **`LoginService` takes three plain values** (`googleSubject`, `email`, `emailVerified`), not
+  Spring's `OidcUserRequest`, so it knows nothing of OAuth2 and its tests need no Google objects.
+  It returns its own `LoginResult`, not `LfaeUser`, so `services/` doesn't depend on `security/`.
+- **The claims are read from the ID token** Spring has already verified, instead of delegating to
+  Spring's `OidcUserService`, which would make a second HTTP call to Google's userinfo endpoint for
+  a profile we don't use.
+- **The rule order** (as coded): by `sub` → deactivated, or accept (following a verified email
+  change if no other user has it); else unverified/missing email → `email_unverified`; by email →
+  `not_registered`, then `account_mismatch` (already linked to another `sub`), then `deactivated`,
+  else link the `sub` and accept. `account_mismatch` is checked before `deactivated` because it's the
+  more useful reason for an owner.
+- **`LfaeOidcUserService` switches over `LoginResult` with record patterns and no `default`:**
+  `LoginResult` is `sealed`, so a third result type would stop the `switch` compiling instead of
+  falling into a silent `default`. `email_verified` missing from the token (`null`) counts as
+  unverified (`Boolean.TRUE.equals(...)`), never as a `NullPointerException`.
+- **The time is taken once per login** (`Instant.now(clock)`), so `last_login_at` and the log line's
+  `occurred_at` are the same instant.
+- **An email change from Google isn't logged** in `activity_log`: it isn't an edit, the log keeps
+  no before/after values, and the `login` line of that moment is already there.
+- **`ActivityLog` is `@Immutable` with a private constructor and static factories** (`login`,
+  `loginRejected`), so Java can't build a line the table's checks would refuse. More factories come
+  with the endpoints. Its id is a `BIGINT` identity (`Long`), never exposed in public URLs.
+- **New package `config/`** for application-wide beans (`ClockConfig`). Add it to `CLAUDE.md` in
+  step 9.
+- **A login never touches `updated_at` / `updated_by`.** Linking the Google account, taking a new
+  email from Google and `last_login_at` aren't edits: `updated_*` answers "who last edited this
+  user in the dashboard".
+- **A new email from Google that another user already has is ignored**: the user keeps the old
+  email and signs in. Updating it would break `UNIQUE (email)` and block them over a row they can't
+  see; taking it from the other user could merge two people. It's harmless: once linked, a user is
+  matched by `google_subject`, and the other row can never link (Google emails are unique, so that
+  email always arrives with this user's `sub`). An owner deactivates the leftover row.
+
+Decided in part 3.2 (2026-12-03), `security/LfaeUser`:
+
+- **Our own principal, a `record LfaeUser(UUID id, Role role) implements OidcUser, Serializable`**,
+  not Google's `DefaultOidcUser`: the session (serialized into `spring_session`) keeps no personal
+  data from Google, and `@WithLfaeUser` needs no fake Google token. A record also skips Java's
+  `serialVersionUID` check, so stored sessions survive redeploys that change the class.
+- **`getName()` is the user id**: Spring Session writes it to `PRINCIPAL_NAME`, which is how all of
+  a user's sessions are found and ended (role change, deactivation, "sign out on every device").
+- **`getAuthorities()` is `ROLE_<NAME>`** (`ROLE_OWNER`), for `hasRole("OWNER")` in part 3.4.
+- **`getIdToken()` throws** instead of returning `null` (the interface promises non-null). Checked
+  in Spring Security 7.1.2: only Google logout (`OidcClientInitiatedLogoutSuccessHandler`), token
+  refresh and OIDC back-channel logout read it, and we use none of them. Claims and attributes are
+  empty maps; `getUserInfo()` is `null` (allowed).
 
 ## Working agreements
 
@@ -63,6 +849,7 @@ The migrations are now:
 - **One branch per module** (2026-12-02), created from this one (`dev-users`, then `dev-churches`, then events…), merged back here through a PR into this branch once tested, and a final PR of everything into `main`.
   - Migrations can still be edited until the final PR into `main` (no deploy has data yet): if events need a change in `V4`, `V4` is changed instead of adding a fix script.
   - One migration number per module, in order: `V3` for users, `V4` for churches (with images, meeting types and consents), `V5` for events. Two branches never use the same number.
+  - Inside a module, one file per topic with sub-versions (2026-12-02): `V3_0__create_users_table.sql`, `V3_1__create_activity_log_table.sql`, `V3_2__create_spring_session_tables.sql`. Flyway reads `_` as a dot and orders `3.0 < 3.1 < 3.2 < 4`, so a table goes after the ones it references. The first file is `V3_0`, not `V3`, so file explorers list them in the same order (they sort `_` after digits).
   - If `main` gets changes meanwhile (e.g. an urgent fix), they are brought into this branch before the next module's branch is created.
 - **Users and deployment are separate branches** (2026-12-02). `dev-users` is built and tested entirely on a local machine; everything needed to run in production goes in `dev-deploy`, created after `dev-users` is merged here and before `dev-churches`, so the riskiest part (the native image with Spring Security) is proven before more modules are built on it. `dev-deploy` adds no migration.
 
@@ -99,10 +886,17 @@ The migrations are now:
 - **`users` table** (2026-12-02): `id` (UUID), `email` (unique; what owners add and what is matched on login), `google_subject` (Google's stable account id, filled on the first login, so a later email change in Google still matches), `display_name` (written by the owner, not taken from Google), `role` (one per user), `active` (deactivate instead of delete, so the activity log keeps who did what), `last_login_at`, `created_at`, `created_by`. No Google photo (a request to Google for nothing) and no preferred language yet (added with the dashboard's i18n).
 - **First owner:** on startup, if `users` has no owner, the API creates one from the `LFAE_BOOTSTRAP_OWNER_EMAIL` environment variable. Once an owner exists the variable is ignored. No email is written in the repository.
 - **Tests don't use Google:** they mock a user with each role (Spring Security test support).
+- **Taken while building `dev-users`** (2026-12-02):
+  - **`Role` is a Java enum, not a table.** A role is only useful for the rules written for it in `SecurityConfig`, so a new role always needs code anyway: the list lives next to its rules, and the compiler catches typos. The database keeps the `CHECK` on `users.role`, which protects as much as a foreign key to a `roles` table for three fixed values. A table would only make sense for permissions configurable from the dashboard (rejected) or role names translated in the database (the client translates them).
+  - **`RoleConverter` (`@Converter(autoApply = true)`)** maps `OWNER` to `'owner'`: `@Enumerated(EnumType.STRING)` would write `OWNER`, which the `CHECK` rejects.
+  - **`Locale.ROOT` in every `toLowerCase`/`toUpperCase`**, so a machine set to Turkish doesn't turn `OWNER` into `owner` with a dotless `ı`.
+  - **Dates are `Instant`** (maps to `TIMESTAMPTZ`, stored in UTC), set by the API from the injected `Clock`.
+  - **`users.created_by` and `updated_by` are plain `UUID` fields, not `@ManyToOne User`:** the foreign key is in the database, and loading a user doesn't drag in who created them. When the name is needed, it's looked up on purpose.
+  - **The entity lowercases the email itself** (`setEmail`), so no service can forget; the `CHECK` is the safety net.
 - **Taken while planning `dev-users`** (2026-12-02):
   - **Dashboard endpoints live under `/api/dashboard/**`**, not `/api/admin/**`: the `admin` role no longer exists.
   - **An owner can make someone else an owner, but nobody can remove the owner role.** That's how Isaac makes João an owner from the dashboard (the bootstrap variable only creates the first one).
-  - **Changing someone's role ends their sessions**, like deactivating them: the new role applies at once, and the API doesn't have to reload the role on every request.
+  - **Changing someone's role ends their sessions**, like deactivating them: the new role applies at once, and the API doesn't have to reload the role on every request. **Changed on 2026-12-05:** the API now reads the role and the active flag on every signed-in request (part 6.0.5), so this is no longer needed to apply the new role.
   - **Periodic jobs are triggered from outside**, not with `@Scheduled`: Cloud Run stops the API when there is no traffic, so a timer inside it wouldn't run. `POST /api/internal/housekeeping` (protected by a secret token) deletes old activity lines and expired sessions, and later the trash and R2's orphan files. A weekly GitHub Action calls it; the workflow comes with the deployment.
   - **Login endpoints under `/api`** (`/api/oauth2/authorization/google`, `/api/login/oauth2/code/google`), so they pass through the Worker in production and through the dev proxy locally.
   - **How a Google login is matched** (reviewed 2026-12-02): first by `google_subject`; if the email Google sends changed, `users.email` is updated. Otherwise by email (lowercase, only when Google says `email_verified`), and only if that user has no `google_subject` yet; then it's saved. An email already linked to another `google_subject` is rejected.
@@ -125,12 +919,12 @@ The migrations are now:
     - Two instances starting at once: the unique email stops the second one, which ignores the error.
     - The email isn't written to the logs, only the new user's id.
   - **An owner can deactivate another owner, as long as at least one active owner is left** (Isaac, 2026-12-02). Nobody can deactivate themselves, so a slip can't lock the last one out. Their role stays `owner` (it still can't be removed), and an owner can reactivate them. Both owners deactivating each other at the same moment can't leave zero: the check locks the owner rows (`SELECT … FOR UPDATE`) before counting.
-  - **`dev-users` endpoints** (reviewed 2026-12-02). Every change is logged in `activity_log`; role and active changes also end that user's sessions.
+  - **`dev-users` endpoints** (reviewed 2026-12-02). Every change is logged in `activity_log`; deactivating a user also ends their sessions (a role change doesn't since 6.5).
 
     | Endpoint                                         | Who                             | Notes                                                                                                                                                                                                                                                                                          |
     | ------------------------------------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
     | `GET /api/me`                                    | Signed in                       | `id`, `email`, `displayName`, `role`. The client's way to know who is signed in (the session cookie can't be read by JavaScript).                                                                                                                                                              |
-    | `POST /api/logout`                               | Signed in                       | 204.                                                                                                                                                                                                                                                                                           |
+    | `POST /api/logout`                               | Anyone                          | 204.                                                                                                                                                                                                                                                                                           |
     | `POST /api/me/sessions/revoke`                   | Signed in                       | Ends **all** their sessions, this one included. 204.                                                                                                                                                                                                                                           |
     | `GET /api/dashboard/users`                       | Owners                          | All users, no paging (a small team): active first, then by name. Shows `linkedToGoogle` (yes/no), never `google_subject`.                                                                                                                                                                      |
     | `GET /api/dashboard/users/{id}`                  | Owners                          | One user, for the edit page.                                                                                                                                                                                                                                                                   |
@@ -143,7 +937,7 @@ The migrations are now:
     | `POST /api/internal/housekeeping`                | `Authorization: Bearer <token>` | Answers how many rows it deleted. The token is compared in constant time; with no token configured the endpoint answers 404.                                                                                                                                                                   |
 
   - **The email can be fixed only until the first login** (typo when adding someone). Once linked to Google, it's kept up to date from Google, and the API rejects editing it (`EMAIL_MANAGED_BY_GOOGLE`).
-  - **New error codes:** `UNAUTHORIZED` (401), `ACCESS_DENIED` (403), `USER_NOT_FOUND` (404), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `LAST_ACTIVE_OWNER`, `CANNOT_DEACTIVATE_SELF`, `EMAIL_MANAGED_BY_GOOGLE` (409), and the existing `VALIDATION_ERROR` (400). The client maps them in `ERROR_I18N_KEYS`.
+  - **New error codes:** `UNAUTHORIZED` (401), `ACCESS_DENIED` and `CSRF_TOKEN_INVALID` (403; the second added in part 6.8), `RESOURCE_NOT_FOUND` (404; `USER_NOT_FOUND` dropped in part 6.8), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `LAST_ACTIVE_OWNER`, `CANNOT_DEACTIVATE_SELF`, `EMAIL_MANAGED_BY_GOOGLE` (409), and the existing `VALIDATION_ERROR` (400). The client maps them in `ERROR_I18N_KEYS`.
   - **Housekeeping, in detail** (reviewed 2026-12-02):
     - Deletes `activity_log` lines older than 2 years and `spring_session` rows already expired. Later modules add their own jobs (the 90-day trash, R2's orphan files) to the same endpoint.
     - Each job runs in its own transaction, so one failing doesn't undo the others; the answer lists what each one deleted (`{"activityLinesDeleted": 12, "sessionsDeleted": 40}`).
@@ -151,6 +945,20 @@ The migrations are now:
     - It doesn't log itself in `activity_log` (it would add a line every week for nothing). Trash purges will log one `purge` line per record, with no `user_id`.
     - Token in `LFAE_HOUSEKEEPING_TOKEN`, at least 32 random characters. A missing or wrong token answers 401; no token configured answers 404. It never creates a session.
     - Locally it's called by hand (`curl` with the token from `.env`).
+    - **How it was built** (proposed by Claude and built on 2026-12-10; see "Step 7, done"):
+      - `lfae.housekeeping-token=${LFAE_HOUSEKEEPING_TOKEN:}`. Set but shorter than 32 characters →
+        the API refuses to start, so a weak token is never used.
+      - `InternalController` checks the token itself, in constant time (`MessageDigest.isEqual`):
+        no token configured → 404; missing or wrong → 401 through the existing 401 handler. In
+        `SecurityConfig` the path is `permitAll()` and the **only** one ignored by CSRF (no cookie,
+        nothing to forge).
+      - `HousekeepingService.run()` runs each job in its own `TransactionTemplate` (like
+        `BootstrapOwner`): `ActivityLogRepository.deleteOlderThan(cutoff)` (`@Modifying @Query`;
+        2 years back from the `Clock`, in UTC calendar years) and a `JdbcClient` `DELETE` on
+        `spring_session` where `expiry_time` (milliseconds) is past; the attributes go with
+        `ON DELETE CASCADE`. Answers a `HousekeepingResult` record.
+      - If a job fails, the other still runs, then the endpoint answers 500, so the weekly GitHub
+        Action shows as failed.
   - **Tests for `dev-users`** (reviewed 2026-12-02):
     - **One table-driven security test** lists every endpoint with the status expected for each case (no session, `contributor`, `editor`, `owner`), so a route without a rule, or with the wrong one, fails. It also checks that an unknown `/api/dashboard/**` path is refused (the default is `denyAll`) and that a write without the CSRF token gets 403.
     - **A test annotation of our own** (`@WithLfaeUser(role = …)`) puts our real principal (the user id and role) in the security context. Spring's `@WithMockUser` builds a different object, so the code that reads the user would fail.
@@ -158,17 +966,22 @@ The migrations are now:
     - **Time comes from an injected `Clock`** (30-day limit, first owner), so tests set the date instead of waiting.
     - **Repository tests** against the local PostgreSQL, like `LanguageTranslationRepositoryTest`: the `V3` constraints (role, lowercase and unique email, unique `google_subject`, `reason` only on `login_rejected`) and the housekeeping deletes.
     - **A few integration tests** (`@SpringBootTest` with the local database) for what crosses Spring Session: ending all of a user's sessions deletes their rows, and a public request creates none.
-    - **No Testcontainers:** tests keep using the Docker database. The deploy pipeline (`dev-deploy`) gives the tests a PostgreSQL service container of the same version.
+    - **No Testcontainers:** tests keep using the Docker database. Since part 8.1, its `lfae_test` database, never `lfae`. The deploy pipeline (`dev-deploy`) gives the tests a PostgreSQL service container of the same version.
     - Test data uses `example.com` emails only.
     - **Not automated:** the real round trip to Google. The PR lists the manual steps (sign in, `/api/me`, a rejected account, checking the rows in DBeaver).
   - **Documentation in `dev-users`** (reviewed 2026-12-02):
     - **`CLAUDE.md`:** a new "Security" section (where the rules live; every new endpoint gets its rule **and** a row in the security test table; how a controller reads the signed-in user; logging changes in `activity_log`; never `csrf.disable()`, never a `GET` that changes data, never log emails or tokens), the new error codes, the new packages, and "Current status" no longer says there is no authentication.
     - **`.env.example`** (new, committed): every variable the API reads, with a one-line comment and **no values** (`DB_PASSWORD`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LFAE_BOOTSTRAP_OWNER_EMAIL`, `LFAE_HOUSEKEEPING_TOKEN`), so João knows what to fill in.
-    - **`README.md`:** short "run it locally" steps, including signing in from `localhost:4200`.
+    - **`README.md`:** short "run it locally" steps, including signing in from `localhost:4200`, and creating `lfae_test` once on an older Docker volume (the `CREATE DATABASE` command under "To resume on another machine").
     - **One development OAuth client for both developers**: Isaac shares its id and secret with João through the password manager, instead of each creating one. Both use the same `localhost` redirect URIs.
     - **The PR** lists the manual test steps, the new error codes the client must map in `ERROR_I18N_KEYS`, and links the "Qué revisar en el código" section of Isaac's Spring report.
     - **Isaac's Spring report** (a private Claude doc) is kept in step with the code: it already explains `@WithLfaeUser` and the security test table.
-    - **The client isn't touched** in `dev-users`: the login page, `authGuard` and the error mappings come when the client is adapted.
+    - **Two sections so Isaac understands the branch** (asked by Isaac, 2026-12-05: Claude wrote most of steps 4–6.0, and he wants to know how it all works):
+      - **How it works** (no code), case by case, with what happens between browser, Worker, API, Google and database: a visitor; signing in (accepted, rejected, technical failure); 8 hours idle and the 30-day limit; deactivating someone or changing their role while signed in; signing out and "sign out on every device"; the first owner, and two instances starting at once.
+      - **Technical, for Isaac:** a request's path through the filters, in order; where each rule lives (class and method); the transactions and why each one is where it is; how Spring Session stores sessions; the traps found (`REQUIRES_NEW` in Spring Session, `isNew()`, only `AuthenticationException`s reach the failure handler, PostgreSQL's error detail); how to debug (queries on `spring_session` and `activity_log`) and test locally.
+      - **Written early, on 2026-12-05** (before 6.0.5, so Isaac can study steps 1–6.0 first), in `LFAE.Docs`' own `dev-users` branch (`0f5c8ee`): `developers/how-sign-in-works.md` and `developers/sign-in-internals.md`. Step 9 completes them with the endpoints and the clean-up; each part that changes what they describe updates them.
+      - Also proposed to Isaac: he writes the simpler parts left (6.1 `GET /api/me`, 6.3 reading users) and tests in step 8, to get hands-on again.
+    - **The client is barely touched** in `dev-users`: its own `dev-users` branch (from `main`) only adds `xfwd` to the dev proxy (part 3.5). The login page, `authGuard` and the error mappings come when the client is adapted.
   - **Signing in rotates the session id** (Spring's default, against session fixation). Signing out (`POST /api/logout`, with the CSRF token) deletes the session in the database and logs `logout`; it doesn't sign the person out of Google.
 - **Google OAuth client:** Isaac's personal Google account for development (in `dev-users`). The production client is created in `dev-deploy`, in the Google Cloud project owned by the ministry's account (see [Before merging](#before-merging)).
 - **The ministry's account owns the services; people sign in with their own accounts** (2026-12-02). The first owner (`LFAE_BOOTSTRAP_OWNER_EMAIL`) is Isaac's personal Google account, in development and in production; Isaac then makes João an owner. Never the shared `staff@` mailbox: the activity log must know who did what.
@@ -180,6 +993,7 @@ The migrations are now:
 - **Activity log** (`activity_log`), written by the API itself: when, who (`user_id`), the action (`create`, `update`, `delete`, `restore`, `purge`, plus login and user actions), the target (type, id and its name at that moment, so the line still makes sense after a purge).
   - Logged: content changes (churches, events, images, meeting types); user changes (adding, deactivating, role changes, ending someone's sessions); logins, including rejected ones.
   - No before/after values, so no copies of personal data end up there. Can be added if ever needed.
+  - `target_id` is text (`VARCHAR(36)`), not `UUID` (2026-12-02): languages are logged too, and their id is their code (`es`). A UUID fits exactly in 36 characters.
   - Owners see an "Activity" page (filter by user, record type or dates) and a "History" tab on each church and event.
   - Nobody can edit or delete it from the dashboard, not even owners. Lines older than 2 years are deleted automatically.
   - Deactivated users' lines stay, which is why users are deactivated, not deleted.
@@ -486,6 +1300,18 @@ Decided 2026-12-02 (Isaac): a private, user-friendly site for two audiences, in 
   - Managed where it's used (inside the church form). Nothing of it is shown on the public site.
   - Later: a central "Consents" page once there are 2–3 purposes (it will also need who gave each consent, to answer GDPR access requests), and optional proof files (PDF or image) once the dashboard has login, in their own table and never served publicly.
   - How long to keep proof after a withdrawal: ask whoever handles data protection for the ministry.
+
+## To tell João
+
+- **Signing in to the dashboard locally (from part 3.5):**
+  - Isaac adds João's Google account as a test user of the dev OAuth client (Google Auth Platform
+    → Audience → Test users). Without it Google refuses him before the API is reached.
+  - Isaac passes him the client id and secret through the password manager; he puts them in his own
+    `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). The client is the same for both: its
+    redirect URI is `localhost:4200`, which works on any machine.
+  - Passing Google is not enough: `LoginService` then applies our rules, and if his email isn't in
+    his local `users` table the login ends in `no_access`. Step 5 solves it: each developer puts
+    their own email in `LFAE_BOOTSTRAP_OWNER_EMAIL` in their `.env`.
 
 ## Open questions
 

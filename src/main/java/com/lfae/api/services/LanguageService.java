@@ -4,14 +4,18 @@ import com.lfae.api.exceptions.BusinessValidationException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.LanguageDto;
 import com.lfae.api.models.dto.LanguageUpdateRequest;
+import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Language;
+import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.LanguageRepository;
 import com.lfae.api.repositories.LanguageTranslationRepository;
 import com.lfae.api.utils.LanguageCodes;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -20,13 +24,19 @@ public class LanguageService {
     private final LanguageRepository languageRepository;
     private final LanguageTranslationRepository translationRepository;
     private final DisplayLanguageResolver displayLanguageResolver;
+    private final ActivityLogRepository activityLogRepository;
+    private final Clock clock;
 
     public LanguageService(LanguageRepository languageRepository,
                            LanguageTranslationRepository translationRepository,
-                           DisplayLanguageResolver displayLanguageResolver) {
+                           DisplayLanguageResolver displayLanguageResolver,
+                           ActivityLogRepository activityLogRepository,
+                           Clock clock) {
         this.languageRepository = languageRepository;
         this.translationRepository = translationRepository;
         this.displayLanguageResolver = displayLanguageResolver;
+        this.activityLogRepository = activityLogRepository;
+        this.clock = clock;
     }
 
     public List<LanguageDto> findAll(String lang, boolean onlyActives) {
@@ -34,8 +44,12 @@ public class LanguageService {
                 displayLanguageResolver.resolve(lang), onlyActives);
     }
 
+    /**
+     * Turns a language on or off, or makes it the default; actorId is the owner doing it. Logs one
+     * line when something changed, even if the previous default lost its flag too.
+     */
     @Transactional
-    public void update(String code, LanguageUpdateRequest request) {
+    public void update(UUID actorId, String code, LanguageUpdateRequest request) {
         Language language = LanguageCodes.normalize(code)
                 .flatMap(languageRepository::findById)
                 .orElseThrow(() -> new ResourceNotFoundException("Language", code));
@@ -53,6 +67,14 @@ public class LanguageService {
                     "DEFAULT_LANGUAGE_REQUIRED");
         }
 
+        boolean changed = language.isActive() != active || language.isDefault() != makeDefault;
+        if (!changed) {
+            return;
+        }
+        // Read before the default may move: the line names the language as the dashboard showed it
+        String name = translationRepository.findName(language.getCode(), displayLanguageResolver.defaultCode())
+                .orElse(language.getCode());
+
         // Only one default is allowed (unique index): unset the previous one first and flush.
         if (makeDefault && !language.isDefault()) {
             languageRepository.findDefault().ifPresent(previous -> previous.setDefault(false));
@@ -61,5 +83,6 @@ public class LanguageService {
 
         language.setActive(active);
         language.setDefault(makeDefault);
+        activityLogRepository.save(ActivityLog.languageUpdated(actorId, language.getCode(), name, clock.instant()));
     }
 }
