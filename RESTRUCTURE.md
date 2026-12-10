@@ -7,9 +7,9 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–5 and parts 6.0–6.5 done** (login with Google, sessions, the first
-  owner, the review's fixes, `GET /api/me`, signing out, reading, adding and changing users).
-  **Next: part 6.6, ending another user's sessions and unlinking Google.** See
+- **`dev-users`: steps 1–5 and parts 6.0–6.6 done** (login with Google, sessions, the first
+  owner, the review's fixes, `GET /api/me`, signing out, reading, adding and changing users,
+  ending their sessions and unlinking Google). **Next: part 6.7, the activity page.** See
   [Step 6, in parts](#step-6-in-parts).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
@@ -154,7 +154,7 @@ Proposed on 2026-12-05, in order of difficulty: each part uses what the previous
 | 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Done (`b23887a`), with Isaac |
 | 6.4  | `POST /api/dashboard/users`                                    | Done (`2f2509c`), with Isaac |
 | 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Done (`33ccc3e`), by Claude  |
-| 6.6  | Ending another user's sessions, unlinking Google               | Pending                      |
+| 6.6  | Ending another user's sessions, unlinking Google               | Done (`206b0a1`), by Claude  |
 | 6.7  | `GET /api/dashboard/activity`                                  | Pending                      |
 
 Decided in part 6.1 (2026-12-06):
@@ -248,7 +248,32 @@ Decided in part 6.5 (2026-12-10; Isaac asked Claude to write all of it):
   it → 403; deactivating an editor → 200, their 2 sessions deleted, 401 next; reactivating → 200;
   `{}` → 200; unknown id → 404; deactivated owner → 401, and a new login stays 401. **Race:** with a
   3-second trigger on `UPDATE users`, two owners deactivating each other → one 200, the other 409
-  `LAST_ACTIVE_OWNER`, one active owner left. 29 tests, 0 failures.
+  `LAST_ACTIVE_OWNER`, one active owner left. 29 tests, 0 failures. Isaac checked it with a real
+  login on his "Prueba" user.
+
+Decided in part 6.6 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`POST /api/dashboard/users/{id}/sessions/revoke`** reuses `UserService.revokeAllSessions`, which
+  now takes `(actorId, userId)`; `/api/me/sessions/revoke` passes its own id twice. It changes
+  nothing in `users`, so it calls `endAllSessions` directly (log line first, as in 6.2). The user
+  stays active and can sign in again.
+- **`POST /api/dashboard/users/{id}/google/unlink`** (`UserService.unlinkGoogle`): empties
+  `google_subject`, sets `updated_*`, logs `google_unlink` (new factory `googleUnlinked`) and
+  publishes `UserAccessChanged`, so the 6.5 listener ends the sessions after the commit. Not linked
+  → 204 with nothing changed or logged. Once unlinked, the email can be edited again (no more
+  `EMAIL_MANAGED_BY_GOOGLE`).
+- **Both allowed on oneself** (Isaac, 2026-12-10): neither can leave the site without an owner. The
+  dashboard revoke on oneself doesn't expire this browser's cookie (`/api/me/sessions/revoke`
+  does); the client should use the `/api/me` one for "sign out everywhere".
+- Both 204, unknown id → 404. One rule:
+  `.requestMatchers(POST, "/api/dashboard/users/*/sessions/revoke", "/api/dashboard/users/*/google/unlink").hasRole("OWNER")`.
+- **Checked on a scratch database** (same throwaway setup as 6.5): editor calling revoke → 403;
+  owner revokes a contributor → 204, their session deleted, 401 next, still active; unknown id →
+  404; linked user's email edit → 409, unlink → 204, both their sessions deleted, 401 next,
+  `google_subject` empty, then the email edit → 200; unlinking again and unlinking a never-linked
+  user → 204 with no log line; an owner revoking their own sessions → 204, both deleted. Log: one
+  `google_unlink`, two `sessions_revoke` (one on another user, one on oneself). 29 tests, 0
+  failures.
 
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
