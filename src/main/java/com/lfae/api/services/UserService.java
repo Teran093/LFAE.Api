@@ -1,6 +1,8 @@
 package com.lfae.api.services;
 
+import com.lfae.api.exceptions.ConflictException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
+import com.lfae.api.models.dto.CreateUserRequest;
 import com.lfae.api.models.dto.MeResponse;
 import com.lfae.api.models.dto.UserResponse;
 import com.lfae.api.models.entities.ActivityLog;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -64,6 +67,24 @@ public class UserService {
     /** One user, for the edit page. */
     public UserResponse findById(UUID id) {
         return toResponse(userRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id)));
+    }
+
+    /**
+     * Adds a user who can sign in with Google from now on. Checks the email after User has normalized
+     * it, so "Ana@Example.com " counts as taken too. Two owners adding the same email at once still
+     * hit the unique constraint: a 409 from GlobalExceptionHandler.
+     */
+    @Transactional
+    public UserResponse create(UUID actorId, CreateUserRequest request) {
+        Instant now = clock.instant();
+        User user = new User(request.email(), request.displayName().trim(), request.role(), actorId, now);
+        if (userRepository.existsByEmail(user.getEmail())) {
+            throw new ConflictException("A user with this email already exists", "USER_EMAIL_TAKEN");
+        }
+
+        userRepository.save(user);
+        activityLogRepository.save(ActivityLog.userCreated(actorId, user.getId(), user.getDisplayName(), now));
+        return toResponse(user);
     }
 
     /** Says whether the user is linked to Google, never which account. */

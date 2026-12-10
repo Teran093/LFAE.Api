@@ -17,6 +17,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /** Whether any user has this role; used at startup to know if the first owner must be created. */
     boolean existsByRole(Role role);
 
+    /** Whether the email is taken; pass it already lowercase, as User.setEmail stores it. */
+    boolean existsByEmail(String email);
+
     /** Every user, active first (true sorts after false, so descending), then by name. */
     List<User> findAllByOrderByActiveDescDisplayNameAsc();
 }
