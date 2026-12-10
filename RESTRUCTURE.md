@@ -23,9 +23,13 @@
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
      `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
      (`openssl rand -base64 32`) to call the housekeeping endpoint. Check keys only, never print the values.
-  3. On a fresh database, the first start (`./mvnw test` or `spring-boot:run`) creates you as owner
-     from `LFAE_BOOTSTRAP_OWNER_EMAIL`: no `INSERT` by hand.
-  4. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
+  3. **The tests' database, once per machine** (since part 8.1; a brand-new Docker volume creates
+     it by itself, an older one doesn't). Without it `./mvnw test` fails to connect:
+     `docker exec lfae-db psql -U lfae_admin -d lfae -c "CREATE DATABASE lfae_test OWNER lfae_admin"`
+  4. On a fresh database, the first `spring-boot:run` creates you as owner from
+     `LFAE_BOOTSTRAP_OWNER_EMAIL`: no `INSERT` by hand. (Tests no longer do it: they use
+     `lfae_test`, with no bootstrap owner.)
+  5. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
      `http://localhost:4200/api/oauth2/authorization/google` (must end on `localhost:4200/dashboard`).
 - Open for Isaac: his questions about the Google Cloud setup (see
   [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)), and the notes
@@ -408,14 +412,14 @@ Built as proposed under "Housekeeping, in detail" (`7959119`):
 
 ### Step 8, in parts
 
-| Part | What                                                                                                              | State             |
-| ---- | ----------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Part | What                                                                                                              | State            |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 8.1  | Test base: the `lfae_test` database and `@WithLfaeUser`                                                           | Done (`6f027d1`) |
-| 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Pending           |
-| 8.3  | Login rules: unit tests of `LoginService` (Isaac may write it)                                                    | Pending           |
-| 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Pending           |
-| 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending           |
-| 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Pending           |
+| 8.2  | One table-driven security test: every endpoint × no session, contributor, editor, owner; CSRF; housekeeping token | Pending          |
+| 8.3  | Login rules: unit tests of `LoginService` (Isaac may write it)                                                    | Pending          |
+| 8.4  | `UserService` rules: every 409 and the activity lines                                                             | Pending          |
+| 8.5  | Repositories: the `V3` constraints and the housekeeping deletes (Isaac may write it)                              | Pending          |
+| 8.6  | Spring Session integration: deactivation and unlink delete sessions, visitors create none, 30 days                | Pending          |
 
 Decided in part 8.1 (2026-12-10; Isaac asked Claude to write all of it):
 
@@ -790,7 +794,7 @@ The migrations are now:
   - **Documentation in `dev-users`** (reviewed 2026-12-02):
     - **`CLAUDE.md`:** a new "Security" section (where the rules live; every new endpoint gets its rule **and** a row in the security test table; how a controller reads the signed-in user; logging changes in `activity_log`; never `csrf.disable()`, never a `GET` that changes data, never log emails or tokens), the new error codes, the new packages, and "Current status" no longer says there is no authentication.
     - **`.env.example`** (new, committed): every variable the API reads, with a one-line comment and **no values** (`DB_PASSWORD`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `LFAE_BOOTSTRAP_OWNER_EMAIL`, `LFAE_HOUSEKEEPING_TOKEN`), so João knows what to fill in.
-    - **`README.md`:** short "run it locally" steps, including signing in from `localhost:4200`.
+    - **`README.md`:** short "run it locally" steps, including signing in from `localhost:4200`, and creating `lfae_test` once on an older Docker volume (the `CREATE DATABASE` command under "To resume on another machine").
     - **One development OAuth client for both developers**: Isaac shares its id and secret with João through the password manager, instead of each creating one. Both use the same `localhost` redirect URIs.
     - **The PR** lists the manual test steps, the new error codes the client must map in `ERROR_I18N_KEYS`, and links the "Qué revisar en el código" section of Isaac's Spring report.
     - **Isaac's Spring report** (a private Claude doc) is kept in step with the code: it already explains `@WithLfaeUser` and the security test table.
