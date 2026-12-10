@@ -10,7 +10,6 @@ import org.springframework.security.test.context.support.WithSecurityContextFact
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
-import java.util.UUID;
 
 /** Builds the security context of {@link WithLfaeUser}: a saved user and the same token a real login creates. */
 public class WithLfaeUserSecurityContextFactory implements WithSecurityContextFactory<WithLfaeUser> {
@@ -30,9 +29,7 @@ public class WithLfaeUserSecurityContextFactory implements WithSecurityContextFa
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("@WithLfaeUser needs a @Transactional test");
         }
-        String email = annotation.role().dbValue() + "-" + UUID.randomUUID() + "@example.com";
-        User user = userRepository.saveAndFlush(
-                new User(email, "Test " + annotation.role().dbValue(), annotation.role(), null, clock.instant()));
+        User user = TestUsers.save(userRepository, clock, annotation.role());
 
         LfaeUser principal = new LfaeUser(user.getId(), user.getRole());
         SecurityContext context = SecurityContextHolder.createEmptyContext();

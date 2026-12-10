@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,15 @@ class WithLfaeUserTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcClient jdbcClient;
+
+    // Spring Session saves sessions in a transaction of its own, which the test's rollback doesn't undo
+    @AfterTransaction
+    void deleteSessions() {
+        jdbcClient.sql("DELETE FROM spring_session").update();
+    }
 
     @Test
     void withoutUserIsUnauthorized() throws Exception {
