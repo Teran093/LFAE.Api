@@ -7,10 +7,10 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–5 and parts 6.0–6.6 done** (login with Google, sessions, the first
-  owner, the review's fixes, `GET /api/me`, signing out, reading, adding and changing users,
-  ending their sessions and unlinking Google). **Next: part 6.7, the activity page.** See
-  [Step 6, in parts](#step-6-in-parts).
+- **`dev-users`: steps 1–6 done** (login with Google, sessions, the first owner, and every
+  endpoint: `GET /api/me`, signing out, managing users and the activity page). 6.7 still needs
+  Isaac's check with a real login. **Next: step 7, housekeeping.** See
+  [Step 6, in parts](#step-6-in-parts) for how step 6 was done.
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
@@ -55,7 +55,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 3. Login with Google, in five parts (below)                                                                | Done (`7832537`) |
 | 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
-| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | **In progress**  |
+| 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Done (`02d1f7c`) |
 | 7. Housekeeping                                                                                            | Pending          |
 | 8. Tests                                                                                                   | Pending          |
 | 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
@@ -155,7 +155,7 @@ Proposed on 2026-12-05, in order of difficulty: each part uses what the previous
 | 6.4  | `POST /api/dashboard/users`                                    | Done (`2f2509c`), with Isaac |
 | 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Done (`33ccc3e`), by Claude  |
 | 6.6  | Ending another user's sessions, unlinking Google               | Done (`206b0a1`), by Claude  |
-| 6.7  | `GET /api/dashboard/activity`                                  | Pending                      |
+| 6.7  | `GET /api/dashboard/activity`                                  | Done (`02d1f7c`), by Claude  |
 
 Decided in part 6.1 (2026-12-06):
 
@@ -273,7 +273,34 @@ Decided in part 6.6 (2026-12-10; Isaac asked Claude to write all of it):
   `google_subject` empty, then the email edit → 200; unlinking again and unlinking a never-linked
   user → 204 with no log line; an owner revoking their own sessions → 204, both deleted. Log: one
   `google_unlink`, two `sessions_revoke` (one on another user, one on oneself). 29 tests, 0
-  failures.
+  failures. Isaac checked it with a real login (unlinking himself, then signing in again).
+
+Decided in part 6.7 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`GET /api/dashboard/activity`** (`DashboardActivityController` → `ActivityLogService.find`),
+  owners only. Optional `userId`, `targetType`, `action`, `from` (included), `to` (excluded, ISO
+  instants); `page` from 0, `size` 50 by default, 1–100 (`@Min`/`@Max` on the parameters: a 400
+  without our `code`, like a bad UUID or date). Newest first, `id` breaking ties.
+- **Filters as a `Specification`** (`ActivityLogRepository` also extends
+  `JpaSpecificationExecutor`): one condition per filter sent. **Spring Data 4's `and()` refuses
+  `null`** (the scratch run caught a 500): a filter not sent is `Specification.unrestricted()`.
+- **`PageResponse<T>`** (`content`, `page`, `size`, `totalElements`, `totalPages`), with
+  `PageResponse.of(page, mapper)`; reusable for churches and events.
+- **`ActivityLogResponse`**: `id`, `occurredAt`, `userId`, `userDisplayName` (current name, read
+  with one `findAllById` per page; null for the system and refused sign-ins), `action`,
+  `attemptedEmail` and `reason` (only on `login_rejected`), `targetType`, `targetId`, `targetName`
+  (the name at that moment).
+- **Lowercase actions and reasons:** `@JsonValue` on `dbValue()` of `ActivityAction` and
+  `LoginRejectionReason`, like `Role`. `?action=role_change` needs
+  `config/ActivityActionParamConverter` (checked: without it, a 400); `ROLE_CHANGE` also works,
+  through Spring's own enum conversion. An unknown action is a 400.
+- **Checked on a scratch database** (same throwaway setup): editor → 403; no session → 401; all
+  lines newest first with the system's `create` line (no name) and the renamed owner's current
+  name, while `targetName` kept the old one; `action=login_rejected` → the line with
+  `attemptedEmail` and `reason: "not_registered"`; `action=foo` → 400; `userId` → only theirs;
+  `targetType=user` → the two user lines; `from`/`to` → `to` excluded; `size=2&page=1` → the 3rd
+  and 4th lines, `totalPages: 3`; `size=101`, `page=-1`, `from=yesterday`, `userId=abc` → 400.
+  29 tests, 0 failures.
 
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
