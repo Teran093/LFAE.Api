@@ -447,6 +447,53 @@ Decided in part 8.1 (2026-12-10; Isaac asked Claude to write all of it):
   found the row). Afterwards `lfae_test` had no users, sessions or activity lines, and `lfae`'s
   counts were unchanged.
 
+Decided in part 8.2 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`security/SecurityRulesTest`**: one `ENDPOINTS` table (method, pattern as the controller
+  declares it, and `PUBLIC`, `SIGNED_IN`, `OWNER` or `NOBODY`), run against each caller (nobody,
+  contributor, editor, owner): 64 cases. Refused → 401 `UNAUTHORIZED` or 403 `ACCESS_DENIED`;
+  allowed → anything but 401, 403 or a 5xx (ids that don't exist, so a 404 or 400 is fine).
+  `NOBODY` rows check the final `denyAll()`: `DELETE` on a user, `GET` on housekeeping, unknown
+  paths.
+- **`everyEndpointIsInTheTable`** reads every `/api/` mapping from `RequestMappingHandlerMapping`
+  and compares it with the table: **adding an endpoint means adding its row**, or the build fails.
+- Users come from `TestUsers.save(...)` (also used by `@WithLfaeUser`), one per role in
+  `@BeforeEach`, and sign in with `SecurityMockMvcRequestPostProcessors.authentication(...)`: a
+  parameterized test can't change its annotation per case.
+- Also: a write without a CSRF token, or with a wrong one → `CSRF_TOKEN_INVALID`; sign-out → 204
+  signed in or not, 403 without CSRF; housekeeping → 401 without a token, with a wrong one or with
+  `Bearer ` missing, 401 for an owner's session without the token, 200 with it and no CSRF; the
+  Google sign-in link redirects anyone.
+- **Spring Session's rows survive the rollback** (it commits in a transaction of its own): 36 were
+  left in `lfae_test` after one run. Tests that use MockMvc delete them in an `@AfterTransaction`
+  method (`DELETE FROM spring_session`, only ever in `lfae_test`).
+- **Checked that it catches mistakes:** with `PATCH /api/dashboard/users/*` changed to
+  `authenticated()`, 2 cases failed (editor and contributor got 404 instead of 403); with the
+  activity row removed from the table, `everyEndpointIsInTheTable` failed. Both restored. 103
+  tests, 0 failures; `lfae_test` empty afterwards.
+
+Decided in part 8.4 (2026-12-10; Isaac asked Claude to write all of it):
+
+- **`services/UserServiceTest`**: `@SpringBootTest` + `@Transactional` against `lfae_test`,
+  calling `UserService` directly, not Mockito: the unique email and Hibernate's flush before
+  queries (the trap of part 6.5) only show up with a real database. 22 tests: create (email
+  normalized, `create` line; a taken email in another case → `USER_EMAIL_TAKEN`), the list order,
+  unknown ids → `ResourceNotFoundException`, renaming (`updated_by`/`updated_at`), same values →
+  nothing changed or logged, fixing the email before the first sign-in, every 409, an inactive owner
+  not counting as "another owner", several changes → one line each with the new name, unlink (and
+  not linked → nothing), revoke.
+- **Events, not sessions:** each test rolls back, so the `AFTER_COMMIT` listener never runs.
+  `@RecordApplicationEvents` checks `UserAccessChanged` is published on deactivation and unlink
+  only (not on a role change or activation). `UserSessionService` is a `@MockitoBean` (its deletes
+  commit on their own); 8.6 checks with real sessions.
+- The tests expect `activity_log` empty at the start: tests that commit (8.6) must clean up after
+  themselves.
+- **Not covered:** the race between two owners deactivating each other (the row lock); it needs
+  two threads and was checked by hand in 6.5.
+- **Checked that it catches mistakes:** setting the email before `existsByEmail` → 2 failures
+  (the constraint error, and fixing an email finding itself "taken"); no self-deactivation check →
+  1; no event on deactivation → 1. All restored; 125 tests, 0 failures; `lfae_test` empty.
+
 ### Local database
 
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
