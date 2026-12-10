@@ -11,8 +11,8 @@
   endpoint: `GET /api/me`, signing out, managing users and the activity page; Isaac checked 6.7
   with a real login). **Next: step 7, housekeeping** (its design is under "Housekeeping, in
   detail"). See [Step 6, in parts](#step-6-in-parts) for how step 6 was done.
-- **Still open before the PR:** three items left over from step 6 and the error codes that don't
-  match the plan (both under "Noted for later", after part 6.0).
+- **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
+  codes).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
@@ -158,6 +158,7 @@ Proposed on 2026-12-05, in order of difficulty: each part uses what the previous
 | 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Done (`33ccc3e`), by Claude  |
 | 6.6  | Ending another user's sessions, unlinking Google               | Done (`206b0a1`), by Claude  |
 | 6.7  | `GET /api/dashboard/activity`                                  | Done (`02d1f7c`), by Claude  |
+| 6.8  | What step 6 left open: CSRF code, no IP or Google token kept   | Done (`1cbbdd4`), by Claude  |
 
 Decided in part 6.1 (2026-12-06):
 
@@ -209,7 +210,7 @@ Decided in part 6.4 (2026-12-10; Isaac wrote `CreateUserRequest`, Claude the res
   `@Size` matching the columns, `@NotNull`) gives a 400 `VALIDATION_ERROR` before the controller.
   The record's compact constructor trims `email` and `displayName` first: Isaac's test showed
   `@Email` refusing `"ana@example.com "` (400 instead of the expected 409).
-  An unknown role (`"admin"`, `"EDITOR"`) is a 400 from Jackson, without our `code` yet.
+  An unknown role (`"admin"`, `"EDITOR"`) is a 400 from Jackson with the generic code `BAD_REQUEST` (see part 6.8).
 - **Taken email → 409 `USER_EMAIL_TAKEN`** (new `ConflictException`). Checked with
   `existsByEmail(user.getEmail())`, after `User.setEmail` has trimmed and lowercased it, so any
   spelling of the same email counts. The message never holds the email (it's logged). Two owners
@@ -282,7 +283,7 @@ Decided in part 6.7 (2026-12-10; Isaac asked Claude to write all of it):
 - **`GET /api/dashboard/activity`** (`DashboardActivityController` → `ActivityLogService.find`),
   owners only. Optional `userId`, `targetType`, `action`, `from` (included), `to` (excluded, ISO
   instants); `page` from 0, `size` 50 by default, 1–100 (`@Min`/`@Max` on the parameters: a 400
-  without our `code`, like a bad UUID or date). Newest first, `id` breaking ties.
+  `BAD_REQUEST`, like a bad UUID or date). Newest first, `id` breaking ties.
 - **Filters as a `Specification`** (`ActivityLogRepository` also extends
   `JpaSpecificationExecutor`): one condition per filter sent. **Spring Data 4's `and()` refuses
   `null`** (the scratch run caught a 500): a filter not sent is `Specification.unrestricted()`.
@@ -303,6 +304,29 @@ Decided in part 6.7 (2026-12-10; Isaac asked Claude to write all of it):
   `targetType=user` → the two user lines; `from`/`to` → `to` excluded; `size=2&page=1` → the 3rd
   and 4th lines, `totalPages: 3`; `size=101`, `page=-1`, `from=yesterday`, `userId=abc` → 400.
   29 tests, 0 failures.
+
+Decided in part 6.8 (2026-12-10; what step 6 had left open, found when Isaac asked for every
+decision to be written down; Claude wrote all of it):
+
+- **`CSRF_TOKEN_INVALID` (403)** for a missing or wrong `X-XSRF-TOKEN`: its own
+  `@ExceptionHandler(CsrfException.class)`, more specific than the `AccessDeniedException` one, so a
+  role that doesn't allow the action is still `ACCESS_DENIED`. The client can reload the token and
+  retry instead of saying "no permission". Logs the exception type only (the message holds the
+  token). Checked: no header → `CSRF_TOKEN_INVALID` (`MissingCsrfTokenException`), wrong one →
+  same (`InvalidCsrfTokenException`), matching → 204.
+- **No `WebAuthenticationDetails` in the session**: `oauth2Login(...).authenticationDetailsSource(request -> null)`.
+  Before it, Isaac's real session (checked in `spring_session_attributes` on 2026-12-10) stored
+  `WebAuthenticationDetails` with his `remoteAddress`.
+- **Google's access token isn't kept**: `oauth2Login(...).authorizedClientRepository(new NoOpAuthorizedClientRepository())`.
+  The default kept one `OAuth2AuthorizedClient` per sign-in in an in-memory map that only grows;
+  we never call Google after the login.
+- **Error codes: the plan changes, not the code.** The 400s Spring raises itself (an unknown enum
+  in a JSON body, a parameter out of range or that doesn't convert) already carry
+  `code: "BAD_REQUEST"` (`handleExceptionInternal`), and the client already maps it. An unknown
+  user stays a 404 `RESOURCE_NOT_FOUND`, the same as an unknown language, also mapped already; the
+  `USER_NOT_FOUND` of 2026-12-02 is dropped. They come from bugs in the client, not from what a
+  person types in a form, so a generic message is enough.
+- **New code for the client** (step 9's PR lists it): `CSRF_TOKEN_INVALID`.
 
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
@@ -344,21 +368,13 @@ unlinking Google still do, to delete the rows at once.
 
 Noted for later:
 
-- **Left over from step 6, still open (checked against the code on 2026-12-10):** these were noted
-  "for step 6" and step 6 was closed without them. To do before the PR:
-  - a distinct error code for a missing or stale CSRF token, so the client can tell it from
-    `ACCESS_DENIED` (today both are a 403 `ACCESS_DENIED`);
-  - no `WebAuthenticationDetails` in the session (it keeps the visitor's IP);
-  - no in-memory `OAuth2AuthorizedClientService` (it keeps Google's access token in memory).
+- ~~Left over from step 6~~: the CSRF error code, no `WebAuthenticationDetails` and no in-memory
+  authorized clients. **Done in part 6.8.**
 - **Step 8:** an automated test that a deactivation and a Google unlink really delete the sessions
   (an `AFTER_COMMIT` listener is skipped silently outside a transaction; checked by hand in 6.5
   and 6.6).
-- **Error codes that don't match the plan (2026-12-10):** a few 400s come from Spring with no
-  `code` of ours: an unknown enum in a JSON body (`"role": "admin"`), a parameter out of range
-  (`size=101`, `page=-1`) and a value that doesn't convert (`userId=abc`, `from=yesterday`). And an
-  unknown user is a 404 `RESOURCE_NOT_FOUND`, not the `USER_NOT_FOUND` planned on 2026-12-02. To
-  decide before the PR: map them to `VALIDATION_ERROR` and pick one 404 code, or update the plan;
-  the client's `ERROR_I18N_KEYS` must match either way.
+- ~~Error codes that don't match the plan~~: **decided in part 6.8** (the plan changes, not the
+  code).
 - **`dev-deploy`:** serialization hints for everything stored in the session (`OAuth2AuthenticationToken`,
   `OAuth2AuthorizationRequest`, `LfaeUser`, `Role`…), or nobody can sign in on the native image;
   trust `X-Forwarded-*` only from the Worker; `?logServerErrorDetail=false` on the Neon JDBC URL too (6.0.1); rate-limit `/api/oauth2/authorization/*` at the Worker.
@@ -678,7 +694,7 @@ The migrations are now:
     | `POST /api/internal/housekeeping`                | `Authorization: Bearer <token>` | Answers how many rows it deleted. The token is compared in constant time; with no token configured the endpoint answers 404.                                                                                                                                                                   |
 
   - **The email can be fixed only until the first login** (typo when adding someone). Once linked to Google, it's kept up to date from Google, and the API rejects editing it (`EMAIL_MANAGED_BY_GOOGLE`).
-  - **New error codes:** `UNAUTHORIZED` (401), `ACCESS_DENIED` (403), `USER_NOT_FOUND` (404), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `LAST_ACTIVE_OWNER`, `CANNOT_DEACTIVATE_SELF`, `EMAIL_MANAGED_BY_GOOGLE` (409), and the existing `VALIDATION_ERROR` (400). The client maps them in `ERROR_I18N_KEYS`.
+  - **New error codes:** `UNAUTHORIZED` (401), `ACCESS_DENIED` and `CSRF_TOKEN_INVALID` (403; the second added in part 6.8), `RESOURCE_NOT_FOUND` (404; `USER_NOT_FOUND` dropped in part 6.8), `USER_EMAIL_TAKEN`, `OWNER_ROLE_IS_PERMANENT`, `LAST_ACTIVE_OWNER`, `CANNOT_DEACTIVATE_SELF`, `EMAIL_MANAGED_BY_GOOGLE` (409), and the existing `VALIDATION_ERROR` (400). The client maps them in `ERROR_I18N_KEYS`.
   - **Housekeeping, in detail** (reviewed 2026-12-02):
     - Deletes `activity_log` lines older than 2 years and `spring_session` rows already expired. Later modules add their own jobs (the 90-day trash, R2's orphan files) to the same endpoint.
     - Each job runs in its own transaction, so one failing doesn't undo the others; the answer lists what each one deleted (`{"activityLinesDeleted": 12, "sessionsDeleted": 40}`).
