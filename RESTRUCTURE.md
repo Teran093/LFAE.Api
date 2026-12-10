@@ -205,6 +205,8 @@ Decided in part 6.4 (2026-12-10; Isaac wrote `CreateUserRequest`, Claude the res
 - **`CreateUserRequest`** (`email`, `displayName`, `role`), its own input DTO: `id`, `active` and
   the dates are the API's, so a client can't send them. Bean Validation (`@NotBlank`, `@Email`,
   `@Size` matching the columns, `@NotNull`) gives a 400 `VALIDATION_ERROR` before the controller.
+  The record's compact constructor trims `email` and `displayName` first: Isaac's test showed
+  `@Email` refusing `"ana@example.com "` (400 instead of the expected 409).
   An unknown role (`"admin"`, `"EDITOR"`) is a 400 from Jackson, without our `code` yet.
 - **Taken email → 409 `USER_EMAIL_TAKEN`** (new `ConflictException`). Checked with
   `existsByEmail(user.getEmail())`, after `User.setEmail` has trimmed and lowercased it, so any

@@ -77,7 +77,7 @@ public class UserService {
     @Transactional
     public UserResponse create(UUID actorId, CreateUserRequest request) {
         Instant now = clock.instant();
-        User user = new User(request.email(), request.displayName().trim(), request.role(), actorId, now);
+        User user = new User(request.email(), request.displayName(), request.role(), actorId, now);
         if (userRepository.existsByEmail(user.getEmail())) {
             throw new ConflictException("A user with this email already exists", "USER_EMAIL_TAKEN");
         }

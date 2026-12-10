@@ -20,4 +20,10 @@ public record CreateUserRequest(
         String displayName,
         @NotNull
         Role role) {
+
+    // Runs before validation, so @Email accepts "ana@example.com " and @Size counts the trimmed text
+    public CreateUserRequest {
+        email = email == null ? null : email.trim();
+        displayName = displayName == null ? null : displayName.trim();
+    }
 }
