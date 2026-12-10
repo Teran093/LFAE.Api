@@ -113,6 +113,10 @@ public class SecurityConfig {
                         .authorizationRequestRepository(new ShortLivedAuthorizationRequestRepository()))
                 .redirectionEndpoint(r -> r.baseUri(REDIRECTION_URI))
                 .userInfoEndpoint(u -> u.oidcUserService(lfaeOidcUserService))
+                // No details in the session: Spring's default keeps the visitor's IP address there
+                .authenticationDetailsSource(request -> null)
+                // Google's access token isn't kept anywhere: we never call Google after signing in
+                .authorizedClientRepository(new NoOpAuthorizedClientRepository())
                 .successHandler((request, response, authentication) -> {
                     // The session started for the login lives 10 minutes, and signing in keeps it
                     // (with a new id): give it the normal timeout back

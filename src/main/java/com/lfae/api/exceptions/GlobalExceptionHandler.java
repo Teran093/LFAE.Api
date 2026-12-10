@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,9 +22,7 @@ import java.util.Map;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /**
-     * Captures operational exceptions from the application (ResourceNotFoundException, etc.)
-     */
+    /** Captures operational exceptions from the application (ResourceNotFoundException, etc.) */
     @ExceptionHandler(AppException.class)
     public ProblemDetail handleAppException(AppException ex) {
         log.warn("Operational error: [{}] - {}", ex.getErrorCode(), ex.getMessage());
@@ -67,6 +66,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problemDetail;
     }
 
+    /**
+     * A write without a valid XSRF-TOKEN (missing, or stale after the session changed): 403 with its
+     * own code, so the client can tell it from a role that doesn't allow the action and simply retry.
+     * More specific than AccessDeniedException (CsrfException extends it), so Spring picks this one.
+     */
+    @ExceptionHandler(CsrfException.class)
+    public ProblemDetail handleCsrf(CsrfException ex) {
+        // The type, not the message: InvalidCsrfTokenException's message holds the token it received
+        log.warn("Request with a missing or invalid CSRF token: {}", ex.getClass().getSimpleName());
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "The page's security token is missing or out of date. Reload and try again."
+        );
+        problemDetail.setTitle("CSRF_TOKEN_INVALID");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "CSRF_TOKEN_INVALID");
+        return problemDetail;
+    }
+
     /** Signed in, but the role doesn't allow it: 403. It never says which role is missing. */
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
@@ -82,9 +100,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problemDetail;
     }
 
-    /**
-     * Captures any other non-controlled exception (Bugs, NullPointes, etc)
-     */
+    /** Captures any other non-controlled exception (Bugs, NullPointes, etc) */
     @ExceptionHandler(Exception.class)
     public ProblemDetail handlerUnexpectedException(Exception ex) {
         log.error("Unexpected internal error: ", ex);
