@@ -9,8 +9,10 @@
 
 - **`dev-users`: steps 1–6 done** (login with Google, sessions, the first owner, and every
   endpoint: `GET /api/me`, signing out, managing users and the activity page; Isaac checked 6.7
-  with a real login). **Next: step 7, housekeeping.** See
-  [Step 6, in parts](#step-6-in-parts) for how step 6 was done.
+  with a real login). **Next: step 7, housekeeping** (its design is under "Housekeeping, in
+  detail"). See [Step 6, in parts](#step-6-in-parts) for how step 6 was done.
+- **Still open before the PR:** three items left over from step 6 and the error codes that don't
+  match the plan (both under "Noted for later", after part 6.0).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
@@ -342,12 +344,21 @@ unlinking Google still do, to delete the rows at once.
 
 Noted for later:
 
-- **Step 6:** a distinct error code for a missing or stale CSRF token, so
-  the client can tell it from `ACCESS_DENIED`; an automated test (step 8) that a deactivation
-  really deletes the sessions (an `AFTER_COMMIT` listener is skipped silently outside a
-  transaction; checked by hand in 6.5); no
-  `WebAuthenticationDetails` in the session (it keeps the visitor's IP) and no in-memory
-  `OAuth2AuthorizedClientService` (it keeps Google's access token).
+- **Left over from step 6, still open (checked against the code on 2026-12-10):** these were noted
+  "for step 6" and step 6 was closed without them. To do before the PR:
+  - a distinct error code for a missing or stale CSRF token, so the client can tell it from
+    `ACCESS_DENIED` (today both are a 403 `ACCESS_DENIED`);
+  - no `WebAuthenticationDetails` in the session (it keeps the visitor's IP);
+  - no in-memory `OAuth2AuthorizedClientService` (it keeps Google's access token in memory).
+- **Step 8:** an automated test that a deactivation and a Google unlink really delete the sessions
+  (an `AFTER_COMMIT` listener is skipped silently outside a transaction; checked by hand in 6.5
+  and 6.6).
+- **Error codes that don't match the plan (2026-12-10):** a few 400s come from Spring with no
+  `code` of ours: an unknown enum in a JSON body (`"role": "admin"`), a parameter out of range
+  (`size=101`, `page=-1`) and a value that doesn't convert (`userId=abc`, `from=yesterday`). And an
+  unknown user is a 404 `RESOURCE_NOT_FOUND`, not the `USER_NOT_FOUND` planned on 2026-12-02. To
+  decide before the PR: map them to `VALIDATION_ERROR` and pick one 404 code, or update the plan;
+  the client's `ERROR_I18N_KEYS` must match either way.
 - **`dev-deploy`:** serialization hints for everything stored in the session (`OAuth2AuthenticationToken`,
   `OAuth2AuthorizationRequest`, `LfaeUser`, `Role`…), or nobody can sign in on the native image;
   trust `X-Forwarded-*` only from the Worker; `?logServerErrorDetail=false` on the Neon JDBC URL too (6.0.1); rate-limit `/api/oauth2/authorization/*` at the Worker.
@@ -675,6 +686,20 @@ The migrations are now:
     - It doesn't log itself in `activity_log` (it would add a line every week for nothing). Trash purges will log one `purge` line per record, with no `user_id`.
     - Token in `LFAE_HOUSEKEEPING_TOKEN`, at least 32 random characters. A missing or wrong token answers 401; no token configured answers 404. It never creates a session.
     - Locally it's called by hand (`curl` with the token from `.env`).
+    - **How it will be built** (proposed by Claude on 2026-12-10, before writing it):
+      - `lfae.housekeeping-token=${LFAE_HOUSEKEEPING_TOKEN:}`. Set but shorter than 32 characters →
+        the API refuses to start, so a weak token is never used.
+      - `InternalController` checks the token itself, in constant time (`MessageDigest.isEqual`):
+        no token configured → 404; missing or wrong → 401 through the existing 401 handler. In
+        `SecurityConfig` the path is `permitAll()` and the **only** one ignored by CSRF (no cookie,
+        nothing to forge).
+      - `HousekeepingService.run()` runs each job in its own `TransactionTemplate` (like
+        `BootstrapOwner`): `ActivityLogRepository.deleteOlderThan(cutoff)` (`@Modifying @Query`;
+        2 years back from the `Clock`, in UTC calendar years) and a `JdbcClient` `DELETE` on
+        `spring_session` where `expiry_time` (milliseconds) is past; the attributes go with
+        `ON DELETE CASCADE`. Answers a `HousekeepingResult` record.
+      - If a job fails, the other still runs, then the endpoint answers 500, so the weekly GitHub
+        Action shows as failed.
   - **Tests for `dev-users`** (reviewed 2026-12-02):
     - **One table-driven security test** lists every endpoint with the status expected for each case (no session, `contributor`, `editor`, `owner`), so a route without a rule, or with the wrong one, fails. It also checks that an unknown `/api/dashboard/**` path is refused (the default is `denyAll`) and that a write without the CSRF token gets 403.
     - **A test annotation of our own** (`@WithLfaeUser(role = …)`) puts our real principal (the user id and role) in the security context. Spring's `@WithMockUser` builds a different object, so the code that reads the user would fail.
