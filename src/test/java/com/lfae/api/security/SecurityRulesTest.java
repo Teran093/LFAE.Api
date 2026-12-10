@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -46,6 +47,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Who may call each endpoint, as one table. Adding an endpoint without adding it here fails
  * {@link #everyEndpointIsInTheTable()}; giving it the wrong rule fails {@link #appliesTheRule}.
  */
+// csrf() replaces the app's cookie-based CSRF store with one kept in the session, for as long as the
+// context lives: discard this context afterwards, so other tests see the real one
+@DirtiesContext
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
