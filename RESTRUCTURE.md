@@ -376,9 +376,8 @@ Noted for later:
 
 - ~~Left over from step 6~~: the CSRF error code, no `WebAuthenticationDetails` and no in-memory
   authorized clients. **Done in part 6.8.**
-- **Step 8:** an automated test that a deactivation and a Google unlink really delete the sessions
-  (an `AFTER_COMMIT` listener is skipped silently outside a transaction; checked by hand in 6.5
-  and 6.6).
+- ~~Step 8: an automated test that a deactivation and a Google unlink really delete the
+  sessions~~: **done in part 8.6** (`SessionIntegrationTest`).
 - ~~Error codes that don't match the plan~~: **decided in part 6.8** (the plan changes, not the
   code).
 - **`dev-deploy`:** serialization hints for everything stored in the session (`OAuth2AuthenticationToken`,
