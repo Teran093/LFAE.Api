@@ -67,6 +67,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,
                         "/api/dashboard/users/*/sessions/revoke",
                         "/api/dashboard/users/*/google/unlink").hasRole("OWNER")
+                // Activity log: owners only
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/activity").hasRole("OWNER")
                 .anyRequest().denyAll()
         );
 

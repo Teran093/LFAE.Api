@@ -1,11 +1,15 @@
 package com.lfae.api.models.entities;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
 import java.util.Locale;
 
 /** Why a Google login was refused. Only owners see it; the person is just told "no access". */
 public enum LoginRejectionReason {
     NOT_REGISTERED, DEACTIVATED, EMAIL_UNVERIFIED, ACCOUNT_MISMATCH;
 
+    // Also the JSON value: the API answers "account_mismatch", as the table stores it
+    @JsonValue
     public String dbValue() {
         return name().toLowerCase(Locale.ROOT);
     }
