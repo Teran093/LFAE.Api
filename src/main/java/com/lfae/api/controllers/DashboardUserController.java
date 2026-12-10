@@ -1,6 +1,7 @@
 package com.lfae.api.controllers;
 
 import com.lfae.api.models.dto.CreateUserRequest;
+import com.lfae.api.models.dto.UpdateUserRequest;
 import com.lfae.api.models.dto.UserResponse;
 import com.lfae.api.security.LfaeUser;
 import com.lfae.api.services.UserService;
@@ -8,6 +9,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,7 +20,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
-/** Managing dashboard users, owners only (rules in SecurityConfig). Writes join it in parts 6.4–6.6. */
+/** Managing dashboard users, owners only (rules in SecurityConfig). Ending sessions and unlinking Google join it in part 6.6. */
 @RestController
 @RequestMapping("/api/dashboard/users")
 public class DashboardUserController {
@@ -48,5 +50,15 @@ public class DashboardUserController {
     ) {
         UserResponse created = userService.create(currentUser.id(), request);
         return ResponseEntity.created(URI.create("/api/dashboard/users/" + created.id())).body(created);
+    }
+
+    /** Changes any of name, email, role and active; answers the user as it is afterwards. */
+    @PatchMapping("/{id}")
+    public UserResponse update(
+            @AuthenticationPrincipal LfaeUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateUserRequest request
+    ) {
+        return userService.update(currentUser.id(), id, request);
     }
 }

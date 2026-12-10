@@ -2,7 +2,9 @@ package com.lfae.api.repositories;
 
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.models.entities.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +21,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     /** Whether the email is taken; pass it already lowercase, as User.setEmail stores it. */
     boolean existsByEmail(String email);
+
+    /**
+     * The active users with this role, their rows locked (SELECT ... FOR UPDATE) until the transaction
+     * ends. Two owners deactivating each other at once: the second waits, then counts only one.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<User> findByRoleAndActiveTrue(Role role);
 
     /** Every user, active first (true sorts after false, so descending), then by name. */
     List<User> findAllByOrderByActiveDescDisplayNameAsc();

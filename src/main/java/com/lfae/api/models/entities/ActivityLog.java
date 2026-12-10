@@ -92,6 +92,16 @@ public class ActivityLog {
         return onUser(actorId, ActivityAction.SESSIONS_REVOKE, userId, userName, now);
     }
 
+    /** A user's name or email was edited. One line however many fields changed; no before/after values. */
+    public static ActivityLog userUpdated(UUID actorId, UUID userId, String userName, Instant now) {
+        return onUser(actorId, ActivityAction.UPDATE, userId, userName, now);
+    }
+
+    /** A user was deactivated: they can't sign in, and their sessions are ended. */
+    public static ActivityLog userDeactivated(UUID actorId, UUID userId, String userName, Instant now) {
+        return onUser(actorId, ActivityAction.DEACTIVATE, userId, userName, now);
+    }
+
     /** A deactivated user was made active again; {@code actorId} is {@code null} for the system. */
     public static ActivityLog userActivated(UUID actorId, UUID userId, String userName, Instant now) {
         return onUser(actorId, ActivityAction.ACTIVATE, userId, userName, now);

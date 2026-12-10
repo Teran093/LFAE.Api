@@ -6,9 +6,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
-/**
- * A person who can sign in to the dashboard; Google proves who they are, this row decides their role.
- */
+/** A person who can sign in to the dashboard; Google proves who they are, this row decides their role. */
 @Entity
 @Table(name = "users")
 public class User {
@@ -104,11 +102,14 @@ public class User {
         return updatedBy;
     }
 
-    /**
-     * Stored trimmed and lowercase, so logins and lookups always match the same way.
-     */
+    /** Stored trimmed and lowercase, so logins and lookups always match the same way. */
     public void setEmail(String email) {
-        this.email = email.trim().toLowerCase(Locale.ROOT);
+        this.email = normalizeEmail(email);
+    }
+
+    /** The form emails are stored in; for comparing before changing anything. */
+    public static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     public void setGoogleSubject(String googleSubject) {
