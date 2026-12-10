@@ -5,13 +5,14 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-08)
+## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–5 and parts 6.0–6.2 done** (login with Google, sessions, the first
-  owner, the review's fixes, `GET /api/me` and signing out). **Next: part 6.3, reading users.** See
+- **`dev-users`: steps 1–5 and parts 6.0–6.3 done** (login with Google, sessions, the first
+  owner, the review's fixes, `GET /api/me`, signing out and reading users). 6.3 still needs
+  Isaac's check with a real login. **Next: part 6.4, adding users.** See
   [Step 6, in parts](#step-6-in-parts).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
-  parts himself (he wrote 6.1 and 6.2).
+  parts himself (he wrote 6.1, 6.2 and half of 6.3).
 - Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
   `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
 - **To resume on another machine:**
@@ -145,16 +146,16 @@ part 6.0.4 applied them. What `BootstrapOwner` does now:
 
 Proposed on 2026-12-05, in order of difficulty: each part uses what the previous ones built.
 
-| Part | What                                                           | State                      |
-| ---- | -------------------------------------------------------------- | -------------------------- |
-| 6.0  | The review's fixes (below)                                     | Done (`ba0ff13`)           |
-| 6.1  | `GET /api/me`                                                  | Done (`d5c768e`), by Isaac |
-| 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Done (`416f76e`), by Isaac |
-| 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Pending                    |
-| 6.4  | `POST /api/dashboard/users`                                    | Pending                    |
-| 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Pending                    |
-| 6.6  | Ending another user's sessions, unlinking Google               | Pending                    |
-| 6.7  | `GET /api/dashboard/activity`                                  | Pending                    |
+| Part | What                                                           | State                        |
+| ---- | -------------------------------------------------------------- | ---------------------------- |
+| 6.0  | The review's fixes (below)                                     | Done (`ba0ff13`)             |
+| 6.1  | `GET /api/me`                                                  | Done (`d5c768e`), by Isaac   |
+| 6.2  | `POST /api/logout` and `POST /api/me/sessions/revoke`          | Done (`416f76e`), by Isaac   |
+| 6.3  | `GET /api/dashboard/users` and `GET /api/dashboard/users/{id}` | Done (`b23887a`), with Isaac |
+| 6.4  | `POST /api/dashboard/users`                                    | Pending                      |
+| 6.5  | `PATCH /api/dashboard/users/{id}`, `UserAccessChanged`         | Pending                      |
+| 6.6  | Ending another user's sessions, unlinking Google               | Pending                      |
+| 6.7  | `GET /api/dashboard/activity`                                  | Pending                      |
 
 Decided in part 6.1 (2026-12-06):
 
@@ -184,6 +185,20 @@ Decided in part 6.2 (2026-12-08):
   `logout` logged; revoke in a normal and a private window → 401 in both, `sessions_revoke`
   logged, no session of his left. A first 403 was CSRF: the page hadn't called `/api` yet, so the
   `XSRF-TOKEN` cookie didn't exist (any `/api` response sets it). 29 tests, 0 failures.
+
+Decided in part 6.3 (2026-12-10; Isaac wrote the DTO, the query and the rule, Claude the service
+and the controller):
+
+- **`UserResponse`**, not `MeResponse`: "what an owner knows about each user" grows apart from "who
+  am I". Fields: `id`, `email`, `displayName`, `role`, `active`, `linkedToGoogle`, `lastLoginAt`
+  (null until the first sign-in), `createdAt`. No `createdBy`/`updatedBy`: bare ids mean nothing
+  on the page; add them with the person's name if they are ever needed.
+- **Order** from the method name, no query written: `findAllByOrderByActiveDescDisplayNameAsc`.
+- **`DashboardUserController`** on `/api/dashboard/users`, apart from `MeController` (every role):
+  6.4–6.6 add their writes to it. Rule:
+  `.requestMatchers(GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")`.
+  An unknown id is a 404 (`ResourceNotFoundException`); one that isn't a UUID is a 400
+  (`ResponseEntityExceptionHandler` handles the type mismatch).
 
 ### Step 6, part 6.0: fixes from the review (2026-12-05)
 
