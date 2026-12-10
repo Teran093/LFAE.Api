@@ -8,8 +8,8 @@
 ## Where we left off (2026-12-10)
 
 - **`dev-users`: steps 1–5 and parts 6.0–6.3 done** (login with Google, sessions, the first
-  owner, the review's fixes, `GET /api/me`, signing out and reading users). 6.3 still needs
-  Isaac's check with a real login. **Next: part 6.4, adding users.** See
+  owner, the review's fixes, `GET /api/me`, signing out and reading users; Isaac checked
+  6.3 with a real login). **Next: part 6.4, adding users.** See
   [Step 6, in parts](#step-6-in-parts).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
   parts himself (he wrote 6.1, 6.2 and half of 6.3).
