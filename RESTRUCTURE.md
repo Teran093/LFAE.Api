@@ -7,10 +7,10 @@
 
 ## Where we left off (2026-12-10)
 
-- **`dev-users`: steps 1–6 done** (login with Google, sessions, the first owner, and every
-  endpoint: `GET /api/me`, signing out, managing users and the activity page; Isaac checked 6.7
-  with a real login). **Next: step 7, housekeeping** (its design is under "Housekeeping, in
-  detail"). See [Step 6, in parts](#step-6-in-parts) for how step 6 was done.
+- **`dev-users`: steps 1–7 done** (login with Google, sessions, the first owner, every endpoint:
+  `GET /api/me`, signing out, managing users and the activity page; and the weekly housekeeping
+  endpoint). **Next: step 8, tests** (planned under "Tests for `dev-users`"; Isaac may write some).
+  See [Step 6, in parts](#step-6-in-parts) and [Step 7, done](#step-7-done-2026-12-10-isaac-asked-claude-to-write-all-of-it).
 - **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
   codes).
 - Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
@@ -21,7 +21,8 @@
   1. `git fetch` and `git switch dev-users` in both repos; `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
-     `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Check keys only, never print the values.
+     `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
+     (`openssl rand -base64 32`) to call the housekeeping endpoint. Check keys only, never print the values.
   3. On a fresh database, the first start (`./mvnw test` or `spring-boot:run`) creates you as owner
      from `LFAE_BOOTSTRAP_OWNER_EMAIL`: no `INSERT` by hand.
   4. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
@@ -58,7 +59,7 @@ that pace when resuming: one part at a time, and pause before the next.
 | 4. Sessions (cleanup-cron off, 8 h / 30 days, revoke; the request cache is already off since 3.4)          | Done (`3d0caf7`) |
 | 5. First owner from `LFAE_BOOTSTRAP_OWNER_EMAIL`                                                           | Done (`2ff722d`) |
 | 6. Endpoints (see the table in [Users and roles](#users-and-roles))                                        | Done (`02d1f7c`) |
-| 7. Housekeeping                                                                                            | Pending          |
+| 7. Housekeeping                                                                                            | Done (`7959119`) |
 | 8. Tests                                                                                                   | Pending          |
 | 9. Docs (`.env.example`, `CLAUDE.md`, `README`, `LFAE.Docs` pages), then the PR into `dev-api-restructure` | Pending          |
 
@@ -383,6 +384,28 @@ Noted for later:
   ProblemDetail; `BootstrapOwner`'s "nobody can sign in" warning is wrong when non-owners exist; the
   30 days count from the first session even if the person signs in again in the same browser.
 
+### Step 7, done (2026-12-10; Isaac asked Claude to write all of it)
+
+Built as proposed under "Housekeeping, in detail" (`7959119`):
+
+- `controllers/InternalController` (`/api/internal`, for machines, not people) checks the token
+  itself; `services/HousekeepingService.run()` runs the two jobs; `models/dto/HousekeepingResult`;
+  `ActivityLogRepository.deleteOlderThan(Instant)`; `lfae.housekeeping-token` in
+  `application.properties`. In `SecurityConfig` the path is a `HOUSEKEEPING_URI` constant, used by
+  the `permitAll()` rule and by `csrf.ignoringRequestMatchers`.
+- **A wrong token is a `BadCredentialsException`**, so the existing 401 handler answers
+  (`UNAUTHORIZED`). No token configured → `ResponseStatusException(NOT_FOUND)` (`NOT_FOUND`).
+- A `GET` on the path is still refused (`denyAll`, 401 with no session): only `POST` is open.
+- **Checked on a scratch database:** an 11-character token → the API doesn't start ("must be at
+  least 32 characters"); no header, a wrong token, the token without `Bearer ` → 401; the right
+  token, without CSRF header or cookie → 200. Sessions expired a minute and a second ago deleted,
+  one expiring in 10 minutes kept; activity lines 3 years and 2 years + 1 day old deleted, 2 years
+  − 1 day and 1 year kept; a second call → `{"activityLinesDeleted":0,"sessionsDeleted":0}`. No
+  token configured → 404, even with a header. The token and the emails never appear in the log
+  (only the counts).
+- Isaac's `.env` doesn't have `LFAE_HOUSEKEEPING_TOKEN` yet: without it the endpoint is off (404).
+  He adds it himself to try it.
+
 ### Local database
 
 - **If the local database refuses `DB_PASSWORD`:** `POSTGRES_PASSWORD` only applies when the volume
@@ -703,7 +726,7 @@ The migrations are now:
     - It doesn't log itself in `activity_log` (it would add a line every week for nothing). Trash purges will log one `purge` line per record, with no `user_id`.
     - Token in `LFAE_HOUSEKEEPING_TOKEN`, at least 32 random characters. A missing or wrong token answers 401; no token configured answers 404. It never creates a session.
     - Locally it's called by hand (`curl` with the token from `.env`).
-    - **How it will be built** (proposed by Claude on 2026-12-10, before writing it):
+    - **How it was built** (proposed by Claude and built on 2026-12-10; see "Step 7, done"):
       - `lfae.housekeeping-token=${LFAE_HOUSEKEEPING_TOKEN:}`. Set but shorter than 32 characters →
         the API refuses to start, so a weak token is never used.
       - `InternalController` checks the token itself, in constant time (`MessageDigest.isEqual`):
