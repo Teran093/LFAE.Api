@@ -331,7 +331,9 @@ decision to be written down; Claude wrote all of it):
   we never call Google after the login.
 - **Error codes: the plan changes, not the code.** The 400s Spring raises itself (an unknown enum
   in a JSON body, a parameter out of range or that doesn't convert) already carry
-  `code: "BAD_REQUEST"` (`handleExceptionInternal`), and the client already maps it. An unknown
+  `code: "BAD_REQUEST"` (`handleExceptionInternal`). (Corrected in step 9: the client knows the
+  code, in `KnownErrorCode`, and derives it from a 400 itself, but `ERROR_I18N_KEYS` has no entry
+  for it yet, so it's in the PR's list.) An unknown
   user stays a 404 `RESOURCE_NOT_FOUND`, the same as an unknown language, also mapped already; the
   `USER_NOT_FOUND` of 2026-12-02 is dropped. They come from bugs in the client, not from what a
   person types in a form, so a generic message is enough.
@@ -389,6 +391,9 @@ Noted for later:
 - **Minor:** an unknown provider (`/api/oauth2/authorization/github`) answers a 500 that isn't a
   ProblemDetail; `BootstrapOwner`'s "nobody can sign in" warning is wrong when non-owners exist; the
   30 days count from the first session even if the person signs in again in the same browser.
+- **Changing a language isn't logged** (found in step 9). The design says languages are logged too
+  (`target_id` is text for their codes), but `LanguageService.update` predates `activity_log` and
+  writes no line. Add it with the next change to languages, or with the churches module.
 
 ### Step 7, done (2026-12-10; Isaac asked Claude to write all of it)
 
