@@ -5,6 +5,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -19,9 +22,7 @@ import java.util.Map;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    /**
-     * Captures operational exceptions from the application (ResourceNotFoundException, etc.)
-     */
+    /** Captures operational exceptions from the application (ResourceNotFoundException, etc.) */
     @ExceptionHandler(AppException.class)
     public ProblemDetail handleAppException(AppException ex) {
         log.warn("Operational error: [{}] - {}", ex.getErrorCode(), ex.getMessage());
@@ -48,8 +49,58 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Captures any other non-controlled exception (Bugs, NullPointes, etc)
+     * No session, or not a valid one: 401. SecurityConfig sends the filter chain's rejections here too,
+     * so they get the same shape. It never says why, so it gives no hints to strangers.
      */
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleAuthentication(AuthenticationException ex) {
+        // The type, not the message: messages can carry tokens (e.g. the CSRF one)
+        log.warn("Unauthenticated request: {}", ex.getClass().getSimpleName());
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "You need to sign in."
+        );
+        problemDetail.setTitle("UNAUTHORIZED");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "UNAUTHORIZED");
+        return problemDetail;
+    }
+
+    /**
+     * A write without a valid XSRF-TOKEN (missing, or stale after the session changed): 403 with its
+     * own code, so the client can tell it from a role that doesn't allow the action and simply retry.
+     * More specific than AccessDeniedException (CsrfException extends it), so Spring picks this one.
+     */
+    @ExceptionHandler(CsrfException.class)
+    public ProblemDetail handleCsrf(CsrfException ex) {
+        // The type, not the message: InvalidCsrfTokenException's message holds the token it received
+        log.warn("Request with a missing or invalid CSRF token: {}", ex.getClass().getSimpleName());
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "The page's security token is missing or out of date. Reload and try again."
+        );
+        problemDetail.setTitle("CSRF_TOKEN_INVALID");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "CSRF_TOKEN_INVALID");
+        return problemDetail;
+    }
+
+    /** Signed in, but the role doesn't allow it: 403. It never says which role is missing. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        // The type, not the message: InvalidCsrfTokenException's message holds the token it received
+        log.warn("Forbidden request: {}", ex.getClass().getSimpleName());
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "You don't have permission to do this."
+        );
+        problemDetail.setTitle("ACCESS_DENIED");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "ACCESS_DENIED");
+        return problemDetail;
+    }
+
+    /** Captures any other non-controlled exception (Bugs, NullPointes, etc) */
     @ExceptionHandler(Exception.class)
     public ProblemDetail handlerUnexpectedException(Exception ex) {
         log.error("Unexpected internal error: ", ex);
@@ -98,7 +149,4 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
         return response;
     }
-
-    // TODO: when Spring Security is added, handle its AccessDeniedException (403, ACCESS_DENIED)
-    //  and AuthenticationException (401, UNAUTHORIZED) with the same ProblemDetail shape.
 }

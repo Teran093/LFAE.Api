@@ -2,9 +2,11 @@ package com.lfae.api.controllers;
 
 import com.lfae.api.models.dto.LanguageDto;
 import com.lfae.api.models.dto.LanguageUpdateRequest;
+import com.lfae.api.security.LfaeUser;
 import com.lfae.api.services.LanguageService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -28,7 +30,10 @@ public class LanguageController {
 
     @PutMapping("/{code}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void update(@PathVariable String code, @Valid @RequestBody LanguageUpdateRequest request) {
-        languageService.update(code, request);
+    public void update(
+            @AuthenticationPrincipal LfaeUser user,
+            @PathVariable String code,
+            @Valid @RequestBody LanguageUpdateRequest request) {
+        languageService.update(user.id(), code, request);
     }
 }

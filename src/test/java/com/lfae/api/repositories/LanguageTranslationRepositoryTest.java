@@ -49,6 +49,13 @@ class LanguageTranslationRepositoryTest {
     }
 
     @Test
+    void findsOneNameInAnotherLanguage() {
+        assertThat(translationRepository.findName("es", "en")).contains("Spanish");
+        assertThat(translationRepository.findName("es", "de")).contains("Spanisch");
+        assertThat(translationRepository.findName("es", "xx")).isEmpty();
+    }
+
+    @Test
     void onlyActivesFiltersInactiveLanguages() {
         List<LanguageDto> languages = translationRepository.findAllByDisplayLanguage("en", true);
 
