@@ -14,7 +14,8 @@ import java.util.UUID;
 @Table(name = "activity_log")
 @Immutable
 public class ActivityLog {
-    // What target_type stores. Plain strings: a new module adds its own without a migration
+    // What target_type stores. Plain strings: a new module adds its own without a migration,
+    // plus its noun in LFAE.Client's activity-labels.ts
     private static final String TARGET_USER = "user";
     private static final String TARGET_LANGUAGE = "language";
 

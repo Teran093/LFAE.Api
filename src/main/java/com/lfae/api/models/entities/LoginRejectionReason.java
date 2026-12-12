@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Locale;
 
 /** Why a Google login was refused. Only owners see it; the person is just told "no access". */
+// A new value also needs its wording in LFAE.Client's activity-labels.ts (see CLAUDE.md)
 public enum LoginRejectionReason {
     NOT_REGISTERED, DEACTIVATED, EMAIL_UNVERIFIED, ACCOUNT_MISMATCH;
 
