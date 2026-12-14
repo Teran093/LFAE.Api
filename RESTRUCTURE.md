@@ -108,7 +108,7 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                        | Done (`8bb3e62`) |
 | A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Done (`021e67b`) |
 | A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Done (`5e96283`) |
-| A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Pending          |
+| A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Done (`27c72cd`) |
 | A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                    | Pending          |
 | A.7  | Check the decisions below still hold, then the PR into `dev-api-restructure`                                                                 | Phase A closed: native image proven (or the fallback chosen)                                                                | Pending          |
 
@@ -165,6 +165,17 @@ serialization hints for 20 classes; **`NativeHintsTest` lists any class a sign-i
 Flyway logs `Unable to scan location: /db/migration (unsupported protocol: resource)` four times at
 startup: harmless, as Spring Boot gives Flyway a scanner that works in native images (it validates
 all 6 migrations; a missing one would stop the start).
+
+What A.5 left ready (2026-12-14, tried on the JVM with the `prod` profile): Cloud Run needs
+`SPRING_PROFILES_ACTIVE=prod`, `DB_URL` (`jdbc:postgresql://<host>/<database>`), `DB_USERNAME`,
+`GOOGLE_CLIENT_ID`, and from Secret Manager `DB_PASSWORD`, `GOOGLE_CLIENT_SECRET`,
+`LFAE_HOUSEKEEPING_TOKEN` and `LFAE_WORKER_SECRET`; `PORT` comes from Cloud Run, and
+`LFAE_BOOTSTRAP_OWNER_EMAIL` only for the first start. A missing required one stops the start and
+names it. Without `X-LFAE-Worker-Secret` every request gets a 403 before reaching the session or
+the database; housekeeping passes to its own token check. The session and `XSRF-TOKEN` cookies are
+`Secure`, and Google's `redirect_uri` follows the Worker's `X-Forwarded-*` headers. **For B.4, the
+Worker must overwrite** (never pass on) `X-LFAE-Worker-Secret`, `X-Forwarded-Host` and
+`X-Forwarded-Proto` with its own values, so a visitor can't send their own.
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
