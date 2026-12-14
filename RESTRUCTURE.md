@@ -5,7 +5,20 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-14, evening)
+## Where we left off (2026-12-14, night)
+
+- **`dev-churches`, paused after part 3.2** (Isaac changes machine). Parts 1 (migrations) and 2
+  (entities and repositories) are done; part 3 (public endpoints) has 3.0–3.2 done and **3.3 next**:
+  the controller and the security rule. Everything is committed and pushed; 222 tests pass. Details,
+  commits and the plan for 3.3–3.4 in [`dev-churches` progress](#dev-churches-progress).
+- **How we work on it** (Isaac, 2026-12-14): Claude writes every piece, explains it in Spanish and
+  waits for Isaac's review before committing and moving on. Isaac may take over any piece.
+- **Only English is active** in both local databases (`lfae` and `lfae_test`), so the API answers
+  everything in English until an owner turns another language on. Tests that need Spanish turn it on
+  inside their own transaction.
+- **The local `lfae` database has no V4 tables yet**: the next `spring-boot:run` applies `V4_0`–`V4_3`.
+
+Earlier the same day (evening):
 
 - **`dev-users` is merged into `dev-api-restructure`**
   ([LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2), 2026-12-12). The client uses it:
@@ -279,7 +292,113 @@ time, explains it and pauses for review; Isaac may take over any piece he wants 
 - **Street maps** (for the client's adaptation): the detail page's street maps are fixed images in
   the client, so a church created in the dashboard has none. To solve when the client is adapted.
 - **Open (Isaac, 2026-12-14):** should contributors add meetings (existing types only) and photos
-  to churches? Doesn't affect part 1; decide before part 6.
+  to churches? Doesn't affect parts 1–5; decide before part 6. Claude recommended **no for now**:
+  contributors are the youths and their job is events; a wrong meeting time sends a visitor to a
+  closed door; photos of people go through Isaac (photo library and consent), and event photos will
+  be theirs anyway. If it's ever missed, the least risky step is meetings only, with existing types,
+  every change in the activity log. Isaac hasn't answered yet.
+
+### Parts done, piece by piece
+
+Every piece was explained to Isaac, reviewed by him, then committed and pushed. The tests write to
+`lfae_test` and roll back.
+
+| Piece | What                                                                                                           | Commit    |
+| ----- | -------------------------------------------------------------------------------------------------------------- | --------- |
+| —     | Decisions recorded before part 1                                                                               | `076b424` |
+| 1     | `V4_0` churches + `church_translations`                                                                        | `b8a3156` |
+| 1     | `V4_1` `meeting_types` + `meeting_type_translations` + `church_meetings`                                       | `3a3664e` |
+| 1     | `V4_2` `consents`                                                                                              | `a7f50ca` |
+| 1     | `V4_3` `images` + `image_translations` + `church_images`                                                       | `f4ebdcb` |
+| 2.1   | `ChurchType` (+ converter), `Church`, `ChurchTranslation`, `ChurchRepository`; 6 tests                         | `2e8075e` |
+| 2.2   | `MeetingType`, `MeetingTypeTranslation`, `ChurchMeeting`, `WeekdayConverter`, `MeetingTypeRepository`; 5 tests | `871d3a3` |
+| 2.3   | `ConsentPurpose` (+ converter), `Consent`, `ConsentRepository`; 4 tests                                        | `f31ea54` |
+| 2.4   | `Image`, `ImageTranslation`, `ImageKind` (+ converter), `ChurchImage`, their repositories; 5 tests             | `2b1e278` |
+| 3.0   | `description` in `church_translations` (`V4_0` edited in place)                                                | `dde5098` |
+| 3.1   | Response DTOs and a JSON shape test                                                                            | `c707efe` |
+| 3.2   | `Translation`, `Translations`, `CountryTranslationRepository`, `PublicChurchService`; 9 tests                  | `840b0b7` |
+
+**Taken while writing the migrations (part 1):**
+
+- Each table follows `users`: `created_at` without a `DEFAULT` (the API sets it from its `Clock`),
+  `created_by` empty only for rows added by a migration, and the "both or neither" checks
+  (coordinates, trash, withdrawal).
+- Optional text is `NULL`, never `''` (checks on every optional column), so the API checks one case.
+- `contact_email` is lowercase, like `users.email`.
+- **Meetings:** `weekday` is ISO (1 = Monday … 7 = Sunday, like Java's `DayOfWeek`); `start_time` is
+  the church's local time with no time zone; no end time; no audit columns (the activity log covers
+  them); no seeded meeting types (the ministry names them in the dashboard). A church can't have the
+  same type, day and time twice, so "Replace with…" (part 6) must drop the duplicates it creates.
+- **Meeting type names** are unique per language ignoring case and surrounding spaces (a unique index
+  on `LOWER(TRIM(name))`), which prevents most duplicates before "Replace with…" is needed.
+- **Consents:** `given_at` is a `DATE`; `note` is required (a consent without it proves nothing);
+  `withdrawn_by` was added (who withdrew it, like the trash); `church_id` is `RESTRICT` (see above).
+- **Images:** only `image/webp`; width up to 1920 and 2 MB in the table (the gallery's 1200 px and the
+  ~20 photos are checked by the API); an image belongs to one church only (`church_images`' key is
+  `image_id`); one cover per church (partial unique index); gallery positions are unique but checked
+  at the commit (`DEFERRABLE INITIALLY DEFERRED`) so two photos can swap; `church_id` is `RESTRICT` so
+  the API deletes a church's images (and then their files) before the church, leaving no orphans.
+
+**Taken while writing the entities (part 2):**
+
+- Same shape as `User`: getters, a constructor with what is required, `UUID` for `*_by`.
+- Enums stored in lowercase get a converter like `RoleConverter` (`ChurchType`, `ConsentPurpose`,
+  `ImageKind`); the converters use plain `if`s, not ternaries.
+- **The entities guard themselves:** blank optional text becomes `null`, the contact email is
+  lowercased, names and cities are trimmed; `setPosition(lat, lng)` takes both numbers together;
+  `moveToTrash` and `Consent.withdraw` refuse a `null` user with a clear message (a test found that
+  the table's check would otherwise fail with an unreadable SQL error).
+- Translations and meetings are lists inside their owner (`cascade = ALL, orphanRemoval = true`):
+  saving the church saves them, removing one from the list deletes its row. Images are not inside
+  `Church`: they are uploaded and deleted on their own (part 8).
+- **Created through named methods** where a wrong combination is possible: `Consent.forChurchContact`
+  (purpose and church always together), `ChurchImage.cover` / `ChurchImage.galleryPhoto` (a cover has
+  no position, a gallery photo always has one). Their constructors are private.
+- `Consent` and `Image` are never edited (`updatable = false`, no setters): a new email adds a new
+  consent; a new photo is a new image. Only an image's texts change.
+- `WeekdayConverter` is not `autoApply`: the fields that use it say so with `@Convert`.
+- `ChurchImage` uses `@MapsId`: its key is its image's id.
+- Smallint columns are `Short` in Java (Hibernate's `validate` checks the types).
+- Repositories only have the queries a planned endpoint needs; the dashboard's lists come with part 4.
+- **Testing a deferred constraint:** tests never commit, so the gallery position check would never
+  run; the tests force it with `set constraints … immediate`, and one test proves it fails when it
+  should.
+
+**Taken while writing the public side (part 3, so far):**
+
+- **Response shape** (`ChurchSummaryResponse`, `ChurchDetailResponse`): flat JSON (the detail repeats
+  the summary's fields instead of nesting it); no internal id, dates or authors (that's for the
+  dashboard); `weekday` lowercase (`"sunday"`, the client's `Weekday`); `startTime` as `"HH:mm"`;
+  coordinates as exact numbers; missing values sent as `null`, never left out; `description` as a
+  list of paragraphs (empty, not `null`); `contact` is `null` when the church has none; `cover` is
+  `null` without a cover.
+- **Fallbacks, each text on its own:** name, description, meeting type and alt text fall back to the
+  default language (English); **the city falls back straight to its local name**, never to English
+  (a Spanish visitor reads "Lisboa", not "Lisbon"). A language that is unknown or inactive is answered
+  entirely in the default language (`DisplayLanguageResolver`, as `/api/languages` does).
+- **`Translation` interface** (`getLanguage()`), implemented by the four translation entities, so
+  `Translations.pick` / `Translations.in` work for all of them.
+- **Order of the list:** by country name, then city, with a `Collator` for the requested language
+  ("Ávila" sorts with the A's). Meetings by weekday (Monday first) and then time.
+- **An unknown country** gives an empty list, not an error.
+- **No query per church:** `hibernate.default_batch_fetch_size=50` loads lazy lists in batches; the
+  country names and the covers are read once per request.
+- **Image URLs** are `lfae.images.base-url` plus the storage key (a missing trailing slash is added).
+  Production: `https://images.lifeforall-europe.org/`. Locally the value is a placeholder until part 8
+  decides how local files are served.
+
+### Next: part 3.3 and 3.4
+
+- **3.3:** `ChurchController` with `GET /api/churches?country=&lang=` and `GET /api/churches/{slug}?lang=`;
+  in `SecurityConfig`, both public for `GET` only (like `/api/languages`). A missing church answers
+  404 `RESOURCE_NOT_FOUND` through `GlobalExceptionHandler`.
+- **3.4:** a controller test with MockMvc (the JSON, the 404, `?country=`), and the new rows in
+  `SecurityRulesTest`'s table (no session and every role get 200; `POST`/`PUT`/`DELETE` refused).
+  Then mark part 3 done here.
+- No `Cache-Control` on these answers yet: caching public endpoints is a decision left for later
+  (see [Part 3.5, done](#part-35-done-2026-12-03)).
+
+### Notes for the later parts
 
 - **Images locally** (Claude, 2026-12-14, a medium decision): R2 doesn't exist yet, so part 8 writes
   the storage interface with a local implementation (files in a git-ignored folder) for development
@@ -288,7 +407,12 @@ time, explains it and pauses for review; Isaac may take over any piece he wants 
 - **New `activity_log` actions or target types** (church, meeting type, image, consent) need their
   words in LFAE.Client's `activity-labels.ts`: say so in the PR, as `CLAUDE.md` asks.
 - **New native hints** may be needed (new id types, reflection in an image library): part 9 runs the
-  smoke check, and `NativeHintsTest` covers the session.
+  smoke check, and `NativeHintsTest` covers the session. The church entities are the first with
+  lazy `@ManyToOne` and `@OneToMany` reads on a public endpoint: the smoke check must call
+  `GET /api/churches` with data, not just an empty list.
+- **Part 9's docs:** `.env.example` gets `LFAE_IMAGES_BASE_URL` (optional, once part 8 decides the
+  local value); `CLAUDE.md` gets the churches endpoints and the `Translation` / `Translations` pattern
+  for future translated resources (events).
 
 ## `dev-users` progress
 
