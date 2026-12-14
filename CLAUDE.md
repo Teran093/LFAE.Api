@@ -11,6 +11,7 @@ Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (
 - `./mvnw spring-boot:run`: run the API on http://localhost:8080. The front end's dev proxy forwards `/api/**` there.
 - `./mvnw test`: run the tests (see [Tests](#tests)). They need the database running.
 - `./mvnw package`: build the jar into `target/`.
+- `scripts/smoke-native.sh`: build the production image (native, about 4 minutes) and check it against a throwaway PostgreSQL, as the deploy does. `--no-build` re-checks the last build. See [Native image](#native-image-production).
 
 Settings and secrets come from a `.env` file at the repository root (git-ignored). [.env.example](.env.example) lists every variable the API reads, with what it's for. Both `docker-compose.yml` and `application.properties` read `.env`. Never commit `.env` or print its values: when checking it, look at the keys only.
 
@@ -96,6 +97,17 @@ Dashboard users sign in with Google; the `users` table decides who gets in and w
 - **Times come from the injected `Clock`**, never `Instant.now()` alone, so tests can set the date.
 - **Never:** `csrf.disable()` (writes need the `X-XSRF-TOKEN` header, which Angular sends by itself); a `GET` that changes data; logging emails, tokens or an exception's message from security code (`InvalidCsrfTokenException`'s holds the token): log the exception's type.
 - `POST /api/internal/housekeeping` is for machines: no session, no CSRF, its own token (`LFAE_HOUSEKEEPING_TOKEN`). It deletes activity lines older than 2 years and expired sessions.
+- **Only the Cloudflare Worker reaches the API in production:** [WorkerSecretFilter](src/main/java/com/lfae/api/security/WorkerSecretFilter.java) answers 403, before the session or the database, to any request without `X-LFAE-Worker-Secret` (`LFAE_WORKER_SECRET`), except the housekeeping call. Empty locally and in the tests, so it lets everything through.
+
+## Native image (production)
+
+Production runs the API as a GraalVM native image (starts in under a second, about 100 MiB), built by the two-stage [Dockerfile](Dockerfile) with no GraalVM on anyone's machine. It is configured by [application-prod.properties](src/main/resources/application-prod.properties) (`SPRING_PROFILES_ACTIVE=prod`), which reads everything from the environment.
+
+- **GraalVM only keeps what it can see when compiling.** Anything a library reaches by reflection, serialization or as a resource file must be registered in [NativeHints](src/main/java/com/lfae/api/config/NativeHints.java). A missing one fails at runtime with an error naming the class (`MissingReflectionRegistrationError`, `SerializationConstructorAccessor class not found`…): add it there.
+- **The session is Java-serialized.** If what the session holds changes (a new field in `LfaeUser`, another object in the session), [NativeHintsTest](src/test/java/com/lfae/api/config/NativeHintsTest.java) fails and lists the classes to register.
+- **Run `scripts/smoke-native.sh` before merging** a change to security, the session, entities (a new id type), a new library or `application-prod.properties`. The deploy Action runs it too and stops before deploying if it fails.
+- A new required production variable goes in `application-prod.properties` as `${NAME}` (no default, so a missing one stops the start), in [.env.example](.env.example), and in the Cloud Run variables.
+- Harmless at startup: Flyway's `Unable to scan location: /db/migration (unsupported protocol: resource)`. Spring Boot gives Flyway a scanner that works in native images.
 
 ## Tests
 
@@ -112,7 +124,7 @@ Dashboard users sign in with Google; the `users` table decides who gets in and w
 - Dashboard users and sign-in: Google sign-in, `GET /api/me`, `POST /api/logout`, `POST /api/me/sessions/revoke`, the users endpoints under `/api/dashboard/users`, the activity page (`GET /api/dashboard/activity`) and the weekly housekeeping endpoint. The client's login page, Users and Activity pages use them.
 - Countries have the migration, seed data and entities.
 - Churches, events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
-- Not deployed yet. The deployment (Cloud Run, Neon, the weekly GitHub Action that calls the housekeeping endpoint) comes in its own branch.
+- Not deployed yet. The native image, the production profile and the Worker check are ready (branch `dev-deploy`); Cloud Run, Neon and the GitHub Actions come in `dev-deploy-cloud`. The plan is in `RESTRUCTURE.md`.
 - `postman/` has the Postman workspace folders, still empty.
 
 ## Conventions
