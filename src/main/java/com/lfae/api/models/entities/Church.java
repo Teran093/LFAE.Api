@@ -72,6 +72,10 @@ public class Church {
     @OneToMany(mappedBy = "church", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ChurchTranslation> translations = new ArrayList<>();
 
+    // Managed inside the church form, so they are saved and deleted with it too
+    @OneToMany(mappedBy = "church", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ChurchMeeting> meetings = new ArrayList<>();
+
     protected Church() {
     }
 
@@ -157,6 +161,11 @@ public class Church {
     /** The names per language; add or remove items here and saving the church saves them. */
     public List<ChurchTranslation> getTranslations() {
         return translations;
+    }
+
+    /** The weekly meetings; add or remove items here and saving the church saves them. */
+    public List<ChurchMeeting> getMeetings() {
+        return meetings;
     }
 
     public boolean isInTrash() {
