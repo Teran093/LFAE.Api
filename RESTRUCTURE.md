@@ -12,19 +12,22 @@
   sign-in page ([LFAE.Client#7](https://github.com/Teran093/LFAE.Client/pull/7)) and dashboard
   shell ([#8](https://github.com/Teran093/LFAE.Client/pull/8)), both merged into the client's
   `main`, which already has `"xfwd": true` in `proxy.conf.json`.
-- **Waiting for review** (review them together):
+- **Also merged on 2026-12-14:**
   - [LFAE.Client#9](https://github.com/Teran093/LFAE.Client/pull/9) (`dev-dashboard-users`): the
-    Users and Activity pages, toasts and the Google sign-in button. On 2026-12-14 its dense code
-    was rewritten step by step (named variables, plain `if`s, small helpers) so Isaac can read it.
+    Users and Activity pages, toasts and the Google sign-in button. Its dense code was rewritten
+    step by step (named variables, plain `if`s, small helpers) so Isaac can read it.
   - [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) (`dev-users`): the two sign-in
-    pages for developers. Updated 2026-12-14: the client uses sign-in now, and language changes are
-    logged too.
+    pages for developers.
   - [LFAE.Docs#2](https://github.com/Teran093/LFAE.Docs/pull/2) (`dev-dashboard-users`): the
     dashboard guide for Users and Activity, with annotated screenshots taken by
     `pnpm screenshots` (example data, no API needed).
-- **Next, once they're merged:** `dev-deploy` or the churches module (`dev-churches`, `V4`), both
-  from `dev-api-restructure` (see [Branches](#branches)). Not decided yet which one goes first: the
-  plan says `dev-deploy` first, to prove the native image with Spring Security early.
+- **Users are on `main` in LFAE.Client and LFAE.Docs, not in LFAE.Api.** The API's `main` still
+  has the code from before the restructure; everything comes over in the final PR of
+  `dev-api-restructure` (see [Branches](#branches)). Until then, don't deploy the API from `main`:
+  the dashboard couldn't sign in.
+- **Next:** choose between `dev-deploy` and the churches module (`dev-churches`, `V4`), both from
+  `dev-api-restructure`. The plan says `dev-deploy` first, to prove the native image with Spring
+  Security early.
 - **Still open:**
   - Isaac's questions about the Google Cloud setup (see
     [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)) and the notes
@@ -35,8 +38,8 @@
   included), `lfae_test` exists, Docker's `lfae-db` is healthy. The local `lfae` database is at
   `3.2`: the next `spring-boot:run` applies `V3_3`.
 - **To resume on another machine:**
-  1. `git fetch`; `git switch dev-api-restructure` in LFAE.Api and `main` (or the branch under
-     review) in LFAE.Client; `docker compose up -d` in LFAE.Api.
+  1. `git fetch`; `git switch dev-api-restructure` in LFAE.Api and `main`
+     in LFAE.Client; `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
      `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
