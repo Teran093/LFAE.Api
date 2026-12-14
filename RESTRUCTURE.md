@@ -25,9 +25,9 @@
   has the code from before the restructure; everything comes over in the final PR of
   `dev-api-restructure` (see [Branches](#branches)). Until then, don't deploy the API from `main`:
   the dashboard couldn't sign in.
-- **Next:** choose between `dev-deploy` and the churches module (`dev-churches`, `V4`), both from
-  `dev-api-restructure`. The plan says `dev-deploy` first, to prove the native image with Spring
-  Security early.
+- **Next: `dev-deploy`, phase A** (decided 2026-12-14; see
+  [`dev-deploy` progress](#dev-deploy-progress)): prove the native image locally, with no accounts.
+  Meanwhile João starts the accounts; then `dev-churches`; then phase B, the cloud part.
 - **Still open:**
   - Isaac's questions about the Google Cloud setup (see
     [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)) and the notes
@@ -74,6 +74,69 @@ Earlier (2026-12-02):
 - The schema comes from the decisions below. The client's current church model
   (`LFAE.Client/src/app/core/models/church.ts`, static data in `core/services/church.service.ts`)
   was used as a reference for the fields; it is temporary and is not the target shape.
+
+## `dev-deploy` progress
+
+Planned on 2026-12-14. Same pace as `dev-users`: Isaac builds each part with Claude (explain,
+propose, apply, check, commit), one part at a time, pausing before the next. The full checklist,
+manual steps included, is in [Deployment steps](#deployment-steps); this section orders the code.
+
+**Why in two phases (decided 2026-12-14).** Half of the deployment waits on accounts, a card and
+João (steps 1–3 of [Deployment steps](#deployment-steps)). The riskiest part doesn't: whether the
+API works as a GraalVM native image, with Spring Security, the Google login and sessions stored in
+the database. So:
+
+- **Phase A, branch `dev-deploy`, local only:** the native image built and checked on Isaac's
+  machine, plus the production configuration. Merged into `dev-api-restructure` when it works, so
+  `dev-churches` is built on top of it.
+- **Meanwhile (João):** steps 1–3 of [Deployment steps](#deployment-steps): the ministry Google
+  account, Google Cloud with its budget alert, Neon, Cloudflare and the production OAuth client.
+  They're needed before 2027-04-04 anyway (Hostinger's renewal).
+- **Then `dev-churches`** (`V4`). Every module from here on must keep the native build working:
+  check it before its PR (part A.6), until the deploy Action checks it by itself.
+- **Phase B, branch `dev-deploy-cloud`, once the accounts exist:** the deploy Action, the first
+  deploy, the weekly Actions and the client's Worker.
+
+### Phase A: the native image, locally (`dev-deploy`)
+
+No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native build needs about
+8 GB) and the local `lfae-db`. GraalVM runs inside a container, so nothing is installed on Windows.
+
+| Part | What                                                                                                                                         | What for                                                                                                                   | State   |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
+| A.1  | AOT on the normal JVM: `native-maven-plugin` in the `native` profile, `process-aot`, then start the API with `-Dspring.aot.enabled=true`     | Spring's AOT step finds most native problems in seconds, before an 8-minute native build. Check GraalVM's Java 25 support  | Pending |
+| A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                       | Pending |
+| A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                               | Pending |
+| A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke | Pending |
+| A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                | Pending |
+| A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                   | Pending |
+| A.7  | Decide the two open questions below, then the PR into `dev-api-restructure`                                                                  | Phase A closed: native image proven (or the fallback chosen)                                                               | Pending |
+
+To decide in phase A:
+
+- **If native fails** in a way that costs too much to fix: fall back to the normal JVM on Cloud Run
+  with startup CPU boost (a few seconds on the first request after a pause, only felt in the
+  dashboard). A.2's Dockerfile then builds a JVM image instead. Record the reason here.
+- **Only the Worker reaches Cloud Run** (a shared secret header the API checks) or Cloud Run stays
+  open and relies on the API's own security. If the header wins, it's a filter written in A.5.
+- **Secrets** in Secret Manager or as Cloud Run environment variables (affects only phase B, but
+  A.5's configuration names them).
+
+### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
+
+Needs steps 1–3 of [Deployment steps](#deployment-steps) done. Parts outlined now, detailed when
+phase B starts:
+
+| Part | What                                                                                                       | State   |
+| ---- | ---------------------------------------------------------------------------------------------------------- | ------- |
+| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand  | Pending |
+| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps) | Pending |
+| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup           | Pending |
+| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)   | Pending |
+| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs`                              | Pending |
+
+Going live (step 7 of the deployment steps) comes with the final PR of `dev-api-restructure` into
+`main`.
 
 ## `dev-users` progress
 
@@ -874,6 +937,7 @@ The migrations are now:
   - Inside a module, one file per topic with sub-versions (2026-12-02): `V3_0__create_users_table.sql`, `V3_1__create_activity_log_table.sql`, `V3_2__create_spring_session_tables.sql`. Flyway reads `_` as a dot and orders `3.0 < 3.1 < 3.2 < 4`, so a table goes after the ones it references. The first file is `V3_0`, not `V3`, so file explorers list them in the same order (they sort `_` after digits).
   - If `main` gets changes meanwhile (e.g. an urgent fix), they are brought into this branch before the next module's branch is created.
 - **Users and deployment are separate branches** (2026-12-02). `dev-users` is built and tested entirely on a local machine; everything needed to run in production goes in `dev-deploy`, created after `dev-users` is merged here and before `dev-churches`, so the riskiest part (the native image with Spring Security) is proven before more modules are built on it. `dev-deploy` adds no migration.
+  - **Split in two on 2026-12-14** (see [`dev-deploy` progress](#dev-deploy-progress)): `dev-deploy` (phase A, local: the native image and the production configuration) before `dev-churches`, and `dev-deploy-cloud` (phase B: Actions, Cloud Run, Neon, the Worker) after it, once the accounts exist. The table below still lists the whole deployment's content.
 
 #### What goes in each branch
 
