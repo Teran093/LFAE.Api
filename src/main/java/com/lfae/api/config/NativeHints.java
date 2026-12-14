@@ -2,6 +2,7 @@ package com.lfae.api.config;
 
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.security.LfaeUser;
+import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
 import org.springframework.aot.hint.TypeReference;
@@ -55,6 +56,24 @@ public class NativeHints {
             registerGoogleSignInRequest(hints);
             registerSignedInSession(hints);
             registerCollections(hints);
+
+            registerFlywayErrors(hints);
+        }
+
+        /**
+         * When the database can't be reached, Flyway asks these classes (by reflection) whether
+         * they describe the error. Without them the log shows a NoSuchMethodException instead of
+         * the real cause, e.g. that Neon is unreachable.
+         */
+        private void registerFlywayErrors(RuntimeHints hints) {
+            String[] flywayErrors = {
+                    "org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlNoIntegratedAuthException",
+                    "org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlNoDriversForInteractiveAuthException",
+                    "org.flywaydb.core.internal.exception.sqlExceptions.FlywaySqlServerUntrustedCertificateSqlException",
+            };
+            for (String className : flywayErrors) {
+                hints.reflection().registerType(TypeReference.of(className), MemberCategory.INVOKE_PUBLIC_METHODS);
+            }
         }
 
         /** Kept in the session between the click on "Sign in with Google" and Google's answer. */
