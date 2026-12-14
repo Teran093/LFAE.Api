@@ -107,7 +107,7 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | A.1  | AOT on the normal JVM: `native-maven-plugin` in the `native` profile, `process-aot`, then start the API with `-Dspring.aot.enabled=true`     | Spring's AOT step finds most native problems in seconds, before an 8-minute native build. GraalVM's Java 25 support: in A.2 | Done (`4f71011`) |
 | A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                        | Done (`8bb3e62`) |
 | A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Done (`021e67b`) |
-| A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Pending          |
+| A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Done (`5e96283`) |
 | A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Pending          |
 | A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                    | Pending          |
 | A.7  | Check the decisions below still hold, then the PR into `dev-api-restructure`                                                                 | Phase A closed: native image proven (or the fallback chosen)                                                                | Pending          |
@@ -156,6 +156,15 @@ docker run --rm --name lfae-api-a3 --network lfaeapi_default --env-file .env \
   -e "SPRING_DATASOURCE_URL=jdbc:postgresql://lfae-db:5432/lfae?logServerErrorDetail=false" \
   -p 8082:8080 lfae-api:a2
 ```
+
+What A.4 proved (2026-12-14): Isaac signed in with Google, browsed Users and Activity, reloaded and
+signed out against the native image (LFAE.Client on 4200 with a proxy to the container on 8082);
+`activity_log` recorded the login and logout and the log showed no errors. The session needed
+serialization hints for 20 classes; **`NativeHintsTest` lists any class a sign-in writes that
+`NativeHints` lacks**, so a future change to what the session holds fails in seconds on the JVM.
+Flyway logs `Unable to scan location: /db/migration (unsupported protocol: resource)` four times at
+startup: harmless, as Spring Boot gives Flyway a scanner that works in native images (it validates
+all 6 migrations; a missing one would stop the start).
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
