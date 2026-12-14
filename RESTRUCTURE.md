@@ -102,15 +102,15 @@ the database. So:
 No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native build needs about
 8 GB) and the local `lfae-db`. GraalVM runs inside a container, so nothing is installed on Windows.
 
-| Part | What                                                                                                                                         | What for                                                                                                                   | State   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
-| A.1  | AOT on the normal JVM: `native-maven-plugin` in the `native` profile, `process-aot`, then start the API with `-Dspring.aot.enabled=true`     | Spring's AOT step finds most native problems in seconds, before an 8-minute native build. Check GraalVM's Java 25 support  | Pending |
-| A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                       | Pending |
-| A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                               | Pending |
-| A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke | Pending |
-| A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                | Pending |
-| A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                   | Pending |
-| A.7  | Check the decisions below still hold, then the PR into `dev-api-restructure`                                                                 | Phase A closed: native image proven (or the fallback chosen)                                                               | Pending |
+| Part | What                                                                                                                                         | What for                                                                                                                    | State            |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| A.1  | AOT on the normal JVM: `native-maven-plugin` in the `native` profile, `process-aot`, then start the API with `-Dspring.aot.enabled=true`     | Spring's AOT step finds most native problems in seconds, before an 8-minute native build. GraalVM's Java 25 support: in A.2 | Done (`4f71011`) |
+| A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                        | Done (`8bb3e62`) |
+| A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Done (`021e67b`) |
+| A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Done (`5e96283`) |
+| A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Done (`27c72cd`) |
+| A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                    | Done (`f979bc4`) |
+| A.7  | Check the decisions below still hold, then the PR into `dev-api-restructure`                                                                 | Phase A closed: native image proven (or the fallback chosen)                                                                | Done (PR #3)     |
 
 Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page):
 
@@ -135,18 +135,85 @@ Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page
   (a disabled one still counts). Each extra version costs cents a month; check the price in phase B
   and note the rotation step in the "what to do if…" guide. Single region (`europe-west1`).
 
+What A.2 measured (2026-12-14, on Isaac's machine): GraalVM CE 25.0.2 builds Java 25 without
+trouble; the native build takes about 4 minutes and peaks at **9.8 GB of RAM**; the binary is 190 MB
+and the image 293 MB. The builder has glibc 2.39, so the runtime must be Debian 13 (2.41): Debian 12
+(2.36) would not start it. In B.1, check the Action runner's memory: if it has less than ~10 GB,
+cap native-image's heap (for example `-J-Xmx6g` in the plugin's `buildArgs`) and accept a slower
+build.
+
+What A.3 measured (2026-12-14, native image in Docker against `lfae-db`): it starts in **0.34 s**
+(about 6 s on the normal JVM) and uses **about 100 MiB** of memory, so Cloud Run's smallest size
+(256 MiB to 512 MiB) is enough; choose in B.2. Flyway validates the 6 migrations; public endpoints
+and the 401s answer as on the JVM. Two hints were needed, in `config/NativeHints.java`. Sign-in
+with Google answers **500**: the session can't serialize `OAuth2AuthorizationRequest`
+(`SerializationConstructorAccessor class not found`). That is A.4's starting point. To repeat the
+run (port 8082, as Isaac's 8080 may be busy):
+
+```bash
+docker build -t lfae-api:a2 .
+docker run --rm --name lfae-api-a3 --network lfaeapi_default --env-file .env \
+  -e "SPRING_DATASOURCE_URL=jdbc:postgresql://lfae-db:5432/lfae?logServerErrorDetail=false" \
+  -p 8082:8080 lfae-api:a2
+```
+
+What A.4 proved (2026-12-14): Isaac signed in with Google, browsed Users and Activity, reloaded and
+signed out against the native image (LFAE.Client on 4200 with a proxy to the container on 8082);
+`activity_log` recorded the login and logout and the log showed no errors. The session needed
+serialization hints for 20 classes; **`NativeHintsTest` lists any class a sign-in writes that
+`NativeHints` lacks**, so a future change to what the session holds fails in seconds on the JVM.
+Flyway logs `Unable to scan location: /db/migration (unsupported protocol: resource)` four times at
+startup: harmless, as Spring Boot gives Flyway a scanner that works in native images (it validates
+all 6 migrations; a missing one would stop the start).
+
+What A.5 left ready (2026-12-14, tried on the JVM with the `prod` profile): Cloud Run needs
+`SPRING_PROFILES_ACTIVE=prod`, `DB_URL` (`jdbc:postgresql://<host>/<database>`), `DB_USERNAME`,
+`GOOGLE_CLIENT_ID`, and from Secret Manager `DB_PASSWORD`, `GOOGLE_CLIENT_SECRET`,
+`LFAE_HOUSEKEEPING_TOKEN` and `LFAE_WORKER_SECRET`; `PORT` comes from Cloud Run, and
+`LFAE_BOOTSTRAP_OWNER_EMAIL` only for the first start. A missing required one stops the start and
+names it. Without `X-LFAE-Worker-Secret` every request gets a 403 before reaching the session or
+the database; housekeeping passes to its own token check. The session and `XSRF-TOKEN` cookies are
+`Secure`, and Google's `redirect_uri` follows the Worker's `X-Forwarded-*` headers. **For B.4, the
+Worker must overwrite** (never pass on) `X-LFAE-Worker-Secret`, `X-Forwarded-Host` and
+`X-Forwarded-Proto` with its own values, so a visitor can't send their own.
+
+What A.6 left ready (2026-12-14): `scripts/smoke-native.sh` builds the image and runs 13 checks
+against a throwaway PostgreSQL (Flyway from scratch, the first owner, the Worker's 403, Google's
+sign-in through the session, housekeeping, a clean log); `--no-build` re-checks the last image. It
+was proven to fail on a broken image. B.1's deploy Action runs it before deploying. It also found
+that a database Flyway can't reach showed a `NoSuchMethodException` instead of the real cause; a
+hint fixed it.
+
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
 Needs steps 1–3 of [Deployment steps](#deployment-steps) done. Parts outlined now, detailed when
 phase B starts:
 
-| Part | What                                                                                                       | State   |
-| ---- | ---------------------------------------------------------------------------------------------------------- | ------- |
-| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand  | Pending |
-| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps) | Pending |
-| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup           | Pending |
-| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)   | Pending |
-| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs`                              | Pending |
+| Part | What                                                                                                             | State   |
+| ---- | ---------------------------------------------------------------------------------------------------------------- | ------- |
+| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand        | Pending |
+| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Pending |
+| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Pending |
+| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Pending |
+| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Pending |
+
+Also for phase B, agreed with Isaac on 2026-12-14 (instead of an in-app environment switcher, which
+would clash with the same-origin cookie and CSRF and put hidden code on the public site):
+
+- **A Neon `dev` branch** for testing with a copy of real data, or sharing data with João: each
+  points the database URL in their `.env` at it. Give it its own password (never production's,
+  which lives only in Secret Manager). It holds real emails (`users`, activity log): only the two
+  developers use it. `lfae_test` stays for the automated tests only.
+- **`pnpm start:prod-api`** in LFAE.Client: a second proxy file sending `/api/**` to production, to
+  browse real content locally. Signing in can't work there (Google returns to the production
+  domain and the cookie stays there), so nothing can be written to production from a laptop.
+- **An environment badge** in the dashboard sidebar ("Local", "Testing"; none in production), so
+  nobody edits in the wrong place. Optional.
+- **Docs pending (Isaac, 2026-12-14), in `LFAE.Docs` with B.5:** a page on testing locally (the
+  local API with `lfae-db`, `pnpm start:prod-api` to browse real content, `scripts/smoke-native.sh`)
+  and a page on testing against the test database (the Neon `dev` branch: pointing `.env` at it, its
+  own password, and that it holds real emails). Written once both exist, so they describe what
+  really runs.
 
 Going live (step 7 of the deployment steps) comes with the final PR of `dev-api-restructure` into
 `main`.
@@ -1177,6 +1244,12 @@ it would limit the product too much.
 Everything runs on managed free plans, so there is no server to update, patch or back up by hand.
 This replaces the VPS recommendation in [docs/deployment-options.md](docs/deployment-options.md).
 
+**Provisional by design (Isaac, 2026-12-14):** these choices fit today's traffic and budget, not
+forever. If LFAE grows, a free plan changes or a provider stops fitting, any part can move to a paid
+plan or to another platform, and part of what is built for this deployment (the native image, the
+Worker's proxy and cache, the GitHub Actions, the Neon settings) would then change or be removed.
+Keep saying so wherever the deployment is documented.
+
 | Part               | Where                                                          | Free plan                                      |
 | ------------------ | -------------------------------------------------------------- | ---------------------------------------------- |
 | Website (SSR)      | Cloudflare Workers, as now                                     | 100,000 requests/day, 10 ms of CPU per request |
@@ -1204,6 +1277,9 @@ This replaces the VPS recommendation in [docs/deployment-options.md](docs/deploy
 - **Accounts** (Google Cloud, Neon, Cloudflare) are created with the ministry's Google account (see
   [docs/google-account.md](docs/google-account.md)), with Isaac and João as members, so they don't
   depend on one person.
+- **Repositories stay on Isaac's GitHub account** (Isaac, 2026-12-14): João is a collaborator. The
+  deploy Action trusts them by owner and name, so if they ever move (e.g. to a ministry
+  organization), redo the Workload Identity Federation link and the Workers Builds connection.
 - **Database access:** Neon gives a normal PostgreSQL connection string (`sslmode=require`), so
   DBeaver works. An open connection keeps the database awake and uses compute hours: disconnect when
   done. Local development keeps the Docker database.
