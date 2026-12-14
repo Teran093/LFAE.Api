@@ -266,6 +266,9 @@ time, explains it and pauses for review; Isaac may take over any piece he wants 
 - **For events** (Isaac): a church with upcoming events can't go to the trash. The dashboard lists
   those events so they are moved to another church or place first; how to unlink them is designed
   with events.
+- **Consents block deleting a church for good** (`V4_2`, `ON DELETE RESTRICT`): part 7 decides
+  whether purging a church deletes its consents or keeps them as proof. It depends on how long proof
+  is kept after a withdrawal, still to ask whoever handles data protection (see [Contacts](#contacts)).
 - **Open (Isaac, 2026-12-14):** should contributors add meetings (existing types only) and photos
   to churches? Doesn't affect part 1; decide before part 6.
 
@@ -1548,6 +1551,19 @@ Decided 2026-12-02 (Isaac): a private, user-friendly site for two audiences, in 
   - Passing Google is not enough: `LoginService` then applies our rules, and if his email isn't in
     his local `users` table the login ends in `no_access`. Step 5 solves it: each developer puts
     their own email in `LFAE_BOOTSTRAP_OWNER_EMAIL` in their `.env`.
+
+## Ideas for later
+
+- **Missing translations, as a quiet warning** (Isaac, 2026-12-14). The dashboard points out what
+  is left to translate, without blocking anything or nagging, and only where it matters in context:
+  - An event in Spain with its texts in Spanish, Portuguese and English is complete; a missing German
+    text is not worth a warning.
+  - What does deserve one is an inconsistency: the event is translated into 3 languages but has
+    invitation letters in only 2 of them.
+  - To design once events and invitation letters exist: which languages count for each item (its
+    country's languages plus English? the ones it is already translated into?), where the warning
+    shows (a small badge in the list, a line in the form) and whether a summary page lists them all.
+  - The tables already support it: every translation is a row per language, so "missing" is a query.
 
 ## Open questions
 
