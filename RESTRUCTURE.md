@@ -112,15 +112,23 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                   | Pending |
 | A.7  | Decide the two open questions below, then the PR into `dev-api-restructure`                                                                  | Phase A closed: native image proven (or the fallback chosen)                                                               | Pending |
 
-To decide in phase A:
+Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page):
 
-- **If native fails** in a way that costs too much to fix: fall back to the normal JVM on Cloud Run
-  with startup CPU boost (a few seconds on the first request after a pause, only felt in the
-  dashboard). A.2's Dockerfile then builds a JVM image instead. Record the reason here.
-- **Only the Worker reaches Cloud Run** (a shared secret header the API checks) or Cloud Run stays
-  open and relies on the API's own security. If the header wins, it's a filter written in A.5.
-- **Secrets** in Secret Manager or as Cloud Run environment variables (affects only phase B, but
-  A.5's configuration names them).
+- **If native fails, the normal JVM** (Isaac, 2026-12-14): Cloud Run with startup CPU boost (a few
+  seconds on the first request after a pause, only felt in the dashboard). A.2's Dockerfile then
+  builds a JVM image instead; record the reason here. The switch is a developer's decision, never
+  automatic: native problems show up when building or in the smoke check (A.6 locally, later the
+  deploy Action, which stops before deploying and leaves the running version in place; GitHub
+  emails whoever started it). A gap the smoke check misses shows as a 500 in Cloud Run's logs: phase
+  B adds an alert by email (Error Reporting or a log-based alert) so it isn't missed. Give it a few
+  days of work before falling back.
+- **Only the Worker reaches Cloud Run** (Isaac, 2026-12-14): the Worker adds a header with a shared
+  secret, and an API filter answers 403 to any request without it, except
+  `POST /api/internal/housekeeping` (the weekly Action calls Cloud Run directly with its own token).
+  It protects Neon's free hours from bots calling the `run.app` address and makes the
+  `X-Forwarded-*` headers trustworthy. Written in A.5; the secret is set in phase B.
+- **Secrets** in Secret Manager or as Cloud Run environment variables: Claude recommends Secret
+  Manager; Isaac asked how many there are and what happens past the 6 free versions (pending).
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
