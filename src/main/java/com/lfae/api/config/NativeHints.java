@@ -45,6 +45,10 @@ public class NativeHints {
             // Spring's table for turning database error codes into exceptions (e.g. a duplicate
             // key); without it, it falls back to a rougher guess.
             hints.resources().registerPattern("org/springframework/jdbc/support/sql-error-codes.xml");
+            // The schema that XML points to, and the list mapping its URL to the copy in Spring's
+            // jar; without them Spring downloads it from the internet on every start.
+            hints.resources().registerPattern("META-INF/spring.schemas");
+            hints.resources().registerPattern("org/springframework/beans/factory/xml/spring-beans.xsd");
 
             // Spring Session stores these with Java serialization. NativeHintsTest lists any class
             // a sign-in writes that is missing here.
