@@ -65,6 +65,7 @@ CREATE TABLE church_translations (
     language_code VARCHAR(2)   NOT NULL, -- the language the texts are written in
     name          VARCHAR(150),          -- the English one is required (checked by the API)
     city          VARCHAR(100),          -- only where it changes: 'Lisbon' for 'Lisboa'
+    description   TEXT,                  -- written by the ministry; paragraphs split by a blank line
     CONSTRAINT fk_church_trans_church
         FOREIGN KEY (church_id) REFERENCES churches (id) ON DELETE CASCADE,
     CONSTRAINT fk_church_trans_language
@@ -75,9 +76,12 @@ CREATE TABLE church_translations (
         CHECK (language_code ~ '^[a-z]{2}$'),
     -- A row with nothing translated is pointless: delete it instead
     CONSTRAINT chk_church_trans_not_blank
-        CHECK (name IS NOT NULL OR city IS NOT NULL),
+        CHECK (name IS NOT NULL OR city IS NOT NULL OR description IS NOT NULL),
     CONSTRAINT chk_church_trans_name_not_empty
         CHECK (name IS NULL OR LENGTH(TRIM(name)) > 0),
     CONSTRAINT chk_church_trans_city_not_empty
-        CHECK (city IS NULL OR LENGTH(TRIM(city)) > 0)
+        CHECK (city IS NULL OR LENGTH(TRIM(city)) > 0),
+    -- TEXT has no length of its own; a few paragraphs fit well within this
+    CONSTRAINT chk_church_trans_description_length
+        CHECK (description IS NULL OR LENGTH(TRIM(description)) BETWEEN 1 AND 4000)
 );

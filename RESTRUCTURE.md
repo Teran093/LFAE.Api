@@ -228,17 +228,17 @@ API only: the client is adapted after this branch is reviewed (see [Order and sc
 The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 [Users and roles](#users-and-roles).
 
-| Part | What                                                                                                                                     | What for                                                                              | State   |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------- |
+| Part | What                                                                                                                                     | What for                                                                              | State            |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------- |
 | 1    | Migrations, one file per topic: `V4_0` churches + `church_translations`, `V4_1` meeting types + meetings, `V4_2` consents, `V4_3` images | The tables and their checks (slug format, coordinates, trash columns) before any Java | Done (`f4ebdcb`) |
-| 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Started |
-| 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Pending |
-| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Pending |
-| 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending |
-| 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending |
-| 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending |
-| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending |
-| 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending |
+| 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Done (`2b1e278`) |
+| 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Started          |
+| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Pending          |
+| 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending          |
+| 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending          |
+| 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending          |
+| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending          |
+| 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending          |
 
 **Decided with Isaac (2026-12-14, before part 1).** Claude writes every part, a small piece at a
 time, explains it and pauses for review; Isaac may take over any piece he wants to write.
@@ -269,6 +269,15 @@ time, explains it and pauses for review; Isaac may take over any piece he wants 
 - **Consents block deleting a church for good** (`V4_2`, `ON DELETE RESTRICT`): part 7 decides
   whether purging a church deletes its consents or keeps them as proof. It depends on how long proof
   is kept after a withdrawal, still to ask whoever handles data protection (see [Contacts](#contacts)).
+- **Church descriptions** (2026-12-14, part 3): the client's detail page shows a description, so
+  `church_translations` got an optional `description` (`TEXT`, up to 4000 characters, paragraphs split
+  by a blank line, written by the ministry), falling back to English.
+- **The V4 migrations can still be edited** (Isaac, 2026-12-14): nothing is deployed and only
+  `lfae_test` had them, so `V4_0` was changed in place and the V4 tables in `lfae_test` were dropped
+  (with their `flyway_schema_history` rows) for the tests to recreate them. **Once deployed, never
+  edit an applied migration**: add a new one.
+- **Street maps** (for the client's adaptation): the detail page's street maps are fixed images in
+  the client, so a church created in the dashboard has none. To solve when the client is adapted.
 - **Open (Isaac, 2026-12-14):** should contributors add meetings (existing types only) and photos
   to churches? Doesn't affect part 1; decide before part 6.
 

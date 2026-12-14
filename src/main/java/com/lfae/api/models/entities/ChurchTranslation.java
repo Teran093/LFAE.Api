@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import java.util.UUID;
 
 /**
- * A church's texts in one language. Both are optional: the name falls back to English and the city
+ * A church's texts in one language, all optional: the name and description fall back to English, the city
  * to the church's local name, so "Lisbon" is only written where it differs from "Lisboa".
  */
 @Entity
@@ -30,13 +30,16 @@ public class ChurchTranslation {
     @Column(name = "city", length = 100)
     private String city;
 
+    @Column(name = "description")
+    private String description;
+
     protected ChurchTranslation() {
     }
 
-    public ChurchTranslation(Church church, Language language, String name, String city) {
+    public ChurchTranslation(Church church, Language language, String name, String city, String description) {
         this.church = church;
         this.language = language;
-        setTexts(name, city);
+        setTexts(name, city, description);
     }
 
     public UUID getId() {
@@ -59,10 +62,16 @@ public class ChurchTranslation {
         return city;
     }
 
-    /** Blank texts become NULL. If both end up empty, remove the translation from the church instead. */
-    public void setTexts(String name, String city) {
+    /** Paragraphs are separated by a blank line. */
+    public String getDescription() {
+        return description;
+    }
+
+    /** Blank texts become NULL. If all three end up empty, remove the translation from the church instead. */
+    public void setTexts(String name, String city, String description) {
         this.name = blankToNull(name);
         this.city = blankToNull(city);
+        this.description = blankToNull(description);
     }
 
     private static String blankToNull(String value) {

@@ -41,8 +41,8 @@ class ChurchRepositoryTest {
     @Test
     void aChurchIsSavedWithItsTranslations() {
         Church church = newChurch("lisboa", "PT", "Lisboa");
-        church.getTranslations().add(new ChurchTranslation(church, language("en"), "Church in Lisbon", "Lisbon"));
-        church.getTranslations().add(new ChurchTranslation(church, language("fr"), null, "Lisbonne"));
+        church.getTranslations().add(new ChurchTranslation(church, language("en"), "Church in Lisbon", "Lisbon", null));
+        church.getTranslations().add(new ChurchTranslation(church, language("fr"), null, "Lisbonne", null));
         church.setPosition(new BigDecimal("38.722252"), new BigDecimal("-9.139337"));
         saveAndForget(church);
 
@@ -65,10 +65,23 @@ class ChurchRepositoryTest {
     }
 
     @Test
+    void aDescriptionKeepsItsParagraphs() {
+        Church church = newChurch("porto", "PT", "Porto");
+        String description = "  First paragraph.\n\nSecond paragraph.  ";
+        church.getTranslations().add(new ChurchTranslation(church, language("es"), null, null, description));
+        UUID id = saveAndForget(church);
+
+        ChurchTranslation found = churchRepository.findById(id).orElseThrow().getTranslations().getFirst();
+
+        assertThat(found.getDescription()).isEqualTo("First paragraph.\n\nSecond paragraph.");
+        assertThat(found.getName()).isNull();
+    }
+
+    @Test
     void removingATranslationDeletesItsRow() {
         Church church = newChurch("sevilla", "ES", "Sevilla");
-        church.getTranslations().add(new ChurchTranslation(church, language("en"), "Church in Seville", "Seville"));
-        church.getTranslations().add(new ChurchTranslation(church, language("de"), null, "Sevilla"));
+        church.getTranslations().add(new ChurchTranslation(church, language("en"), "Church in Seville", "Seville", null));
+        church.getTranslations().add(new ChurchTranslation(church, language("de"), null, "Sevilla", null));
         UUID id = saveAndForget(church);
 
         Church saved = churchRepository.findById(id).orElseThrow();
