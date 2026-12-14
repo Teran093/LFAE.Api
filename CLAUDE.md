@@ -101,7 +101,8 @@ Dashboard users sign in with Google; the `users` table decides who gets in and w
 
 ## Native image (production)
 
-Production runs the API as a GraalVM native image (starts in under a second, about 100 MiB), built by the two-stage [Dockerfile](Dockerfile) with no GraalVM on anyone's machine. It is configured by [application-prod.properties](src/main/resources/application-prod.properties) (`SPRING_PROFILES_ACTIVE=prod`), which reads everything from the environment.
+Production runs the API as a GraalVM native image (starts in under a second, about 100 MiB), built by the two-stage [Dockerfile](Dockerfile) with no GraalVM on anyone's machine.
+The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits today's traffic and free plans; it may move to paid plans or other platforms later, and parts of it would then change or go away. `RESTRUCTURE.md` ("Provisional by design") explains. It is configured by [application-prod.properties](src/main/resources/application-prod.properties) (`SPRING_PROFILES_ACTIVE=prod`), which reads everything from the environment.
 
 - **GraalVM only keeps what it can see when compiling.** Anything a library reaches by reflection, serialization or as a resource file must be registered in [NativeHints](src/main/java/com/lfae/api/config/NativeHints.java). A missing one fails at runtime with an error naming the class (`MissingReflectionRegistrationError`, `SerializationConstructorAccessor class not found`…): add it there.
 - **The session is Java-serialized.** If what the session holds changes (a new field in `LfaeUser`, another object in the session), [NativeHintsTest](src/test/java/com/lfae/api/config/NativeHintsTest.java) fails and lists the classes to register.

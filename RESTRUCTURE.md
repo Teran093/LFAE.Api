@@ -189,13 +189,13 @@ hint fixed it.
 Needs steps 1–3 of [Deployment steps](#deployment-steps) done. Parts outlined now, detailed when
 phase B starts:
 
-| Part | What                                                                                                       | State   |
-| ---- | ---------------------------------------------------------------------------------------------------------- | ------- |
-| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand  | Pending |
-| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps) | Pending |
-| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup           | Pending |
-| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)   | Pending |
-| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs`                              | Pending |
+| Part | What                                                                                                             | State   |
+| ---- | ---------------------------------------------------------------------------------------------------------------- | ------- |
+| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand        | Pending |
+| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Pending |
+| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Pending |
+| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Pending |
+| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Pending |
 
 Also for phase B, agreed with Isaac on 2026-12-14 (instead of an in-app environment switcher, which
 would clash with the same-origin cookie and CSRF and put hidden code on the public site):
@@ -209,6 +209,11 @@ would clash with the same-origin cookie and CSRF and put hidden code on the publ
   domain and the cookie stays there), so nothing can be written to production from a laptop.
 - **An environment badge** in the dashboard sidebar ("Local", "Testing"; none in production), so
   nobody edits in the wrong place. Optional.
+- **Docs pending (Isaac, 2026-12-14), in `LFAE.Docs` with B.5:** a page on testing locally (the
+  local API with `lfae-db`, `pnpm start:prod-api` to browse real content, `scripts/smoke-native.sh`)
+  and a page on testing against the test database (the Neon `dev` branch: pointing `.env` at it, its
+  own password, and that it holds real emails). Written once both exist, so they describe what
+  really runs.
 
 Going live (step 7 of the deployment steps) comes with the final PR of `dev-api-restructure` into
 `main`.
@@ -1239,6 +1244,12 @@ it would limit the product too much.
 Everything runs on managed free plans, so there is no server to update, patch or back up by hand.
 This replaces the VPS recommendation in [docs/deployment-options.md](docs/deployment-options.md).
 
+**Provisional by design (Isaac, 2026-12-14):** these choices fit today's traffic and budget, not
+forever. If LFAE grows, a free plan changes or a provider stops fitting, any part can move to a paid
+plan or to another platform, and part of what is built for this deployment (the native image, the
+Worker's proxy and cache, the GitHub Actions, the Neon settings) would then change or be removed.
+Keep saying so wherever the deployment is documented.
+
 | Part               | Where                                                          | Free plan                                      |
 | ------------------ | -------------------------------------------------------------- | ---------------------------------------------- |
 | Website (SSR)      | Cloudflare Workers, as now                                     | 100,000 requests/day, 10 ms of CPU per request |
@@ -1266,6 +1277,9 @@ This replaces the VPS recommendation in [docs/deployment-options.md](docs/deploy
 - **Accounts** (Google Cloud, Neon, Cloudflare) are created with the ministry's Google account (see
   [docs/google-account.md](docs/google-account.md)), with Isaac and João as members, so they don't
   depend on one person.
+- **Repositories stay on Isaac's GitHub account** (Isaac, 2026-12-14): João is a collaborator. The
+  deploy Action trusts them by owner and name, so if they ever move (e.g. to a ministry
+  organization), redo the Workload Identity Federation link and the Workers Builds connection.
 - **Database access:** Neon gives a normal PostgreSQL connection string (`sslmode=require`), so
   DBeaver works. An open connection keeps the database awake and uses compute hours: disconnect when
   done. Local development keeps the Docker database.
