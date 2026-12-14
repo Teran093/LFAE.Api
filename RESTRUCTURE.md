@@ -105,7 +105,7 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | Part | What                                                                                                                                         | What for                                                                                                                    | State            |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | A.1  | AOT on the normal JVM: `native-maven-plugin` in the `native` profile, `process-aot`, then start the API with `-Dspring.aot.enabled=true`     | Spring's AOT step finds most native problems in seconds, before an 8-minute native build. GraalVM's Java 25 support: in A.2 | Done (`4f71011`) |
-| A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                        | Pending          |
+| A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                        | Done (`8bb3e62`) |
 | A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Pending          |
 | A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Pending          |
 | A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Pending          |
@@ -134,6 +134,13 @@ Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page
   user. The free plan covers 6 _active versions_: when rotating a secret, destroy the old version
   (a disabled one still counts). Each extra version costs cents a month; check the price in phase B
   and note the rotation step in the "what to do if…" guide. Single region (`europe-west1`).
+
+What A.2 measured (2026-12-14, on Isaac's machine): GraalVM CE 25.0.2 builds Java 25 without
+trouble; the native build takes about 4 minutes and peaks at **9.8 GB of RAM**; the binary is 190 MB
+and the image 293 MB. The builder has glibc 2.39, so the runtime must be Debian 13 (2.41): Debian 12
+(2.36) would not start it. In B.1, check the Action runner's memory: if it has less than ~10 GB,
+cap native-image's heap (for example `-J-Xmx6g` in the plugin's `buildArgs`) and accept a slower
+build.
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
