@@ -5,7 +5,7 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-14)
+## Where we left off (2026-12-14, evening)
 
 - **`dev-users` is merged into `dev-api-restructure`**
   ([LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2), 2026-12-12). The client uses it:
@@ -25,9 +25,11 @@
   has the code from before the restructure; everything comes over in the final PR of
   `dev-api-restructure` (see [Branches](#branches)). Until then, don't deploy the API from `main`:
   the dashboard couldn't sign in.
-- **Next: `dev-deploy`, phase A** (decided 2026-12-14; see
-  [`dev-deploy` progress](#dev-deploy-progress)): prove the native image locally, with no accounts.
-  Meanwhile João starts the accounts; then `dev-churches`; then phase B, the cloud part.
+- **Phase A of the deployment is merged** ([LFAE.Api#3](https://github.com/Teran093/LFAE.Api/pull/3),
+  2026-12-14): the native image works, sign-in included. João has the accounts checklist (a shared
+  doc Isaac sent him).
+- **Now: `dev-churches`** (started 2026-12-14; see [`dev-churches` progress](#dev-churches-progress)).
+  Then phase B, the cloud part, once João's accounts exist.
 - **Still open:**
   - Isaac's questions about the Google Cloud setup (see
     [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)) and the notes
@@ -217,6 +219,35 @@ would clash with the same-origin cookie and CSRF and put hidden code on the publ
 
 Going live (step 7 of the deployment steps) comes with the final PR of `dev-api-restructure` into
 `main`.
+
+## `dev-churches` progress
+
+Started 2026-12-14 from `dev-api-restructure` (phase A of the deployment already merged). Same pace
+as `dev-users`: explain, propose, apply, check, commit, then pause; Isaac writes the simpler parts.
+API only: the client is adapted after this branch is reviewed (see [Order and scope](#order-and-scope)).
+The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
+[Users and roles](#users-and-roles).
+
+| Part | What                                                                                                                                     | What for                                                                              | State   |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------- |
+| 1    | Migrations, one file per topic: `V4_0` churches + `church_translations`, `V4_1` meeting types + meetings, `V4_2` consents, `V4_3` images | The tables and their checks (slug format, coordinates, trash columns) before any Java | Pending |
+| 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Pending |
+| 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Pending |
+| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors can't                                | Pending |
+| 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending |
+| 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending |
+| 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending |
+| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending |
+| 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending |
+
+- **Images locally** (Claude, 2026-12-14, a medium decision): R2 doesn't exist yet, so part 8 writes
+  the storage interface with a local implementation (files in a git-ignored folder) for development
+  and tests. The R2 implementation comes in phase B, once João's accounts exist; swapping it touches
+  nothing else.
+- **New `activity_log` actions or target types** (church, meeting type, image, consent) need their
+  words in LFAE.Client's `activity-labels.ts`: say so in the PR, as `CLAUDE.md` asks.
+- **New native hints** may be needed (new id types, reflection in an image library): part 9 runs the
+  smoke check, and `NativeHintsTest` covers the session.
 
 ## `dev-users` progress
 
