@@ -5,23 +5,38 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-10)
+## Where we left off (2026-12-14)
 
-- **`dev-users` is finished (steps 1–9) and waiting for review**:
-  [LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2) into `dev-api-restructure`, and
-  [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) (the two sign-in pages) into its
-  `main`. Login with Google, sessions, the first owner, every endpoint, the weekly housekeeping
-  endpoint and 180 tests on their own `lfae_test` database. The tests found one real gap, fixed by
-  `V3_3` (part 8.5). **Next:** Isaac (and João) review and merge both PRs; then `dev-deploy`, or
-  the churches module (see [Branches](#branches)). See [Step 9, done](#step-9-done-2026-12-10).
-- **Part 6.8** closed what step 6 had left open (CSRF error code, no IP or Google token kept, error
-  codes).
-- Isaac reads `LFAE.Docs`' two sign-in pages (`dev-users` branch there) and writes the simpler
-  parts himself (he wrote 6.1, 6.2, half of 6.3 and 6.4's request DTO).
-- Two branches named `dev-users`: this one in LFAE.Api, and one in LFAE.Client (from `main`, only
-  `"xfwd": true` in `proxy.conf.json`). Run the client from its `dev-users` to sign in.
+- **`dev-users` is merged into `dev-api-restructure`**
+  ([LFAE.Api#2](https://github.com/Teran093/LFAE.Api/pull/2), 2026-12-12). The client uses it:
+  sign-in page ([LFAE.Client#7](https://github.com/Teran093/LFAE.Client/pull/7)) and dashboard
+  shell ([#8](https://github.com/Teran093/LFAE.Client/pull/8)), both merged into the client's
+  `main`, which already has `"xfwd": true` in `proxy.conf.json`.
+- **Waiting for review** (review them together):
+  - [LFAE.Client#9](https://github.com/Teran093/LFAE.Client/pull/9) (`dev-dashboard-users`): the
+    Users and Activity pages, toasts and the Google sign-in button. On 2026-12-14 its dense code
+    was rewritten step by step (named variables, plain `if`s, small helpers) so Isaac can read it.
+  - [LFAE.Docs#1](https://github.com/Teran093/LFAE.Docs/pull/1) (`dev-users`): the two sign-in
+    pages for developers. Updated 2026-12-14: the client uses sign-in now, and language changes are
+    logged too.
+  - [LFAE.Docs#2](https://github.com/Teran093/LFAE.Docs/pull/2) (`dev-dashboard-users`): the
+    dashboard guide for Users and Activity, with annotated screenshots taken by
+    `pnpm screenshots` (example data, no API needed).
+- **Next, once they're merged:** `dev-deploy` or the churches module (`dev-churches`, `V4`), both
+  from `dev-api-restructure` (see [Branches](#branches)). Not decided yet which one goes first: the
+  plan says `dev-deploy` first, to prove the native image with Spring Security early.
+- **Still open:**
+  - Isaac's questions about the Google Cloud setup (see
+    [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)) and the notes
+    in [To tell João](#to-tell-joão).
+  - The checklist in [Before merging](#before-merging).
+  - The client's own list (pages to review, João's tasks, dark mode): `LFAE.Client/PENDING.md`.
+- **Isaac's machine is ready** (checked 2026-12-14): `.env` has every key (housekeeping token
+  included), `lfae_test` exists, Docker's `lfae-db` is healthy. The local `lfae` database is at
+  `3.2`: the next `spring-boot:run` applies `V3_3`.
 - **To resume on another machine:**
-  1. `git fetch` and `git switch dev-users` in both repos; `docker compose up -d` in LFAE.Api.
+  1. `git fetch`; `git switch dev-api-restructure` in LFAE.Api and `main` (or the branch under
+     review) in LFAE.Client; `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
      `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
@@ -34,9 +49,13 @@
      `lfae_test`, with no bootstrap owner.)
   5. `./mvnw spring-boot:run`, then `pnpm start` in LFAE.Client, then open
      `http://localhost:4200/api/oauth2/authorization/google` (must end on `localhost:4200/dashboard`).
-- Open for Isaac: his questions about the Google Cloud setup (see
-  [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)), and the notes
-  in [To tell João](#to-tell-joão).
+
+Earlier (2026-12-10):
+
+- `dev-users` finished (steps 1–9): login with Google, sessions, the first owner, every endpoint,
+  the weekly housekeeping endpoint and 180 tests on their own `lfae_test` database. The tests found
+  one real gap, fixed by `V3_3` (part 8.5). See [Step 9, done](#step-9-done-2026-12-10).
+- Isaac wrote the simpler parts himself (6.1, 6.2, half of 6.3 and 6.4's request DTO).
 
 Earlier (2026-12-02):
 
