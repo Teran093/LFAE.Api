@@ -106,7 +106,7 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | A.1  | AOT on the normal JVM: `native-maven-plugin` in the `native` profile, `process-aot`, then start the API with `-Dspring.aot.enabled=true`     | Spring's AOT step finds most native problems in seconds, before an 8-minute native build. GraalVM's Java 25 support: in A.2 | Done (`4f71011`) |
 | A.2  | `Dockerfile` in two stages (GraalVM builds the binary; a small image runs it) and `.dockerignore`                                            | The same build locally and in the deploy Action, with no GraalVM on anyone's machine                                        | Done (`8bb3e62`) |
-| A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Pending          |
+| A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Done (`021e67b`) |
 | A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Pending          |
 | A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Pending          |
 | A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                    | Pending          |
@@ -141,6 +141,21 @@ and the image 293 MB. The builder has glibc 2.39, so the runtime must be Debian 
 (2.36) would not start it. In B.1, check the Action runner's memory: if it has less than ~10 GB,
 cap native-image's heap (for example `-J-Xmx6g` in the plugin's `buildArgs`) and accept a slower
 build.
+
+What A.3 measured (2026-12-14, native image in Docker against `lfae-db`): it starts in **0.34 s**
+(about 6 s on the normal JVM) and uses **about 100 MiB** of memory, so Cloud Run's smallest size
+(256 MiB to 512 MiB) is enough; choose in B.2. Flyway validates the 6 migrations; public endpoints
+and the 401s answer as on the JVM. Two hints were needed, in `config/NativeHints.java`. Sign-in
+with Google answers **500**: the session can't serialize `OAuth2AuthorizationRequest`
+(`SerializationConstructorAccessor class not found`). That is A.4's starting point. To repeat the
+run (port 8082, as Isaac's 8080 may be busy):
+
+```bash
+docker build -t lfae-api:a2 .
+docker run --rm --name lfae-api-a3 --network lfaeapi_default --env-file .env \
+  -e "SPRING_DATASOURCE_URL=jdbc:postgresql://lfae-db:5432/lfae?logServerErrorDetail=false" \
+  -p 8082:8080 lfae-api:a2
+```
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
