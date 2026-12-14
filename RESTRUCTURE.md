@@ -233,28 +233,41 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 1    | Migrations, one file per topic: `V4_0` churches + `church_translations`, `V4_1` meeting types + meetings, `V4_2` consents, `V4_3` images | The tables and their checks (slug format, coordinates, trash columns) before any Java | Pending |
 | 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Pending |
 | 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Pending |
-| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors can't                                | Pending |
+| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Pending |
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending |
 | 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending |
 | 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending |
 
-**Waiting for Isaac (2026-12-14): part 1 not started.** Claude proposed `V4_0`; Isaac hasn't
-confirmed the tables or the entities yet. To resume, go over this proposal and the two questions:
+**Decided with Isaac (2026-12-14, before part 1).** Claude writes every part, a small piece at a
+time, explains it and pauses for review; Isaac may take over any piece he wants to write.
 
 - `churches`: `id` (UUID), `type` (`church` / `mission_center`), `slug` (unique, format check),
-  `country_code` (required, FK `countries`), `city` (required), `address` (optional), `latitude`
-  `NUMERIC(8,6)` and `longitude` `NUMERIC(9,6)` (optional, range checks, both or neither),
-  `contact_name` / `contact_email` / `contact_phone` (optional; consent checked in part 5),
-  `created_at` / `created_by`, `updated_at` / `updated_by`, `deleted_at` / `deleted_by` (both or
-  neither).
-- `church_translations`: the name per language, like `country_translations`; English required,
-  checked by the API.
-- Proposed small decision: **the slug is unique among trashed churches too**, so restoring one
+  `country_code` (required, FK `countries`), `city` (required, the **local** name: "Lisboa"),
+  `address` (optional), `latitude` `NUMERIC(8,6)` and `longitude` `NUMERIC(9,6)` (optional, range
+  checks, both or neither), `contact_name` / `contact_email` / `contact_phone` (optional; consent
+  checked in part 5), `created_at` / `created_by`, `updated_at` / `updated_by`, `deleted_at` /
+  `deleted_by` (both or neither).
+- `church_translations`: per language, an optional `name` and an optional translated `city`
+  ("Lisbon"), at least one of them. **Translations are always optional**: the name falls back to
+  English (the English name is required, checked by the API) and the city to `churches.city`.
+- **The slug is unique among trashed churches too** (Claude's small decision), so restoring one
   never clashes; the dashboard says the slug belongs to a church in the trash.
-- Questions: does the table work as it is? Does Isaac write the migration himself (Claude reviews)
-  or does Claude write it and explain each line?
+- **Editors can move churches to the trash** (Isaac): an owner restores it within 90 days, and the
+  activity log says who did it.
+- **Contributors read churches in the dashboard** (GET only), because they pick the church of an
+  event; they can't create, edit or trash them.
+- **Meeting types catalog** (part 6): each type shows how many churches use it, and which. "Replace
+  with…" moves every meeting of a type to another type at once (duplicates), so it can be deleted.
+- **Uploads** (part 8): the dashboard converts JPG and PNG to WebP in the browser (check that Safari
+  can encode WebP; if not, a small converter in the page). iPhones usually turn HEIC into JPG when
+  uploading. **SVG is rejected**: it isn't a photo and can carry scripts.
+- **For events** (Isaac): a church with upcoming events can't go to the trash. The dashboard lists
+  those events so they are moved to another church or place first; how to unlink them is designed
+  with events.
+- **Open (Isaac, 2026-12-14):** should contributors add meetings (existing types only) and photos
+  to churches? Doesn't affect part 1; decide before part 6.
 
 - **Images locally** (Claude, 2026-12-14, a medium decision): R2 doesn't exist yet, so part 8 writes
   the storage interface with a local implementation (files in a git-ignored folder) for development
@@ -1087,7 +1100,7 @@ The migrations are now:
 - **Three fixed roles in code** (cut from five on 2026-12-02 after João's reply), no configurable permission tables:
   - `owner` (Isaac and João): everything, including users, roles, the catalogs (languages, countries, meeting types), the trash and the activity log. Nobody can remove an owner's role or delete their account. Two owners so the dashboard never depends on one person.
   - `editor` (lead volunteers: young adults trusted with more responsibility than the youths): create, edit and delete churches, events and images. No users or catalogs.
-  - `contributor` (youths): create and edit events. No deleting, no churches.
+  - `contributor` (youths): create and edit events. No deleting. They read churches in the dashboard (to pick an event's church) but can't change them (2026-12-14).
   - Dropped: `admin` (owners do its job) and `church_manager` (João: church leaders won't use the dashboard, and church info is kept up to date by LFA). So no `user_churches` table and no per-church event limit.
   - Each youth gets their own account, not a shared one: it costs the same, the activity log knows who did what, and removing one person doesn't mean changing a shared password.
 - **Technical settings get their own permission, not a role** (2026-12-02). If the dashboard ever has complex or risky settings (ones that could break the site), they are gated by a permission given to specific people, independent of the role. At first only Isaac has it, and he decides whether others (João included) can see or change those settings. Not built until such settings exist: then it's a column or a small table, nothing to redo.
@@ -1224,6 +1237,7 @@ The migrations are now:
 - **Work and mission centres are churches**, told apart by a `type` column (`church` / `mission_center`).
 - **Location:** city and country are required. Address and map position are optional: some churches meet in homes. A church without a map position shows up in lists and in the country filter, but has no marker on the map.
 - **Contact:** optional (contact name, email, phone). If a church has its own contact, it comes first. If it doesn't, the API returns `null` and the client shows the ministry's contact (staff@lifeforall-europe.org).
+- **The city is stored in its local name** ("Lisboa", required) and translated in `church_translations` ("Lisbon") only where it changes (2026-12-14).
 - **Names live in `church_translations`** (2026-12-02), like languages and countries, written by owners and editors per language. The English
   name (the API's default language) is required, with the usual fallback to it. A name that is the
   same everywhere ("CODE – Torres Vedras") is entered once; a descriptive one ("Church in Gijón")
