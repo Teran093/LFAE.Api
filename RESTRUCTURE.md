@@ -40,7 +40,7 @@
   included), `lfae_test` exists, Docker's `lfae-db` is healthy. The local `lfae` database is at
   `3.2`: the next `spring-boot:run` applies `V3_3`.
 - **To resume on another machine:**
-  1. `git fetch`; `git switch dev-api-restructure` in LFAE.Api and `main`
+  1. `git fetch`; `git switch dev-churches` in LFAE.Api and `main`
      in LFAE.Client; `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
@@ -239,6 +239,22 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending |
 | 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending |
 | 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending |
+
+**Waiting for Isaac (2026-12-14): part 1 not started.** Claude proposed `V4_0`; Isaac hasn't
+confirmed the tables or the entities yet. To resume, go over this proposal and the two questions:
+
+- `churches`: `id` (UUID), `type` (`church` / `mission_center`), `slug` (unique, format check),
+  `country_code` (required, FK `countries`), `city` (required), `address` (optional), `latitude`
+  `NUMERIC(8,6)` and `longitude` `NUMERIC(9,6)` (optional, range checks, both or neither),
+  `contact_name` / `contact_email` / `contact_phone` (optional; consent checked in part 5),
+  `created_at` / `created_by`, `updated_at` / `updated_by`, `deleted_at` / `deleted_by` (both or
+  neither).
+- `church_translations`: the name per language, like `country_translations`; English required,
+  checked by the API.
+- Proposed small decision: **the slug is unique among trashed churches too**, so restoring one
+  never clashes; the dashboard says the slug belongs to a church in the trash.
+- Questions: does the table work as it is? Does Isaac write the migration himself (Claude reviews)
+  or does Claude write it and explain each line?
 
 - **Images locally** (Claude, 2026-12-14, a medium decision): R2 doesn't exist yet, so part 8 writes
   the storage interface with a local implementation (files in a git-ignored folder) for development
