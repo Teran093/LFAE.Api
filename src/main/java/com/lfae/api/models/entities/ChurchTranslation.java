@@ -10,7 +10,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "church_translations")
-public class ChurchTranslation {
+public class ChurchTranslation implements Translation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)

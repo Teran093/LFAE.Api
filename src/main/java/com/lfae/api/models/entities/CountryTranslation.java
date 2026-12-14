@@ -7,7 +7,7 @@ import java.util.UUID;
 /** Name of a country in one language. */
 @Entity
 @Table(name = "country_translations")
-public class CountryTranslation {
+public class CountryTranslation implements Translation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)

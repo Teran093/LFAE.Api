@@ -7,7 +7,7 @@ import java.util.UUID;
 /** An image's alt text and caption in one language. Both optional; the English alt text is required by the API. */
 @Entity
 @Table(name = "image_translations")
-public class ImageTranslation {
+public class ImageTranslation implements Translation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)

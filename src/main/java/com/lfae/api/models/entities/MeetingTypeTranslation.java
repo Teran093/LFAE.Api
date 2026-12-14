@@ -7,7 +7,7 @@ import java.util.UUID;
 /** A meeting type's name in one language. Two types can't share a name in a language (the table checks it). */
 @Entity
 @Table(name = "meeting_type_translations")
-public class MeetingTypeTranslation {
+public class MeetingTypeTranslation implements Translation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)
