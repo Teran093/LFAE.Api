@@ -148,6 +148,19 @@ phase B starts:
 | B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)   | Pending |
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs`                              | Pending |
 
+Also for phase B, agreed with Isaac on 2026-12-14 (instead of an in-app environment switcher, which
+would clash with the same-origin cookie and CSRF and put hidden code on the public site):
+
+- **A Neon `dev` branch** for testing with a copy of real data, or sharing data with João: each
+  points the database URL in their `.env` at it. Give it its own password (never production's,
+  which lives only in Secret Manager). It holds real emails (`users`, activity log): only the two
+  developers use it. `lfae_test` stays for the automated tests only.
+- **`pnpm start:prod-api`** in LFAE.Client: a second proxy file sending `/api/**` to production, to
+  browse real content locally. Signing in can't work there (Google returns to the production
+  domain and the cookie stays there), so nothing can be written to production from a laptop.
+- **An environment badge** in the dashboard sidebar ("Local", "Testing"; none in production), so
+  nobody edits in the wrong place. Optional.
+
 Going live (step 7 of the deployment steps) comes with the final PR of `dev-api-restructure` into
 `main`.
 
