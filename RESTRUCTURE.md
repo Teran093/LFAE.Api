@@ -109,7 +109,7 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | A.3  | Run the native image against `lfae-db` with `.env`: startup time, memory, public endpoints, Flyway, the first owner                          | Know it starts and talks to PostgreSQL; the numbers choose Cloud Run's memory (e.g. 512 MiB)                                | Done (`021e67b`) |
 | A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke  | Done (`5e96283`) |
 | A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                 | Done (`27c72cd`) |
-| A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                    | Pending          |
+| A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                    | Done (`f979bc4`) |
 | A.7  | Check the decisions below still hold, then the PR into `dev-api-restructure`                                                                 | Phase A closed: native image proven (or the fallback chosen)                                                                | Pending          |
 
 Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page):
@@ -176,6 +176,13 @@ the database; housekeeping passes to its own token check. The session and `XSRF-
 `Secure`, and Google's `redirect_uri` follows the Worker's `X-Forwarded-*` headers. **For B.4, the
 Worker must overwrite** (never pass on) `X-LFAE-Worker-Secret`, `X-Forwarded-Host` and
 `X-Forwarded-Proto` with its own values, so a visitor can't send their own.
+
+What A.6 left ready (2026-12-14): `scripts/smoke-native.sh` builds the image and runs 13 checks
+against a throwaway PostgreSQL (Flyway from scratch, the first owner, the Worker's 403, Google's
+sign-in through the session, housekeeping, a clean log); `--no-build` re-checks the last image. It
+was proven to fail on a broken image. B.1's deploy Action runs it before deploying. It also found
+that a database Flyway can't reach showed a `NoSuchMethodException` instead of the real cause; a
+hint fixed it.
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
