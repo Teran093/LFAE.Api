@@ -106,6 +106,12 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
+			<!-- Native image for Cloud Run. Idle unless the parent's "native" profile is on (-Pnative):
+			     "mvnw -Pnative package" runs Spring AOT, "mvnw -Pnative native:compile" builds the image. -->
+			<plugin>
+				<groupId>org.graalvm.buildtools</groupId>
+				<artifactId>native-maven-plugin</artifactId>
+			</plugin>
 		</plugins>
 	</build>
 
