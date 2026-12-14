@@ -110,7 +110,7 @@ No account needed: Docker (14 GB and 16 CPUs on Isaac's machine; the native buil
 | A.4  | Sign-in and sessions on the native image: the hints Java serialization needs (`LfaeUser`, the `SecurityContext`, Google's login request)     | Spring Session JDBC stores the session serialized: without hints nobody can sign in. Test login, `/api/me`, logout, revoke | Pending |
 | A.5  | Production configuration: an `application-prod.properties` profile (database from the environment, `PORT`, secure cookie, no SQL in the log) | Everything Cloud Run needs is read from the environment, and the local setup doesn't change                                | Pending |
 | A.6  | A script or command to build and smoke-check the native image, and a note in `CLAUDE.md`                                                     | Each module's PR checks the native build until the deploy Action does it                                                   | Pending |
-| A.7  | Decide the two open questions below, then the PR into `dev-api-restructure`                                                                  | Phase A closed: native image proven (or the fallback chosen)                                                               | Pending |
+| A.7  | Check the decisions below still hold, then the PR into `dev-api-restructure`                                                                 | Phase A closed: native image proven (or the fallback chosen)                                                               | Pending |
 
 Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page):
 
@@ -127,8 +127,13 @@ Decisions for phase A (explained to Isaac on 2026-12-14 in a private report page
   `POST /api/internal/housekeeping` (the weekly Action calls Cloud Run directly with its own token).
   It protects Neon's free hours from bots calling the `run.app` address and makes the
   `X-Forwarded-*` headers trustworthy. Written in A.5; the secret is set in phase B.
-- **Secrets** in Secret Manager or as Cloud Run environment variables: Claude recommends Secret
-  Manager; Isaac asked how many there are and what happens past the 6 free versions (pending).
+- **Secrets in Secret Manager** (Isaac, 2026-12-14), handed to the API by Cloud Run as environment
+  variables, so the code reads them as today. Six in all: Neon's password, the production
+  `GOOGLE_CLIENT_SECRET`, `LFAE_HOUSEKEEPING_TOKEN` and the Worker's header secret (phase B), plus
+  R2's two keys (churches). Not secret, so plain variables: the Google client id, Neon's URL and
+  user. The free plan covers 6 _active versions_: when rotating a secret, destroy the old version
+  (a disabled one still counts). Each extra version costs cents a month; check the price in phase B
+  and note the rotation step in the "what to do if…" guide. Single region (`europe-west1`).
 
 ### Phase B: the cloud (`dev-deploy-cloud`, after `dev-churches`)
 
