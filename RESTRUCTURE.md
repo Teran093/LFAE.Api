@@ -1522,9 +1522,10 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 
 **1. Accounts (manual, before or during `dev-deploy`)**
 
-- [ ] Ministry Google account with `staff@lifeforall-europe.org`, as in
-      [docs/google-account.md](docs/google-account.md). Turn on 2-step verification. Its codes
-      arrive at `staff@`, so that mailbox must keep receiving mail through the email move (step 7).
+- [ ] Ministry Google account: the existing Gmail `conferenciaseuropeias@gmail.com` (João,
+      2026-12-15, instead of a Google account on `staff@`, whose mailbox ends with Hostinger), as in
+      [docs/google-account.md](docs/google-account.md). Turn on 2-step verification; its recovery
+      phone and email belong to the ministry or to someone who stays with it.
 - [ ] Google Cloud project, created with that account. Add Isaac's and João's personal accounts as
       owners.
 - [ ] Google Cloud billing account. **Cloud Run and Artifact Registry need a card on file even
@@ -1540,7 +1541,7 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 
 **2. Google sign-in for production (manual)**
 
-- [ ] OAuth consent screen: external, app name "Life For All Europe", support email `staff@`,
+- [ ] OAuth consent screen: external, app name "Life For All Europe", support email `conferenciaseuropeias@gmail.com`,
       scopes `openid`, `email`, `profile` only (these don't need Google's review). **Publish it "In
       production"**: in "Testing" only listed test users can sign in.
 - [ ] Authorized domain `lifeforall-europe.org`; Google may ask to verify it in Search Console
@@ -1629,7 +1630,8 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 - [ ] Merge into `main`; the Worker serves `lifeforall-europe.org` with the API behind it.
 - [ ] Remove the `…run.app` redirect URI from the OAuth client.
 - [ ] Move the email off Hostinger: export the stored mail, set up the new service (Cloudflare Email
-      Routing to receive, _decide_ the mailbox it forwards to; send as `staff@` through Resend's
+      Routing to receive, _decide_ the mailbox it forwards to (`conferenciaseuropeias@gmail.com` is
+      the natural one); send as `staff@` through Resend's
       SMTP, or Zoho Mail), update MX, SPF and DKIM. Check that a message to `staff@` arrives and a
       reply leaves.
 - [ ] Turn off the Hostinger hosting's automatic renewal (before 2027-04-04); keep the domain
