@@ -17,6 +17,12 @@
   everything in English until an owner turns another language on. Tests that need Spanish turn it on
   inside their own transaction.
 - **The local `lfae` database has no V4 tables yet**: the next `spring-boot:run` applies `V4_0`–`V4_3`.
+- **Isaac sets up the accounts himself** (2026-12-15): João gave him access to the ministry's Gmail
+  (`conferenciaseuropeias@gmail.com`), which only creates each service and grants Isaac's personal
+  account access; everything else is done with his own account. Step-by-step guide (Spanish, a
+  Claude Doc): https://claude.ai/artifact/9y18ozmGR7deKVi7xonozg. One correction to the earlier plan:
+  Google asks for the card when the billing account is created, so the ministry's account creates it
+  with Isaac's card, then adds Isaac's personal account as Billing Account Administrator.
 
 Earlier the same day (evening):
 
