@@ -68,10 +68,12 @@ class SecurityRulesTest {
     /** One row: an endpoint as the controller declares it, and who may call it. */
     record Endpoint(String method, String pattern, Access access) {
 
-        // {id} and {code} get values that exist nowhere: an allowed caller gets a 404 or 400,
+        // {id}, {code} and {slug} get values that exist nowhere: an allowed caller gets a 404 or 400,
         // which is fine, since only the 401 and 403 matter here
         String path() {
-            return pattern.replace("{id}", UUID.randomUUID().toString()).replace("{code}", "xx");
+            return pattern.replace("{id}", UUID.randomUUID().toString())
+                    .replace("{code}", "xx")
+                    .replace("{slug}", "nowhere");
         }
 
         @Override
@@ -83,6 +85,8 @@ class SecurityRulesTest {
     private static final List<Endpoint> ENDPOINTS = List.of(
             new Endpoint("GET", "/api/languages", Access.PUBLIC),
             new Endpoint("PUT", "/api/languages/{code}", Access.OWNER),
+            new Endpoint("GET", "/api/churches", Access.PUBLIC),
+            new Endpoint("GET", "/api/churches/{slug}", Access.PUBLIC),
             new Endpoint("GET", "/api/me", Access.SIGNED_IN),
             new Endpoint("POST", "/api/me/sessions/revoke", Access.SIGNED_IN),
             new Endpoint("GET", "/api/dashboard/users", Access.OWNER),
@@ -97,6 +101,9 @@ class SecurityRulesTest {
             // No rule: the final denyAll() refuses them, even to owners
             new Endpoint("DELETE", "/api/dashboard/users/{id}", Access.NOBODY),
             new Endpoint("GET", HOUSEKEEPING, Access.NOBODY),
+            // The public churches routes are read-only: the dashboard writes through its own routes
+            new Endpoint("POST", "/api/churches", Access.NOBODY),
+            new Endpoint("DELETE", "/api/churches/{slug}", Access.NOBODY),
             new Endpoint("GET", "/api/dashboard/unknown", Access.NOBODY),
             new Endpoint("GET", "/api/unknown", Access.NOBODY)
     );

@@ -61,6 +61,8 @@ public class SecurityConfig {
                 // Languages
                 .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
+                // Churches on the public website: read-only; writes go through /api/dashboard (part 4)
+                .requestMatchers(HttpMethod.GET, "/api/churches", "/api/churches/*").permitAll()
                 // Dashboard users: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST, "/api/dashboard/users").hasRole("OWNER")
