@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 
 import java.util.UUID;
 
+import static com.lfae.api.utils.Texts.trimToNull;
+
 /**
  * A church's texts in one language, all optional: the name and description fall back to English, the city
  * to the church's local name, so "Lisbon" is only written where it differs from "Lisboa".
@@ -69,19 +71,8 @@ public class ChurchTranslation implements Translation {
 
     /** Blank texts become NULL. If all three end up empty, remove the translation from the church instead. */
     public void setTexts(String name, String city, String description) {
-        this.name = blankToNull(name);
-        this.city = blankToNull(city);
-        this.description = blankToNull(description);
-    }
-
-    private static String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed;
+        this.name = trimToNull(name);
+        this.city = trimToNull(city);
+        this.description = trimToNull(description);
     }
 }

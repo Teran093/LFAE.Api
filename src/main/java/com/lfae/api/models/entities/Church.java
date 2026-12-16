@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
+import static com.lfae.api.utils.Texts.trimToNull;
+
 /** A church or mission centre shown on the website; its names per language are in translations. */
 @Entity
 @Table(name = "churches")
@@ -189,7 +191,7 @@ public class Church {
     }
 
     public void setAddress(String address) {
-        this.address = blankToNull(address);
+        this.address = trimToNull(address);
     }
 
     /** Both numbers or neither, as the table requires: a church without them has no map marker. */
@@ -200,13 +202,13 @@ public class Church {
 
     /** The email is stored lowercase. The API checks the consent before calling this. */
     public void setContact(String name, String email, String phone) {
-        this.contactName = blankToNull(name);
-        String cleanEmail = blankToNull(email);
+        this.contactName = trimToNull(name);
+        String cleanEmail = trimToNull(email);
         if (cleanEmail != null) {
             cleanEmail = cleanEmail.toLowerCase(Locale.ROOT);
         }
         this.contactEmail = cleanEmail;
-        this.contactPhone = blankToNull(phone);
+        this.contactPhone = trimToNull(phone);
     }
 
     public void setUpdatedAt(Instant updatedAt) {
@@ -226,17 +228,5 @@ public class Church {
     public void restore() {
         this.deletedAt = null;
         this.deletedBy = null;
-    }
-
-    // Optional text is stored as NULL, never as an empty string (the table checks it)
-    private static String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed;
     }
 }

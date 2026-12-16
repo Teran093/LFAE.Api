@@ -29,7 +29,7 @@ src/main/java/com/lfae/api/
   exceptions/         AppException hierarchy + GlobalExceptionHandler
   security/           SecurityConfig (every access rule), Google sign-in, session filters
   config/             beans and startup jobs: Clock, the first owner, request parameter converters
-  utils/              small static helpers (LanguageCodes)
+  utils/              small static helpers (LanguageCodes, Texts, Translations): read them before writing a new one
 src/main/resources/
   application.properties
   db/migration/       Flyway scripts (V<n>__<description>.sql)
@@ -135,6 +135,7 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Services are `@Transactional(readOnly = true)` at class level; write methods add `@Transactional`.
 - REST: plural resource paths (`/api/languages`), natural keys in the path when the resource has one (`/{code}`), `204 No Content` for updates without a body.
 - Normalize codes received from clients (`"ES"`, `" es "`, `"es-ES"` → `"es"`) before querying.
+- **Reuse `utils/` before writing a helper:** read the folder when adding a feature, and use what is there (`Texts.trimToNull` for optional texts, `LanguageCodes.normalize`, `Translations.pick`). A helper that two classes need goes there instead of a private copy in each.
 - Domain names in English, matching the client: `language`, `country`, `church`, `event`, `invitationLetter`, `offering`.
 - All code, comments, JavaDoc, SQL comments, commit messages and API messages are in English.
 - Comments are short and explain **why**, not what. Add a one-line JavaDoc to public classes and to methods whose purpose isn't obvious.

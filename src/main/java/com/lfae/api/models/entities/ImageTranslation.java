@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 
 import java.util.UUID;
 
+import static com.lfae.api.utils.Texts.trimToNull;
+
 /** An image's alt text and caption in one language. Both optional; the English alt text is required by the API. */
 @Entity
 @Table(name = "image_translations")
@@ -58,18 +60,7 @@ public class ImageTranslation implements Translation {
 
     /** Blank texts become NULL. If both end up empty, remove the translation from the image instead. */
     public void setTexts(String altText, String caption) {
-        this.altText = blankToNull(altText);
-        this.caption = blankToNull(caption);
-    }
-
-    private static String blankToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed;
+        this.altText = trimToNull(altText);
+        this.caption = trimToNull(caption);
     }
 }
