@@ -327,7 +327,8 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
 | 3.1   | Response DTOs and a JSON shape test                                                                            | `c707efe` |
 | 3.2   | `Translation`, `Translations`, `CountryTranslationRepository`, `PublicChurchService`; 9 tests                  | `840b0b7` |
 | 3.3   | `ChurchController`, the public `GET` rule in `SecurityConfig`, the rows in `SecurityRulesTest`                 | `b298835` |
-| 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                   | this one  |
+| 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                   | `b342c7b` |
+| 4.1   | Dashboard DTOs (`ChurchRequest`, its translations, the list and form answers); 5 tests                         | this one  |
 
 **Taken while writing the migrations (part 1):**
 
