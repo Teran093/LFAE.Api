@@ -5,12 +5,17 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-16)
+## Where we left off (2026-12-16, evening)
 
-- **`dev-churches`: parts 1–3 are done**, so the public endpoints (`GET /api/churches`,
-  `GET /api/churches/{slug}`) work and are tested through HTTP; 246 tests pass. **Part 4 is next**:
-  the dashboard's church routes. Details and commits in
-  [`dev-churches` progress](#dev-churches-progress).
+- **`dev-churches`: parts 1–3 are done** (the public endpoints work and are tested through HTTP);
+  **part 4 has 4.1 and 4.2 done and 4.3 next**: the service reads the dashboard's list and one
+  church. 260 tests pass; everything is committed and pushed. The plan of part 4, piece by piece,
+  is in [Part 4, in pieces](#part-4-in-pieces).
+- **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
+  and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
+  classes need goes there; moving private copies of one is a refactor in **its own commit** (as
+  `154b99d` did for `Texts.trimToNull`). Written in both repos' `CLAUDE.md`; the client's rule is
+  on its branch `dev-reuse-utils` (commit `dd594d6`, not merged yet).
 - **The deployment accounts are set up** (2026-12-16) except moving the DNS to Cloudflare, deferred
   on purpose (deadline: the Hostinger renewal, 2027-04-04). What is done and what waits for the DNS
   is in the guide linked below.
@@ -255,7 +260,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 1    | Migrations, one file per topic: `V4_0` churches + `church_translations`, `V4_1` meeting types + meetings, `V4_2` consents, `V4_3` images | The tables and their checks (slug format, coordinates, trash columns) before any Java | Done (`f4ebdcb`) |
 | 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Done (`2b1e278`) |
 | 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Done (3.4)       |
-| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Pending          |
+| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Started          |
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending          |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending          |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending          |
@@ -328,7 +333,8 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
 | 3.2   | `Translation`, `Translations`, `CountryTranslationRepository`, `PublicChurchService`; 9 tests                  | `840b0b7` |
 | 3.3   | `ChurchController`, the public `GET` rule in `SecurityConfig`, the rows in `SecurityRulesTest`                 | `b298835` |
 | 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                   | `b342c7b` |
-| 4.1   | Dashboard DTOs (`ChurchRequest`, its translations, the list and form answers); 5 tests                         | this one  |
+| 4.1   | Dashboard DTOs (`ChurchRequest`, its translations, the list and form answers); 5 tests                         | `4e5201f` |
+| 4.2   | `Slugs` in `utils/` (`fromText`, `suggest`); 9 tests                                                          | this one  |
 
 **Taken while writing the migrations (part 1):**
 
@@ -411,12 +417,64 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
 - No `Cache-Control` on these answers yet: caching public endpoints is a decision left for later
   (see [Part 3.5, done](#part-35-done-2026-12-03)).
 
-### Next: part 4
+### Part 4, in pieces
 
-The dashboard's church routes: create, edit and move to the trash (owners and editors; contributors
-only read), the slug suggestion and its duplicate check (trashed churches included), and the
-`activity_log` lines, with their words in LFAE.Client's `activity-labels.ts`. Planned piece by piece
-with Isaac before writing.
+Agreed with Isaac on 2026-12-16. Part 4 covers seeing, creating, editing and trashing churches from
+the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 7, images in 8.
+
+| Route                                                     | Who                 | What for                                              |
+| --------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
+| `GET /api/dashboard/churches`                             | Every signed-in user | The dashboard's list, without the trash               |
+| `GET /api/dashboard/churches/{id}`                        | Every signed-in user | One church with every translation, for the form       |
+| `POST /api/dashboard/churches`                            | Owners and editors  | Create; 201 with `Location`                           |
+| `PUT /api/dashboard/churches/{id}`                        | Owners and editors  | Save the whole form                                   |
+| `DELETE /api/dashboard/churches/{id}`                     | Owners and editors  | Move to the trash; 204                                |
+| `GET /api/dashboard/churches/slug-suggestion?city=&name=` | Owners and editors  | A free slug for the form                              |
+
+| Piece | What                                                                                                 | State                 |
+| ----- | ---------------------------------------------------------------------------------------------------- | --------------------- |
+| 4.1   | The dashboard's DTOs and a JSON and validation test                                                  | Done (`4e5201f`)      |
+| 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                        | Done                  |
+| 4.3   | `DashboardChurchService`: read the list and one church                                               | Next                  |
+| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Pending               |
+| 4.5   | Move to the trash and its `activity_log` line                                                        | Pending               |
+| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Pending           |
+
+**Decided for part 4** (Claude's small decisions, accepted by Isaac):
+
+- **Dashboard routes use the UUID**, so editing a slug breaks nothing there (already decided).
+- **`PUT`, not `PATCH`**: the form always sends every field, so replacing everything is simpler to
+  follow and to test.
+- **The API suggests the slug** (`Slugs.suggest`): the city's (`gijon`), else the name's
+  (`madrid-centro`), else the name's with the first free number (`madrid-centro-2`). One place
+  removes the accents, so client and API never disagree.
+- **A slug in use is a `409`** with `CHURCH_SLUG_TAKEN`, or `CHURCH_SLUG_IN_TRASH` when a trashed
+  church has it, so the dashboard can say "restore it or pick another".
+- **Data errors are a clear `400`, never a `500`:** a missing English name, an unknown country or
+  language, one coordinate without the other.
+- **Activity lines reuse `CREATE`, `UPDATE` and `DELETE`** with target type `church` and the English
+  name. In the client, `activity-labels.ts` needs the noun "the church " in `TARGET_NOUNS` and a
+  "Churches" chip in `ACTIVITY_KINDS`: noted for when the client is adapted.
+- **Not in part 4:** "no trash while it has upcoming events" waits for events.
+
+**Taken while writing 4.1 and 4.2:**
+
+- `ChurchRequest` is the same form for creating and editing. Its compact constructor runs before
+  `@Valid`: it trims, turns empty fields into `null` (`Texts.trimToNull`) and uppercases the country.
+  The annotations copy the table's checks (slug pattern, sizes, coordinate ranges and 6 decimals), so
+  bad data is a `400` naming the field.
+- "Both coordinates or neither" is `@AssertTrue isPositionComplete()`; its error names the field
+  `positionComplete`.
+- A language the form left empty (`ChurchTranslationRequest.isEmpty()`) is skipped when saving,
+  never stored as an empty row.
+- The dashboard's answers have **no fallback** (a text never written is `null`, so the form shows the
+  field empty) and the description is **one text** for the textarea, not a list of paragraphs.
+- `Slugs.fromText` spells out letters that NFD can't split (`ß` → `ss`, `ø` → `o`, `ł` → `l`…),
+  drops accents, turns any run of symbols into one hyphen and cuts at 100 characters without a
+  trailing hyphen. `suggest` takes "is it taken?" as a `Predicate`, so it is tested without a
+  database; the service passes `churchRepository::existsBySlug`, which counts the trash too.
+- `UpdateUserRequest` and `CreateUserRequest` keep their own `trim()`: there an empty text must not
+  become `null`, because in the users' `PATCH` `null` means "leave it as it is".
 
 ### Notes for the later parts
 

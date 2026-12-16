@@ -29,7 +29,7 @@ src/main/java/com/lfae/api/
   exceptions/         AppException hierarchy + GlobalExceptionHandler
   security/           SecurityConfig (every access rule), Google sign-in, session filters
   config/             beans and startup jobs: Clock, the first owner, request parameter converters
-  utils/              small static helpers (LanguageCodes, Texts, Translations): read them before writing a new one
+  utils/              small static helpers (LanguageCodes, Slugs, Texts, Translations): read them before writing a new one
 src/main/resources/
   application.properties
   db/migration/       Flyway scripts (V<n>__<description>.sql)
