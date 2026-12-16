@@ -103,6 +103,7 @@ class SecurityRulesTest {
             new Endpoint("GET", HOUSEKEEPING, Access.NOBODY),
             // The public churches routes are read-only: the dashboard writes through its own routes
             new Endpoint("POST", "/api/churches", Access.NOBODY),
+            new Endpoint("PUT", "/api/churches/{slug}", Access.NOBODY),
             new Endpoint("DELETE", "/api/churches/{slug}", Access.NOBODY),
             new Endpoint("GET", "/api/dashboard/unknown", Access.NOBODY),
             new Endpoint("GET", "/api/unknown", Access.NOBODY)

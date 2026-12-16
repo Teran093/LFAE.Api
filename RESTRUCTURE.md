@@ -5,12 +5,15 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-14, night)
+## Where we left off (2026-12-16)
 
-- **`dev-churches`, paused after part 3.2** (Isaac changes machine). Parts 1 (migrations) and 2
-  (entities and repositories) are done; part 3 (public endpoints) has 3.0–3.2 done and **3.3 next**:
-  the controller and the security rule. Everything is committed and pushed; 222 tests pass. Details,
-  commits and the plan for 3.3–3.4 in [`dev-churches` progress](#dev-churches-progress).
+- **`dev-churches`: parts 1–3 are done**, so the public endpoints (`GET /api/churches`,
+  `GET /api/churches/{slug}`) work and are tested through HTTP; 246 tests pass. **Part 4 is next**:
+  the dashboard's church routes. Details and commits in
+  [`dev-churches` progress](#dev-churches-progress).
+- **The deployment accounts are set up** (2026-12-16) except moving the DNS to Cloudflare, deferred
+  on purpose (deadline: the Hostinger renewal, 2027-04-04). What is done and what waits for the DNS
+  is in the guide linked below.
 - **How we work on it** (Isaac, 2026-12-14): Claude writes every piece, explains it in Spanish and
   waits for Isaac's review before committing and moving on. Isaac may take over any piece.
 - **Only English is active** in both local databases (`lfae` and `lfae_test`), so the API answers
@@ -251,7 +254,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------- |
 | 1    | Migrations, one file per topic: `V4_0` churches + `church_translations`, `V4_1` meeting types + meetings, `V4_2` consents, `V4_3` images | The tables and their checks (slug format, coordinates, trash columns) before any Java | Done (`f4ebdcb`) |
 | 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Done (`2b1e278`) |
-| 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Started          |
+| 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Done (3.4)       |
 | 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Pending          |
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending          |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending          |
@@ -323,6 +326,8 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
 | 3.0   | `description` in `church_translations` (`V4_0` edited in place)                                                | `dde5098` |
 | 3.1   | Response DTOs and a JSON shape test                                                                            | `c707efe` |
 | 3.2   | `Translation`, `Translations`, `CountryTranslationRepository`, `PublicChurchService`; 9 tests                  | `840b0b7` |
+| 3.3   | `ChurchController`, the public `GET` rule in `SecurityConfig`, the rows in `SecurityRulesTest`                 | `b298835` |
+| 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                   | this one  |
 
 **Taken while writing the migrations (part 1):**
 
@@ -393,16 +398,24 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
   Production: `https://images.lifeforall-europe.org/`. Locally the value is a placeholder until part 8
   decides how local files are served.
 
-### Next: part 3.3 and 3.4
+**Taken while testing the public side (part 3.4):**
 
-- **3.3:** `ChurchController` with `GET /api/churches?country=&lang=` and `GET /api/churches/{slug}?lang=`;
-  in `SecurityConfig`, both public for `GET` only (like `/api/languages`). A missing church answers
-  404 `RESOURCE_NOT_FOUND` through `GlobalExceptionHandler`.
-- **3.4:** a controller test with MockMvc (the JSON, the 404, `?country=`), and the new rows in
-  `SecurityRulesTest`'s table (no session and every role get 200; `POST`/`PUT`/`DELETE` refused).
-  Then mark part 3 done here.
+- `ChurchControllerTest` checks what only HTTP shows: field names, formats (`"church"`, `"10:30"`,
+  coordinates as numbers), `null` sent rather than left out, `[]` for an empty gallery, the 404 with
+  `RESOURCE_NOT_FOUND`, and `?country=` (any case; an unknown country is `200 []`). The fallbacks and
+  the order stay in `PublicChurchServiceTest`.
+- It only checks the end of `cover.url`: the start comes from `lfae.images.base-url`, which depends
+  on the environment.
+- `SecurityRulesTest` also refuses `PUT /api/churches/{slug}`, next to `POST` and `DELETE`.
 - No `Cache-Control` on these answers yet: caching public endpoints is a decision left for later
   (see [Part 3.5, done](#part-35-done-2026-12-03)).
+
+### Next: part 4
+
+The dashboard's church routes: create, edit and move to the trash (owners and editors; contributors
+only read), the slug suggestion and its duplicate check (trashed churches included), and the
+`activity_log` lines, with their words in LFAE.Client's `activity-labels.ts`. Planned piece by piece
+with Isaac before writing.
 
 ### Notes for the later parts
 
