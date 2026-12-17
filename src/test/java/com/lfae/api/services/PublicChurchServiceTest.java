@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PublicChurchService.class, DisplayLanguageResolver.class})
+@Import({PublicChurchService.class, CountryNameService.class, DisplayLanguageResolver.class})
 @TestPropertySource(properties = "lfae.images.base-url=https://images.example.org")
 class PublicChurchServiceTest {
 

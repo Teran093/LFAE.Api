@@ -11,14 +11,12 @@ import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.ChurchImage;
 import com.lfae.api.models.entities.ChurchMeeting;
 import com.lfae.api.models.entities.ChurchTranslation;
-import com.lfae.api.models.entities.CountryTranslation;
 import com.lfae.api.models.entities.Image;
 import com.lfae.api.models.entities.ImageKind;
 import com.lfae.api.models.entities.ImageTranslation;
 import com.lfae.api.models.entities.MeetingTypeTranslation;
 import com.lfae.api.repositories.ChurchImageRepository;
 import com.lfae.api.repositories.ChurchRepository;
-import com.lfae.api.repositories.CountryTranslationRepository;
 import com.lfae.api.utils.Translations;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -45,18 +43,18 @@ public class PublicChurchService {
 
     private final ChurchRepository churchRepository;
     private final ChurchImageRepository churchImageRepository;
-    private final CountryTranslationRepository countryTranslationRepository;
+    private final CountryNameService countryNameService;
     private final DisplayLanguageResolver displayLanguageResolver;
     private final String imagesBaseUrl;
 
     public PublicChurchService(ChurchRepository churchRepository,
                                ChurchImageRepository churchImageRepository,
-                               CountryTranslationRepository countryTranslationRepository,
+                               CountryNameService countryNameService,
                                DisplayLanguageResolver displayLanguageResolver,
                                @Value("${lfae.images.base-url}") String imagesBaseUrl) {
         this.churchRepository = churchRepository;
         this.churchImageRepository = churchImageRepository;
-        this.countryTranslationRepository = countryTranslationRepository;
+        this.countryNameService = countryNameService;
         this.displayLanguageResolver = displayLanguageResolver;
         this.imagesBaseUrl = withTrailingSlash(imagesBaseUrl);
     }
@@ -77,7 +75,7 @@ public class PublicChurchService {
         }
 
         // Two queries for the whole list, not two per church
-        Map<String, String> countryNames = countryNames(language, fallback);
+        Map<String, String> countryNames = countryNameService.namesIn(language, fallback);
         Map<UUID, ChurchImage> covers = coversOf(churches);
 
         List<ChurchSummaryResponse> result = new ArrayList<>();
@@ -137,7 +135,7 @@ public class PublicChurchService {
                 church.getType(),
                 name(church, language, fallback),
                 city(church, language),
-                country(church, countryNames(language, fallback)),
+                country(church, countryNameService.namesIn(language, fallback)),
                 church.getAddress(),
                 church.getLatitude(),
                 church.getLongitude(),
@@ -163,12 +161,7 @@ public class PublicChurchService {
     }
 
     private static CountryResponse country(Church church, Map<String, String> countryNames) {
-        String code = church.getCountry().getCode();
-        String name = countryNames.get(code);
-        if (name == null) {
-            name = code;
-        }
-        return new CountryResponse(code, name);
+        return CountryNameService.toResponse(church.getCountry().getCode(), countryNames);
     }
 
     /** The meetings by weekday (Monday first, as in ISO) and then by time. */
@@ -202,22 +195,6 @@ public class PublicChurchService {
         String caption = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getCaption);
         String url = imagesBaseUrl + image.getStorageKey();
         return new ImageResponse(url, image.getWidth(), image.getHeight(), alt, caption);
-    }
-
-    // Country code -> name in `language`, or in `fallback` where it has none
-    private Map<String, String> countryNames(String language, String fallback) {
-        List<CountryTranslation> translations = countryTranslationRepository.findByLanguage_CodeIn(List.of(language, fallback));
-
-        Map<String, String> names = new HashMap<>();
-        for (CountryTranslation translation : translations) {
-            String code = translation.getCountry().getCode();
-            boolean inWantedLanguage = translation.getLanguage().getCode().equals(language);
-            // The wanted language always wins; the fallback only fills a gap
-            if (inWantedLanguage || !names.containsKey(code)) {
-                names.put(code, translation.getName());
-            }
-        }
-        return names;
     }
 
     private Map<UUID, ChurchImage> coversOf(List<Church> churches) {
