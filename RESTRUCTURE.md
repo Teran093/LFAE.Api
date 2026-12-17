@@ -5,11 +5,11 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-16, evening)
+## Where we left off (2026-12-17)
 
 - **`dev-churches`: parts 1–3 are done** (the public endpoints work and are tested through HTTP);
-  **part 4 has 4.1 and 4.2 done and 4.3 next**: the service reads the dashboard's list and one
-  church. 260 tests pass; everything is committed and pushed. The plan of part 4, piece by piece,
+  **part 4 has 4.1–4.3 done and 4.4 next**: creating and editing a church (checks, a free slug, the
+  activity lines). 272 tests pass. The plan of part 4, piece by piece,
   is in [Part 4, in pieces](#part-4-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -334,7 +334,8 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
 | 3.3   | `ChurchController`, the public `GET` rule in `SecurityConfig`, the rows in `SecurityRulesTest`                 | `b298835` |
 | 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                   | `b342c7b` |
 | 4.1   | Dashboard DTOs (`ChurchRequest`, its translations, the list and form answers); 5 tests                         | `4e5201f` |
-| 4.2   | `Slugs` in `utils/` (`fromText`, `suggest`); 9 tests                                                          | this one  |
+| 4.2   | `Slugs` in `utils/` (`fromText`, `suggest`); 9 tests                                                          | `c01c279` |
+| 4.3   | `CountryNameService` (refactor, own commit); `DashboardChurchService` reads the list (`?lang=`) and the form; 12 tests | this one  |
 
 **Taken while writing the migrations (part 1):**
 
@@ -424,7 +425,7 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 
 | Route                                                     | Who                 | What for                                              |
 | --------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
-| `GET /api/dashboard/churches`                             | Every signed-in user | The dashboard's list, without the trash               |
+| `GET /api/dashboard/churches?lang=`                       | Every signed-in user | The dashboard's list, in its language, without the trash |
 | `GET /api/dashboard/churches/{id}`                        | Every signed-in user | One church with every translation, for the form       |
 | `POST /api/dashboard/churches`                            | Owners and editors  | Create; 201 with `Location`                           |
 | `PUT /api/dashboard/churches/{id}`                        | Owners and editors  | Save the whole form                                   |
@@ -435,8 +436,8 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 | ----- | ---------------------------------------------------------------------------------------------------- | --------------------- |
 | 4.1   | The dashboard's DTOs and a JSON and validation test                                                  | Done (`4e5201f`)      |
 | 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                        | Done                  |
-| 4.3   | `DashboardChurchService`: read the list and one church                                               | Next                  |
-| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Pending               |
+| 4.3   | `DashboardChurchService`: read the list and one church                                               | Done                  |
+| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Next                  |
 | 4.5   | Move to the trash and its `activity_log` line                                                        | Pending               |
 | 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Pending           |
 
@@ -456,6 +457,24 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
   name. In the client, `activity-labels.ts` needs the noun "the church " in `TARGET_NOUNS` and a
   "Churches" chip in `ACTIVITY_KINDS`: noted for when the client is adapted.
 - **Not in part 4:** "no trash while it has upcoming events" waits for events.
+- **The trash is its own section, not a filter** (Isaac, 2026-12-17): it has other actions (restore,
+  delete for good, owners only) and other columns (who trashed it, when, days left before the 90-day
+  purge). The API gets its own route in part 7 (`GET /api/dashboard/churches/trash`); the dashboard
+  shows it as a "Trash" tab inside Churches. So the normal list never includes trashed churches.
+- **The dashboard's list takes `?lang=`** (Isaac, 2026-12-17), because the dashboard will get a
+  language picker like the website's. Names and countries come in that language, falling back to
+  English, and the list sorts in it. Unlike the website, **any existing language is accepted, active
+  or not** (`DisplayLanguageResolver.resolveForDashboard`), so content can be reviewed before a
+  language goes live; an unknown one gives English. The form (`GET …/{id}`) has no `?lang=`: it
+  already brings every language. The dashboard's fixed texts are the client's i18n, not the API's.
+- **The list sends both city names** (Isaac, 2026-12-17): `city` is the local name, as stored and
+  edited ("Lisboa"); `localizedCity` is the one in the dashboard's language ("Lisbon"), `null` when
+  there is none or it reads the same. The client shows "Lisboa / Lisbon" or just "Lisboa", so the
+  format can change without touching the API.
+- **`CountryNameService`** (refactor before 4.3): the country names lookup moved out of
+  `PublicChurchService`, so both services share it; it needs the database, so it is a service, not a
+  `utils/` helper. The three `Collator` lines that sort the lists stay in each service: sharing them
+  would need generics and read worse than three repeated lines.
 
 **Taken while writing 4.1 and 4.2:**
 
