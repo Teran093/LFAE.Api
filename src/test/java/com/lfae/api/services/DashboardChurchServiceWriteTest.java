@@ -38,7 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** What the dashboard writes: creating and editing a church, its checks and its activity lines. */
+/** What the dashboard writes: creating, editing and trashing a church, the checks and the activity lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({DashboardChurchService.class, CountryNameService.class, DisplayLanguageResolver.class})
@@ -200,6 +200,56 @@ class DashboardChurchServiceWriteTest {
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.update(editorId, UUID.randomUUID(), savedForm("porto")))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void movingToTheTrashHidesTheChurchAndKeepsItsData() {
+        UUID id = savedChurch("lisboa");
+
+        service.moveToTrash(editorId, id);
+        forget();
+
+        Church trashed = churchRepository.findById(id).orElseThrow();
+        assertThat(trashed.getDeletedAt()).isEqualTo(NOW);
+        assertThat(trashed.getDeletedBy()).isEqualTo(editorId);
+        assertThat(trashed.getSlug()).isEqualTo("lisboa");
+        assertThat(trashed.getTranslations()).hasSize(2);
+        // Trashing isn't an edit
+        assertThat(trashed.getUpdatedAt()).isEqualTo(BEFORE);
+
+        assertThat(service.findAll("en")).isEmpty();
+        assertThat(churchRepository.findBySlugAndDeletedAtIsNull("lisboa")).isEmpty();
+        assertOneLine(ActivityAction.DELETE, id, "Church in Lisbon");
+    }
+
+    @Test
+    void aChurchInTheTrashOrAnUnknownIdCannotBeTrashed() {
+        UUID id = savedChurch("lisboa");
+        churchRepository.findById(id).orElseThrow().moveToTrash(editorId, BEFORE);
+        forget();
+
+        assertThatThrownBy(() -> service.moveToTrash(editorId, id))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.moveToTrash(editorId, UUID.randomUUID()))
+                .isInstanceOf(ResourceNotFoundException.class);
+        forget();
+
+        // The 90 days still count from the first time
+        assertThat(churchRepository.findById(id).orElseThrow().getDeletedAt()).isEqualTo(BEFORE);
+        assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void aChurchWithNoDefaultNameIsLoggedByItsCity() {
+        UUID id = savedChurch("lisboa");
+        churchRepository.findById(id).orElseThrow().getTranslations()
+                .removeIf(translation -> translation.getLanguage().getCode().equals("en"));
+        forget();
+
+        service.moveToTrash(editorId, id);
+        forget();
+
+        assertOneLine(ActivityAction.DELETE, id, "Lisboa");
     }
 
     @Test

@@ -172,6 +172,31 @@ public class DashboardChurchService {
         return toResponse(church);
     }
 
+    /**
+     * Takes the church off the website at once; it keeps its slug, its texts and everything else, so
+     * it can be restored. A church already in the trash is not found, so its 90 days never start again.
+     */
+    @Transactional
+    public void moveToTrash(UUID actorId, UUID id) {
+        Church church = findOutsideTrash(id);
+        String name = nameForLog(church);
+
+        Instant now = clock.instant();
+        church.moveToTrash(actorId, now);
+        activityLogRepository.save(ActivityLog.churchTrashed(actorId, id, name, now));
+    }
+
+    // The name in the default language. A church saved before that language was the default may not
+    // have one, and the log needs a name: its city then
+    private String nameForLog(Church church) {
+        String defaultLanguage = displayLanguageResolver.defaultCode();
+        String name = Translations.in(church.getTranslations(), defaultLanguage, ChurchTranslation::getName);
+        if (name == null) {
+            return church.getCity();
+        }
+        return name;
+    }
+
     private Church findOutsideTrash(UUID id) {
         return churchRepository.findById(id)
                 .filter(found -> !found.isInTrash())

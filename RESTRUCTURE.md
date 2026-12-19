@@ -8,8 +8,8 @@
 ## Where we left off (2026-12-19)
 
 - **`dev-churches`: parts 1–3 are done** (the public endpoints work and are tested through HTTP);
-  **part 4 has 4.1–4.4 done and 4.5 next**: moving a church to the trash. 280 tests pass. The plan
-  of part 4, piece by piece, is in [Part 4, in pieces](#part-4-in-pieces).
+  **part 4 has 4.1–4.5 done and 4.6 next**: the controller, its security rules and an HTTP test. 283
+  tests pass. The plan of part 4, piece by piece, is in [Part 4, in pieces](#part-4-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -436,9 +436,9 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 | 4.1   | The dashboard's DTOs and a JSON and validation test                                                  | Done (`4e5201f`)      |
 | 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                        | Done                  |
 | 4.3   | `DashboardChurchService`: read the list and one church                                               | Done                  |
-| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Done                  |
-| 4.5   | Move to the trash and its `activity_log` line                                                        | Next                  |
-| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Pending           |
+| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Done (`b8a2d4c`)      |
+| 4.5   | Move to the trash and its `activity_log` line                                                        | Done                  |
+| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Next              |
 
 **Decided for part 4** (Claude's small decisions, accepted by Isaac):
 
@@ -508,6 +508,14 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
   new "en" row would clash with the old one.
 - A church in the trash can't be edited (`404`): restore it first.
 - **Known limit:** if two people edit the same church at once, the last save wins, without a warning.
+
+**Taken while writing 4.5:**
+
+- **Trashing a church twice is a `404`**, so its 90 days always count from the first time.
+- It doesn't change `updated_at`: trashing isn't editing.
+- The activity line is `DELETE`; deleting for good (part 7) will be `PURGE`.
+- The line has the name in the default language, or the **city** when there is none (the default
+  language changed after the church was saved): the table requires a name.
 
 ### Notes for the later parts
 

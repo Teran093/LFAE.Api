@@ -130,6 +130,11 @@ public class ActivityLog {
         return onChurch(actorId, ActivityAction.UPDATE, churchId, churchName, now);
     }
 
+    /** A church was moved to the trash. Deleting it for good will be a PURGE line. */
+    public static ActivityLog churchTrashed(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.DELETE, churchId, churchName, now);
+    }
+
     private static ActivityLog onChurch(UUID actorId, ActivityAction action, UUID churchId, String churchName, Instant now) {
         return new ActivityLog(now, actorId, null, action, null, TARGET_CHURCH, churchId.toString(), churchName);
     }
