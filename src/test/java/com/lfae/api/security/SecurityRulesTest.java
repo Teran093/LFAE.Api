@@ -60,7 +60,7 @@ class SecurityRulesTest {
     private static final String HOUSEKEEPING_TOKEN = "test-housekeeping-token-0123456789abcdef";
 
     /** Who the rule lets through. */
-    enum Access { PUBLIC, SIGNED_IN, OWNER, NOBODY }
+    enum Access { PUBLIC, SIGNED_IN, OWNER_OR_EDITOR, OWNER, NOBODY }
 
     /** Who makes the request: nobody signed in, or a user with that role. */
     enum Caller { ANONYMOUS, CONTRIBUTOR, EDITOR, OWNER }
@@ -95,6 +95,12 @@ class SecurityRulesTest {
             new Endpoint("PATCH", "/api/dashboard/users/{id}", Access.OWNER),
             new Endpoint("POST", "/api/dashboard/users/{id}/sessions/revoke", Access.OWNER),
             new Endpoint("POST", "/api/dashboard/users/{id}/google/unlink", Access.OWNER),
+            new Endpoint("GET", "/api/dashboard/churches", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/churches/{id}", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/churches/slug-suggestion", Access.OWNER_OR_EDITOR),
+            new Endpoint("POST", "/api/dashboard/churches", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
+            new Endpoint("DELETE", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
             new Endpoint("GET", "/api/dashboard/activity", Access.OWNER),
             // Open to all, but it checks its own token: tested on its own below
             new Endpoint("POST", HOUSEKEEPING, Access.PUBLIC),
@@ -266,6 +272,7 @@ class SecurityRulesTest {
         return switch (access) {
             case PUBLIC -> true;
             case SIGNED_IN -> caller != Caller.ANONYMOUS;
+            case OWNER_OR_EDITOR -> caller == Caller.OWNER || caller == Caller.EDITOR;
             case OWNER -> caller == Caller.OWNER;
             case NOBODY -> false;
         };

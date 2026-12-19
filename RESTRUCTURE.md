@@ -7,9 +7,9 @@
 
 ## Where we left off (2026-12-19)
 
-- **`dev-churches`: parts 1–3 are done** (the public endpoints work and are tested through HTTP);
-  **part 4 has 4.1–4.5 done and 4.6 next**: the controller, its security rules and an HTTP test. 283
-  tests pass. The plan of part 4, piece by piece, is in [Part 4, in pieces](#part-4-in-pieces).
+- **`dev-churches`: parts 1–4 are done** (the public and the dashboard endpoints work and are tested
+  through HTTP); **part 5, contacts with consent, is next**: its plan needs Isaac's OK before any
+  code. 313 tests pass. Part 4, piece by piece, is in [Part 4, in pieces](#part-4-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -259,7 +259,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 1    | Migrations, one file per topic: `V4_0` churches + `church_translations`, `V4_1` meeting types + meetings, `V4_2` consents, `V4_3` images | The tables and their checks (slug format, coordinates, trash columns) before any Java | Done (`f4ebdcb`) |
 | 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Done (`2b1e278`) |
 | 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Done (3.4)       |
-| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Started          |
+| 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Done             |
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending          |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending          |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending          |
@@ -437,8 +437,8 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 | 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                        | Done                  |
 | 4.3   | `DashboardChurchService`: read the list and one church                                               | Done                  |
 | 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Done (`b8a2d4c`)      |
-| 4.5   | Move to the trash and its `activity_log` line                                                        | Done                  |
-| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Next              |
+| 4.5   | Move to the trash and its `activity_log` line                                                        | Done (`ce42dbc`)      |
+| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Done              |
 
 **Decided for part 4** (Claude's small decisions, accepted by Isaac):
 
@@ -516,6 +516,14 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 - The activity line is `DELETE`; deleting for good (part 7) will be `PURGE`.
 - The line has the name in the default language, or the **city** when there is none (the default
   language changed after the church was saved): the table requires a name.
+
+**Taken while writing 4.6:**
+
+- **The slug suggestion's rule goes before `churches/*`** in `SecurityConfig`: the first match wins,
+  and the wider rule would open it to contributors.
+- It answers `{ "slug": … }`, `null` while nothing usable is typed.
+- `SecurityRulesTest` has a new access level, `OWNER_OR_EDITOR`.
+- The form can send back in the `PUT` what the `GET` gave it: the id and dates are ignored.
 
 ### Notes for the later parts
 

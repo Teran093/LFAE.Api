@@ -61,7 +61,7 @@ public class SecurityConfig {
                 // Languages
                 .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
-                // Churches on the public website: read-only; writes go through /api/dashboard (part 4)
+                // Churches on the public website: read-only; writes go through /api/dashboard
                 .requestMatchers(HttpMethod.GET, "/api/churches", "/api/churches/*").permitAll()
                 // Dashboard users: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")
@@ -70,6 +70,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,
                         "/api/dashboard/users/*/sessions/revoke",
                         "/api/dashboard/users/*/google/unlink").hasRole("OWNER")
+                // Dashboard churches: everyone signed in reads them, owners and editors write.
+                // The slug suggestion goes first: churches/* would open it to contributors too
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/churches/slug-suggestion").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/churches", "/api/dashboard/churches/*").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/churches").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
                 // Activity log: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/activity").hasRole("OWNER")
                 // Weekly housekeeping: called by a GitHub Action, it checks its own token
