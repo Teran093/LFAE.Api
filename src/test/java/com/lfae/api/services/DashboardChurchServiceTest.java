@@ -1,5 +1,6 @@
 package com.lfae.api.services;
 
+import com.lfae.api.config.ClockConfig;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.ChurchTranslationResponse;
 import com.lfae.api.models.dto.DashboardChurchResponse;
@@ -32,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** What the dashboard reads: the list in English, and one church exactly as stored for the form. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({DashboardChurchService.class, CountryNameService.class, DisplayLanguageResolver.class, ClockConfig.class})
 class DashboardChurchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");

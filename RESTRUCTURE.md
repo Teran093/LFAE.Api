@@ -5,12 +5,11 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-17)
+## Where we left off (2026-12-19)
 
 - **`dev-churches`: parts 1–3 are done** (the public endpoints work and are tested through HTTP);
-  **part 4 has 4.1–4.3 done and 4.4 next**: creating and editing a church (checks, a free slug, the
-  activity lines). 272 tests pass. The plan of part 4, piece by piece,
-  is in [Part 4, in pieces](#part-4-in-pieces).
+  **part 4 has 4.1–4.4 done and 4.5 next**: moving a church to the trash. 280 tests pass. The plan
+  of part 4, piece by piece, is in [Part 4, in pieces](#part-4-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -24,7 +23,7 @@
 - **Only English is active** in both local databases (`lfae` and `lfae_test`), so the API answers
   everything in English until an owner turns another language on. Tests that need Spanish turn it on
   inside their own transaction.
-- **The local `lfae` database has no V4 tables yet**: the next `spring-boot:run` applies `V4_0`–`V4_3`.
+- **The local `lfae` database is at `4.3`** (applied 2026-12-17).
 - **Isaac sets up the accounts himself** (2026-12-15): João gave him access to the ministry's Gmail
   (`conferenciaseuropeias@gmail.com`), which only creates each service and grants Isaac's personal
   account access; everything else is done with his own account. Step-by-step guide (Spanish, a
@@ -437,8 +436,8 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 | 4.1   | The dashboard's DTOs and a JSON and validation test                                                  | Done (`4e5201f`)      |
 | 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                        | Done                  |
 | 4.3   | `DashboardChurchService`: read the list and one church                                               | Done                  |
-| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Next                  |
-| 4.5   | Move to the trash and its `activity_log` line                                                        | Pending               |
+| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Done                  |
+| 4.5   | Move to the trash and its `activity_log` line                                                        | Next                  |
 | 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Pending           |
 
 **Decided for part 4** (Claude's small decisions, accepted by Isaac):
@@ -494,6 +493,21 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
   database; the service passes `churchRepository::existsBySlug`, which counts the trash too.
 - `UpdateUserRequest` and `CreateUserRequest` keep their own `trim()`: there an empty text must not
   become `null`, because in the users' `PATCH` `null` means "leave it as it is".
+
+**Taken while writing 4.4:**
+
+- **Every check runs before the first change.** A changed church is flushed by the next query, so a
+  taken slug would fail on the unique constraint instead of giving our `409`. Two people taking the
+  same slug at the same moment still get `DATA_INTEGRITY_VIOLATION` (409).
+- **Codes:** 400 `CHURCH_NAME_REQUIRED`, `UNKNOWN_COUNTRY`, `UNKNOWN_LANGUAGE`, `DUPLICATE_LANGUAGE`;
+  409 `CHURCH_SLUG_TAKEN`, `CHURCH_SLUG_IN_TRASH`. The client needs them in `ERROR_I18N_KEYS`.
+- The required name is the one in the **default language** (English today), not "en" written in code.
+- **Inactive languages are accepted**, so texts can be written before a language goes live.
+- **Saving without changes** keeps `updated_at` and logs nothing, as with users and languages.
+- **Translations are edited in place**, never all replaced: Hibernate inserts before it deletes, so a
+  new "en" row would clash with the old one.
+- A church in the trash can't be edited (`404`): restore it first.
+- **Known limit:** if two people edit the same church at once, the last save wins, without a warning.
 
 ### Notes for the later parts
 

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads and writes churches. The dashboard's list queries come with part 4. */
+/** Reads and writes churches. */
 public interface ChurchRepository extends JpaRepository<Church, UUID> {
     /** The website's lookup: a church in the trash is not found. */
     Optional<Church> findBySlugAndDeletedAtIsNull(String slug);
@@ -21,6 +21,6 @@ public interface ChurchRepository extends JpaRepository<Church, UUID> {
     /** Whether the slug is taken, by a church in the trash too (the table's rule). */
     boolean existsBySlug(String slug);
 
-    /** The same check when editing: whether another church already uses the slug. */
-    boolean existsBySlugAndIdNot(String slug, UUID id);
+    /** The church using the slug, in the trash or not: the dashboard says which when it's taken. */
+    Optional<Church> findBySlug(String slug);
 }

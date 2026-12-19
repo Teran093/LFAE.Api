@@ -18,6 +18,7 @@ public class ActivityLog {
     // plus its noun in LFAE.Client's activity-labels.ts
     private static final String TARGET_USER = "user";
     private static final String TARGET_LANGUAGE = "language";
+    private static final String TARGET_CHURCH = "church";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -117,6 +118,20 @@ public class ActivityLog {
     /** A language was turned on or off, or made the default. Its id is its code ('es'). */
     public static ActivityLog languageUpdated(UUID actorId, String code, String languageName, Instant now) {
         return new ActivityLog(now, actorId, null, ActivityAction.UPDATE, null, TARGET_LANGUAGE, code, languageName);
+    }
+
+    /** A church was added. Its name is the one in the default language, as it was then. */
+    public static ActivityLog churchCreated(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.CREATE, churchId, churchName, now);
+    }
+
+    /** A church's form was saved with changes. One line however many fields changed. */
+    public static ActivityLog churchUpdated(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.UPDATE, churchId, churchName, now);
+    }
+
+    private static ActivityLog onChurch(UUID actorId, ActivityAction action, UUID churchId, String churchName, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_CHURCH, churchId.toString(), churchName);
     }
 
     // Every action on a user has the same shape: who did it, and the user as the target

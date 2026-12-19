@@ -103,11 +103,11 @@ class ChurchRepositoryTest {
     }
 
     @Test
-    void aChurchDoesNotClashWithItsOwnSlug() {
+    void aSlugFindsTheChurchUsingIt() {
         UUID id = saveAndForget(newChurch("gijon", "ES", "Gijón"));
 
-        assertThat(churchRepository.existsBySlugAndIdNot("gijon", id)).isFalse();
-        assertThat(churchRepository.existsBySlugAndIdNot("gijon", UUID.randomUUID())).isTrue();
+        assertThat(churchRepository.findBySlug("gijon")).map(Church::getId).contains(id);
+        assertThat(churchRepository.findBySlug("not-a-church")).isEmpty();
     }
 
     @Test
