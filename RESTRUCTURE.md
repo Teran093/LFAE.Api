@@ -5,11 +5,11 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-19)
+## Where we left off (2026-12-20)
 
 - **`dev-churches`: parts 1–4 are done** (the public and the dashboard endpoints work and are tested
-  through HTTP); **part 5, contacts with consent, is next**: its plan needs Isaac's OK before any
-  code. 313 tests pass. Part 4, piece by piece, is in [Part 4, in pieces](#part-4-in-pieces).
+  through HTTP); **part 5, contacts with consent, has started**: the plan is in
+  [Part 5, in pieces](#part-5-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -524,6 +524,37 @@ the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 
 - It answers `{ "slug": … }`, `null` while nothing usable is typed.
 - `SecurityRulesTest` has a new access level, `OWNER_OR_EDITOR`.
 - The form can send back in the `PUT` what the `GET` gave it: the id and dates are ignored.
+
+### Part 5, in pieces
+
+Agreed with Isaac on 2026-12-20. The contact travels in the church form (`POST` and `PUT`
+`/api/dashboard/churches`) as a `contact` object, `null` when the church has none: one save for
+everything.
+
+| When saving                     | What the API does                                                        |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| A contact is added              | Needs a new consent: the date and a note                                 |
+| The email or phone is added or changed | Needs a new consent                                               |
+| Only the name changes           | Keeps the consent, unless the form sends a new one (another person)      |
+| Only the email or phone is removed | Keeps the consent: less is published                                  |
+| The contact is removed          | Deletes its data and withdraws the consent                               |
+
+| Piece | What                                                                                      | State   |
+| ----- | ----------------------------------------------------------------------------------------- | ------- |
+| 5.1   | The DTOs of the contact and its consent, with validation                                  | Done    |
+| 5.2   | The rules above, in a class of their own, and `contact` in `ChurchRequest`                | Next    |
+| 5.3   | The contact and its current consent in the form's answer, and the HTTP test                | Pending |
+
+- **A contact needs a name, plus an email or a phone** (Isaac, 2026-12-20). The table is looser.
+- **Another person with the same email** (Isaac, 2026-12-20): the API can't tell it from a fixed typo,
+  so the dashboard asks "Is this another person?" when the name changes and, if so, asks for a new
+  consent. For the client.
+- **Contributors see the contact, not the consent's note** (Isaac, 2026-12-20): the contact is already
+  public, but the note can say where a signed paper is kept.
+- **A missing consent is a `400`** with `CONTACT_CONSENT_REQUIRED`, and nothing is saved.
+- **The request says `newConsent`, the answer `currentConsent`**, so sending back what was read never
+  records the same consent twice.
+- The activity log gets the usual "church edited" line, without the contact's data.
 
 ### Notes for the later parts
 
