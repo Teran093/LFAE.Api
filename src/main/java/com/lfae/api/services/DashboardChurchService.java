@@ -13,6 +13,7 @@ import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.Country;
 import com.lfae.api.models.entities.Language;
+import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.CountryRepository;
@@ -103,9 +104,14 @@ public class DashboardChurchService {
         return result;
     }
 
-    /** One church for the form. A church in the trash is not found here: part 7 shows the trash. */
-    public DashboardChurchResponse findById(UUID id) {
-        return toResponse(findOutsideTrash(id));
+    /**
+     * One church for the form. A church in the trash is not found here: part 7 shows the trash.
+     *
+     * @param viewerRole contributors get the contact without its consent's note
+     */
+    public DashboardChurchResponse findById(UUID id, Role viewerRole) {
+        boolean showConsentNote = viewerRole != Role.CONTRIBUTOR;
+        return toResponse(findOutsideTrash(id), showConsentNote);
     }
 
     /**
@@ -139,7 +145,7 @@ public class DashboardChurchService {
         // After saving the church: its consent points to it
         churchContactService.apply(actorId, church, request.contact(), now);
         activityLogRepository.save(ActivityLog.churchCreated(actorId, church.getId(), name, now));
-        return toResponse(church);
+        return toResponse(church, true);
     }
 
     /**
@@ -163,7 +169,7 @@ public class DashboardChurchService {
                 && hasSameTexts(church, texts)
                 && churchContactService.isUnchanged(church, request.contact());
         if (unchanged) {
-            return toResponse(church);
+            return toResponse(church, true);
         }
 
         Instant now = clock.instant();
@@ -179,7 +185,7 @@ public class DashboardChurchService {
         church.setUpdatedAt(now);
 
         activityLogRepository.save(ActivityLog.churchUpdated(actorId, id, name, now));
-        return toResponse(church);
+        return toResponse(church, true);
     }
 
     /**
@@ -339,7 +345,8 @@ public class DashboardChurchService {
         return null;
     }
 
-    private DashboardChurchResponse toResponse(Church church) {
+    // Only owners and editors write, so the answers to create and update always show the note
+    private DashboardChurchResponse toResponse(Church church, boolean showConsentNote) {
         return new DashboardChurchResponse(
                 church.getId(),
                 church.getType(),
@@ -350,6 +357,7 @@ public class DashboardChurchService {
                 church.getLatitude(),
                 church.getLongitude(),
                 translations(church),
+                churchContactService.toResponse(church, showConsentNote),
                 church.getCreatedAt(),
                 church.getUpdatedAt());
     }

@@ -129,7 +129,7 @@ class DashboardChurchServiceTest {
     void oneChurchComesWithEveryTranslationAsStored() {
         forget();
 
-        DashboardChurchResponse church = service.findById(lisboa.getId());
+        DashboardChurchResponse church = service.findById(lisboa.getId(), Role.EDITOR);
 
         assertThat(church.slug()).isEqualTo("lisboa");
         assertThat(church.countryCode()).isEqualTo("PT");
@@ -152,8 +152,8 @@ class DashboardChurchServiceTest {
         lisboa.moveToTrash(editor().getId(), NOW);
         forget();
 
-        assertThatThrownBy(() -> service.findById(lisboa.getId())).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> service.findById(UUID.randomUUID())).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.findById(lisboa.getId(), Role.EDITOR)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.findById(UUID.randomUUID(), Role.EDITOR)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     private Church newChurch(String slug, String countryCode, String city) {

@@ -91,7 +91,7 @@ class DashboardChurchServiceWriteTest {
         UUID id = service.create(editorId, request).id();
         forget();
 
-        DashboardChurchResponse saved = service.findById(id);
+        DashboardChurchResponse saved = service.findById(id, Role.EDITOR);
         assertThat(saved.type()).isEqualTo(ChurchType.CHURCH);
         assertThat(saved.slug()).isEqualTo("lisboa");
         assertThat(saved.countryCode()).isEqualTo("PT");
@@ -115,7 +115,7 @@ class DashboardChurchServiceWriteTest {
         service.update(editorId, id, request);
         forget();
 
-        DashboardChurchResponse saved = service.findById(id);
+        DashboardChurchResponse saved = service.findById(id, Role.EDITOR);
         assertThat(saved.type()).isEqualTo(ChurchType.MISSION_CENTER);
         assertThat(saved.slug()).isEqualTo("madrid");
         assertThat(saved.countryCode()).isEqualTo("ES");
@@ -142,7 +142,7 @@ class DashboardChurchServiceWriteTest {
                 texts("es", "Iglesia de Lisboa", null, null))));
         forget();
 
-        assertThat(service.findById(id).updatedAt()).isEqualTo(NOW);
+        assertThat(service.findById(id, Role.EDITOR).updatedAt()).isEqualTo(NOW);
         assertOneLine(ActivityAction.UPDATE, id, "Church in Lisbon");
     }
 
@@ -154,7 +154,7 @@ class DashboardChurchServiceWriteTest {
         service.update(editorId, id, savedForm("lisboa"));
         forget();
 
-        assertThat(service.findById(id).updatedAt()).isEqualTo(BEFORE);
+        assertThat(service.findById(id, Role.EDITOR).updatedAt()).isEqualTo(BEFORE);
         assertThat(activityLogRepository.findAll()).isEmpty();
     }
 
@@ -172,7 +172,7 @@ class DashboardChurchServiceWriteTest {
         assertRefused("CHURCH_SLUG_IN_TRASH", () -> service.update(editorId, porto, savedForm("braga")));
 
         forget();
-        assertThat(service.findById(porto).slug()).isEqualTo("porto");
+        assertThat(service.findById(porto, Role.EDITOR).slug()).isEqualTo("porto");
         assertThat(activityLogRepository.findAll()).isEmpty();
     }
 

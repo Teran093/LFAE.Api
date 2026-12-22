@@ -41,10 +41,10 @@ public class DashboardChurchController {
         return dashboardChurchService.findAll(lang);
     }
 
-    /** One church with every translation, for the form; 404 if it's unknown or in the trash. */
+    /** One church with every translation and its contact, for the form; 404 if it's unknown or in the trash. */
     @GetMapping("/{id}")
-    public DashboardChurchResponse findById(@PathVariable UUID id) {
-        return dashboardChurchService.findById(id);
+    public DashboardChurchResponse findById(@AuthenticationPrincipal LfaeUser currentUser, @PathVariable UUID id) {
+        return dashboardChurchService.findById(id, currentUser.role());
     }
 
     /** A free slug from what the form has so far; its slug is null while nothing usable is typed. */

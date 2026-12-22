@@ -7,8 +7,9 @@
 
 ## Where we left off (2026-12-20)
 
-- **`dev-churches`: parts 1–4 are done** (the public and the dashboard endpoints work and are tested
-  through HTTP); **part 5, contacts with consent, has started**: the plan is in
+- **`dev-churches`: parts 1–5 are done** (churches and their contacts with consent, tested through
+  HTTP); **part 6, meetings and the meeting types catalog, is next**: its plan needs Isaac's OK before
+  any code. 329 tests pass. Parts 4 and 5, piece by piece: [Part 4, in pieces](#part-4-in-pieces) and
   [Part 5, in pieces](#part-5-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -260,7 +261,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 2    | Entities and repositories                                                                                                                | Java reads and writes those tables                                                    | Done (`2b1e278`) |
 | 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Done (3.4)       |
 | 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Done             |
-| 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Pending          |
+| 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Done             |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending          |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending          |
 | 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending          |
@@ -543,7 +544,7 @@ everything.
 | ----- | ----------------------------------------------------------------------------------------- | ------- |
 | 5.1   | The DTOs of the contact and its consent, with validation                                  | Done    |
 | 5.2   | The rules above, in a class of their own, and `contact` in `ChurchRequest`                | Done    |
-| 5.3   | The contact and its current consent in the form's answer, and the HTTP test                | Next    |
+| 5.3   | The contact and its current consent in the form's answer, and the HTTP test                | Done    |
 
 - **A contact needs a name, plus an email or a phone** (Isaac, 2026-12-20). The table is looser.
 - **Another person with the same email** (Isaac, 2026-12-20): the API can't tell it from a fixed typo,
@@ -555,6 +556,16 @@ everything.
 - **The request says `newConsent`, the answer `currentConsent`**, so sending back what was read never
   records the same consent twice.
 - The activity log gets the usual "church edited" line, without the contact's data.
+
+**Taken while writing 5.3:**
+
+- `GET …/{id}` answers `contact` with its `currentConsent` (`givenAt`, `note`, `recordedAt`), or
+  `null`. Contributors get `note: null`; the answers to `POST` and `PUT` always have it (only owners
+  and editors make them). The website never sees the consent.
+- `findById` takes the viewer's role; the controller passes `LfaeUser.role()`.
+- **For the client:** `ERROR_I18N_KEYS` needs `CONTACT_CONSENT_REQUIRED`, `CONSENT_DATE_IN_FUTURE` and
+  the six codes of 4.4; the form asks "Is this another person?" when the name changes and sends
+  `contact: null` when there is none.
 
 **Taken while writing 5.2:**
 

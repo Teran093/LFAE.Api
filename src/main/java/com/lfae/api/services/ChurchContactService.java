@@ -2,6 +2,8 @@ package com.lfae.api.services;
 
 import com.lfae.api.exceptions.BusinessValidationException;
 import com.lfae.api.models.dto.ChurchContactRequest;
+import com.lfae.api.models.dto.ConsentResponse;
+import com.lfae.api.models.dto.DashboardChurchContactResponse;
 import com.lfae.api.models.dto.NewConsentRequest;
 import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.Consent;
@@ -87,6 +89,28 @@ public class ChurchContactService {
             consentRepository.save(
                     Consent.forChurchContact(church, consent.givenAt(), consent.note(), actorId, now));
         }
+    }
+
+    /**
+     * The contact for the dashboard form, with its current consent; null when the church has none.
+     *
+     * @param showNote false for contributors: the note can say where a signed paper is kept
+     */
+    public DashboardChurchContactResponse toResponse(Church church, boolean showNote) {
+        if (!hasContact(church)) {
+            return null;
+        }
+        ConsentResponse consent = null;
+        Optional<Consent> current = currentConsent(church);
+        if (current.isPresent()) {
+            String note = null;
+            if (showNote) {
+                note = current.get().getNote();
+            }
+            consent = new ConsentResponse(current.get().getGivenAt(), note, current.get().getRecordedAt());
+        }
+        return new DashboardChurchContactResponse(
+                church.getContactName(), church.getContactEmail(), church.getContactPhone(), consent);
     }
 
     // A new name alone needs none (a fixed typo), nor does removing the email or the phone (less is published)

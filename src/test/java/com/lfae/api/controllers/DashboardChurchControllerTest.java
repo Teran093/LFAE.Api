@@ -3,7 +3,16 @@ package com.lfae.api.controllers;
 import com.jayway.jsonpath.JsonPath;
 import com.lfae.api.models.entities.ActivityAction;
 import com.lfae.api.models.entities.ActivityLog;
+import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.ChurchTranslation;
+import com.lfae.api.models.entities.ChurchType;
+import com.lfae.api.models.entities.Consent;
+import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Language;
+import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
+import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.repositories.ConsentRepository;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.support.WithLfaeUser;
 import jakarta.persistence.EntityManager;
@@ -21,6 +30,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +64,13 @@ class DashboardChurchControllerTest {
               ]
             }
             """;
+    private static final String CONTACT = """
+            , "contact": {
+                "name": "Ana", "email": "ana@example.com", "phone": null,
+                "newConsent": {"givenAt": "2026-12-01", "note": "Signed form, office folder"}
+              }
+            }
+            """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -62,6 +80,12 @@ class DashboardChurchControllerTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private ChurchRepository churchRepository;
+
+    @Autowired
+    private ConsentRepository consentRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -179,6 +203,78 @@ class DashboardChurchControllerTest {
         mockMvc.perform(get(CHURCHES + "/slug-suggestion"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.slug").value(nullValue()));
+    }
+
+    @Test
+    void theContactAndItsConsentComeBackInTheForm() throws Exception {
+        String body = write(post(CHURCHES), withContact(LISBON))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contact.name").value("Ana"))
+                .andExpect(jsonPath("$.contact.email").value("ana@example.com"))
+                .andExpect(jsonPath("$.contact.currentConsent.givenAt").value("2026-12-01"))
+                .andExpect(jsonPath("$.contact.currentConsent.note").value("Signed form, office folder"))
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(body, "$.id");
+        forget();
+
+        // Sending back what it read records no second consent: it has currentConsent, not newConsent
+        String received = mockMvc.perform(get(CHURCHES + "/" + id)).andReturn().getResponse().getContentAsString();
+        write(put(CHURCHES + "/" + id), received).andExpect(status().isOk());
+        forget();
+
+        assertThat(consentRepository.findAll()).hasSize(1);
+        mockMvc.perform(get("/api/churches/lisboa"))
+                .andExpect(jsonPath("$.contact.email").value("ana@example.com"))
+                // The website never sees the consent
+                .andExpect(jsonPath("$.contact.currentConsent").doesNotExist());
+    }
+
+    @Test
+    void aContactWithoutConsentIsA400WithItsCode() throws Exception {
+        String withoutConsent = withContact(LISBON).replace(
+                "\"newConsent\": {\"givenAt\": \"2026-12-01\", \"note\": \"Signed form, office folder\"}",
+                "\"newConsent\": null");
+
+        write(post(CHURCHES), withoutConsent)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CONTACT_CONSENT_REQUIRED"));
+        write(post(CHURCHES), withContact(LISBON).replace("\"ana@example.com\"", "null"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors['contact.reachable']").exists());
+    }
+
+    @Test
+    @WithLfaeUser(role = Role.CONTRIBUTOR)
+    void aContributorSeesTheContactButNotTheConsentNote() throws Exception {
+        UUID id = churchWithContact();
+
+        mockMvc.perform(get(CHURCHES + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contact.email").value("ana@example.com"))
+                .andExpect(jsonPath("$.contact.currentConsent.givenAt").value("2026-12-01"))
+                .andExpect(jsonPath("$.contact.currentConsent.note").value(nullValue()));
+    }
+
+    // Saved straight into the tables: a contributor can't create churches through the API
+    private UUID churchWithContact() {
+        Instant now = Instant.parse("2026-12-02T10:00:00Z");
+        UUID authorId = userRepository.findAll().getFirst().getId();
+        Church church = new Church(ChurchType.CHURCH, "lisboa", entityManager.getReference(Country.class, "PT"),
+                "Lisboa", authorId, now);
+        church.getTranslations().add(new ChurchTranslation(church, entityManager.getReference(Language.class, "en"),
+                "Church in Lisbon", null, null));
+        church.setContact("Ana", "ana@example.com", null);
+        churchRepository.save(church);
+        consentRepository.save(Consent.forChurchContact(church, LocalDate.of(2026, 12, 1), "Signed form", authorId, now));
+        forget();
+        return church.getId();
+    }
+
+    // LISBON with a contact and its consent, added before its closing brace
+    private static String withContact(String church) {
+        String withoutEnd = church.substring(0, church.lastIndexOf('}'));
+        return withoutEnd + CONTACT;
     }
 
     private String createLisbon() throws Exception {

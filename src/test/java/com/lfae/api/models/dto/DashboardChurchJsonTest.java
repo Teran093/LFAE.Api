@@ -129,6 +129,7 @@ class DashboardChurchJsonTest {
                 null,
                 List.of(new ChurchTranslationResponse("en", "Church in Lisbon", "Lisbon",
                         "First paragraph.\n\nSecond paragraph.")),
+                null,
                 Instant.parse("2026-12-16T10:00:00Z"),
                 Instant.parse("2026-12-16T11:00:00Z"));
 
@@ -142,6 +143,7 @@ class DashboardChurchJsonTest {
         // Missing values are sent as null, so the form always sees every field
         assertThat(json).contains("\"address\":null");
         assertThat(json).contains("\"latitude\":null");
+        assertThat(json).contains("\"contact\":null");
     }
 
     // The names of the fields @Valid would refuse
