@@ -18,6 +18,7 @@ import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.CountryRepository;
 import com.lfae.api.repositories.LanguageRepository;
+import com.lfae.api.utils.Languages;
 import com.lfae.api.utils.Slugs;
 import com.lfae.api.utils.Translations;
 import org.springframework.stereotype.Service;
@@ -130,7 +131,7 @@ public class DashboardChurchService {
     public DashboardChurchResponse create(UUID actorId, ChurchRequest request) {
         Map<String, ChurchTranslationRequest> texts = textsByLanguage(request);
         String name = requireDefaultName(texts);
-        Map<String, Language> languages = findLanguages(texts);
+        Map<String, Language> languages = Languages.findEach(languageRepository, texts.keySet());
         Country country = findCountry(request.countryCode());
         requireFreeSlug(request.slug(), null);
         churchContactService.check(null, request.contact());
@@ -160,7 +161,7 @@ public class DashboardChurchService {
         // a taken slug would then fail on the unique constraint instead of giving our 409
         Map<String, ChurchTranslationRequest> texts = textsByLanguage(request);
         String name = requireDefaultName(texts);
-        Map<String, Language> languages = findLanguages(texts);
+        Map<String, Language> languages = Languages.findEach(languageRepository, texts.keySet());
         Country country = findCountry(request.countryCode());
         requireFreeSlug(request.slug(), id);
         churchContactService.check(church, request.contact());
@@ -195,22 +196,11 @@ public class DashboardChurchService {
     @Transactional
     public void moveToTrash(UUID actorId, UUID id) {
         Church church = findOutsideTrash(id);
-        String name = nameForLog(church);
+        String name = church.nameOrCity(displayLanguageResolver.defaultCode());
 
         Instant now = clock.instant();
         church.moveToTrash(actorId, now);
         activityLogRepository.save(ActivityLog.churchTrashed(actorId, id, name, now));
-    }
-
-    // The name in the default language. A church saved before that language was the default may not
-    // have one, and the log needs a name: its city then
-    private String nameForLog(Church church) {
-        String defaultLanguage = displayLanguageResolver.defaultCode();
-        String name = Translations.in(church.getTranslations(), defaultLanguage, ChurchTranslation::getName);
-        if (name == null) {
-            return church.getCity();
-        }
-        return name;
     }
 
     private Church findOutsideTrash(UUID id) {
@@ -246,18 +236,6 @@ public class DashboardChurchService {
                     "CHURCH_NAME_REQUIRED");
         }
         return defaultTexts.name();
-    }
-
-    // Inactive languages are fine: texts can be written before the language goes live
-    private Map<String, Language> findLanguages(Map<String, ChurchTranslationRequest> texts) {
-        Map<String, Language> languages = new LinkedHashMap<>();
-        for (String code : texts.keySet()) {
-            Language language = languageRepository.findById(code)
-                    .orElseThrow(() -> new BusinessValidationException(
-                            "Unknown language: '" + code + "'", "UNKNOWN_LANGUAGE"));
-            languages.put(code, language);
-        }
-        return languages;
     }
 
     private Country findCountry(String code) {
@@ -378,15 +356,8 @@ public class DashboardChurchService {
     private List<ChurchTranslationResponse> translations(Church church) {
         String defaultLanguage = displayLanguageResolver.defaultCode();
 
-        List<ChurchTranslation> sorted = new ArrayList<>(church.getTranslations());
-        // "Is it NOT the default language?": false sorts before true, so the default comes first
-        Comparator<ChurchTranslation> defaultFirst =
-                Comparator.comparing(translation -> !translation.getLanguage().getCode().equals(defaultLanguage));
-        Comparator<ChurchTranslation> byCode = Comparator.comparing(translation -> translation.getLanguage().getCode());
-        sorted.sort(defaultFirst.thenComparing(byCode));
-
         List<ChurchTranslationResponse> result = new ArrayList<>();
-        for (ChurchTranslation translation : sorted) {
+        for (ChurchTranslation translation : Translations.defaultFirst(church.getTranslations(), defaultLanguage)) {
             result.add(new ChurchTranslationResponse(
                     translation.getLanguage().getCode(),
                     translation.getName(),

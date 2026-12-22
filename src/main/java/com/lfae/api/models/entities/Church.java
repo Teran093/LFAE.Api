@@ -10,6 +10,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.lfae.api.utils.Translations;
+
 import static com.lfae.api.utils.Texts.trimToNull;
 
 /** A church or mission centre shown on the website; its names per language are in translations. */
@@ -168,6 +170,18 @@ public class Church {
     /** The weekly meetings; add or remove items here and saving the church saves them. */
     public List<ChurchMeeting> getMeetings() {
         return meetings;
+    }
+
+    /**
+     * The name in this language, or the city when it has none: a church saved before that language was
+     * the default may lack it, and the activity log and the dashboard's lists always need a name.
+     */
+    public String nameOrCity(String languageCode) {
+        String name = Translations.in(translations, languageCode, ChurchTranslation::getName);
+        if (name == null) {
+            return city;
+        }
+        return name;
     }
 
     public boolean isInTrash() {

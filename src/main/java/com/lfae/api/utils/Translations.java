@@ -2,6 +2,8 @@ package com.lfae.api.utils;
 
 import com.lfae.api.models.entities.Translation;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -25,6 +27,19 @@ public final class Translations {
             return wanted;
         }
         return in(translations, fallbackLang, text);
+    }
+
+    /**
+     * A sorted copy for the dashboard's forms: the default language first, then the others by code,
+     * so every form lists languages in the same order.
+     */
+    public static <T extends Translation> List<T> defaultFirst(List<T> translations, String defaultLang) {
+        List<T> sorted = new ArrayList<>(translations);
+        // "Is it NOT the default language?": false sorts before true, so the default comes first
+        Comparator<T> defaultFirst = Comparator.comparing(translation -> !translation.getLanguage().getCode().equals(defaultLang));
+        Comparator<T> byCode = Comparator.comparing(translation -> translation.getLanguage().getCode());
+        sorted.sort(defaultFirst.thenComparing(byCode));
+        return sorted;
     }
 
     /** The text in `lang` only, null if that translation is missing or leaves it empty. */
