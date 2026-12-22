@@ -5,12 +5,11 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-20)
+## Where we left off (2026-12-22)
 
 - **`dev-churches`: parts 1–5 are done** (churches and their contacts with consent, tested through
-  HTTP); **part 6, meetings and the meeting types catalog, is next**: its plan needs Isaac's OK before
-  any code. 329 tests pass. Parts 4 and 5, piece by piece: [Part 4, in pieces](#part-4-in-pieces) and
-  [Part 5, in pieces](#part-5-in-pieces).
+  HTTP); **part 6, meetings and the meeting types catalog, has started**: the plan is in
+  [Part 6, in pieces](#part-6-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -305,12 +304,13 @@ time, explains it and pauses for review; Isaac may take over any piece he wants 
   edit an applied migration**: add a new one.
 - **Street maps** (for the client's adaptation): the detail page's street maps are fixed images in
   the client, so a church created in the dashboard has none. To solve when the client is adapted.
-- **Open (Isaac, 2026-12-14):** should contributors add meetings (existing types only) and photos
-  to churches? Doesn't affect parts 1–5; decide before part 6. Claude recommended **no for now**:
+- **Contributors don't add meetings or photos, for now** (Isaac, 2026-12-22). The question, from
+  2026-12-14: should contributors add meetings (existing types only) and photos to churches? Claude
+  recommended **no for now**:
   contributors are the youths and their job is events; a wrong meeting time sends a visitor to a
   closed door; photos of people go through Isaac (photo library and consent), and event photos will
   be theirs anyway. If it's ever missed, the least risky step is meetings only, with existing types,
-  every change in the activity log. Isaac hasn't answered yet.
+  every change in the activity log.
 
 ### Parts done, piece by piece
 
@@ -576,6 +576,42 @@ everything.
 - The same phone written differently (`+351 912 345 678`, `+351912345678`) needs no consent.
 - A new email or phone adds a consent and leaves the old one as it was: nobody withdrew it, and only
   the newest counts. A withdrawn contact that comes back needs a new consent, even for the same person.
+
+### Part 6, in pieces
+
+Agreed with Isaac on 2026-12-22.
+
+**A church's meetings** travel in the church form, like the contact: a list of
+`{ meetingTypeId, weekday, startTime }` (`"sunday"`, `"10:30"`) that replaces the stored one. An
+unknown type is a `400` `UNKNOWN_MEETING_TYPE`; the same meeting twice, `400` `DUPLICATE_MEETING`. Rows
+are kept in place when they match, as with translations (4.4). The form gets the type's id and takes
+its name from the catalog.
+
+**The catalog** (`/api/dashboard/meeting-types`):
+
+| Route                       | Who                        | What for                                                        |
+| --------------------------- | -------------------------- | --------------------------------------------------------------- |
+| `GET ?lang=`                | Every signed-in user       | Each type in the dashboard's language, with its church count   |
+| `GET /{id}`                 | Every signed-in user       | Every name, and the churches using it                          |
+| `POST`                      | Owners and editors         | Create a type with its names (the default language's required) |
+| `PUT /{id}`                 | Owners                     | Rename and translate                                           |
+| `POST /{id}/replace`        | Owners                     | Move its meetings to another type, drop duplicates, delete it  |
+| `DELETE /{id}`              | Owners                     | Only when unused: else `409` `MEETING_TYPE_IN_USE`              |
+
+| Piece | What                                                                   | State   |
+| ----- | ---------------------------------------------------------------------- | ------- |
+| 6.1   | The DTOs, with validation                                              | Done    |
+| 6.2   | Catalog: list, read, create, edit                                      | Next    |
+| 6.3   | Catalog: replace and delete                                            | Pending |
+| 6.4   | Meetings in the church form                                            | Pending |
+| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Pending |
+
+- **Editors create types with their translations** (Isaac, 2026-12-22), e.g. from the church form's
+  dropdown, but only owners rename, replace or delete them.
+- **"Replace with…" deletes the old type** in the same step (Isaac, 2026-12-22): an unused duplicate
+  is no use. The activity log records it as a deleted type.
+- A name taken by another type in the same language (ignoring case and spaces) is a `409`
+  `MEETING_TYPE_NAME_TAKEN`. Churches in the trash count as using a type.
 
 ### Notes for the later parts
 
