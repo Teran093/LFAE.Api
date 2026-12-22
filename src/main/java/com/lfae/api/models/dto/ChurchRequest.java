@@ -27,6 +27,7 @@ import static com.lfae.api.utils.Texts.trimToNull;
  * @param city         the local name ("Lisboa"); its translations go in translations
  * @param latitude     both coordinates or neither: some churches meet in homes and have no map position
  * @param translations one entry per language; English must have a name
+ * @param contact      null when the church has none: if it had one, it's deleted and its consent withdrawn
  */
 public record ChurchRequest(
         @NotNull
@@ -52,7 +53,9 @@ public record ChurchRequest(
         @Digits(integer = 3, fraction = 6)
         BigDecimal longitude,
         @NotNull
-        List<@NotNull @Valid ChurchTranslationRequest> translations) {
+        List<@NotNull @Valid ChurchTranslationRequest> translations,
+        @Valid
+        ChurchContactRequest contact) {
 
     // Runs before validation, so the checks see the cleaned values
     public ChurchRequest {

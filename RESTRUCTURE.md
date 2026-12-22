@@ -542,8 +542,8 @@ everything.
 | Piece | What                                                                                      | State   |
 | ----- | ----------------------------------------------------------------------------------------- | ------- |
 | 5.1   | The DTOs of the contact and its consent, with validation                                  | Done    |
-| 5.2   | The rules above, in a class of their own, and `contact` in `ChurchRequest`                | Next    |
-| 5.3   | The contact and its current consent in the form's answer, and the HTTP test                | Pending |
+| 5.2   | The rules above, in a class of their own, and `contact` in `ChurchRequest`                | Done    |
+| 5.3   | The contact and its current consent in the form's answer, and the HTTP test                | Next    |
 
 - **A contact needs a name, plus an email or a phone** (Isaac, 2026-12-20). The table is looser.
 - **Another person with the same email** (Isaac, 2026-12-20): the API can't tell it from a fixed typo,
@@ -555,6 +555,16 @@ everything.
 - **The request says `newConsent`, the answer `currentConsent`**, so sending back what was read never
   records the same consent twice.
 - The activity log gets the usual "church edited" line, without the contact's data.
+
+**Taken while writing 5.2:**
+
+- The rules live in `ChurchContactService` (`check`, `isUnchanged`, `apply`), called by
+  `DashboardChurchService` inside its transaction, checks first as in 4.4.
+- A future `givenAt` is a `400` with `CONSENT_DATE_IN_FUTURE`. "Today" is Madrid's: the server runs on
+  UTC, and Portugal is an hour behind Madrid, so no church's today is refused.
+- The same phone written differently (`+351 912 345 678`, `+351912345678`) needs no consent.
+- A new email or phone adds a consent and leaves the old one as it was: nobody withdrew it, and only
+  the newest counts. A withdrawn contact that comes back needs a new consent, even for the same person.
 
 ### Notes for the later parts
 

@@ -50,6 +50,7 @@ public class DashboardChurchService {
     private final CountryRepository countryRepository;
     private final LanguageRepository languageRepository;
     private final ActivityLogRepository activityLogRepository;
+    private final ChurchContactService churchContactService;
     private final Clock clock;
 
     public DashboardChurchService(ChurchRepository churchRepository,
@@ -58,6 +59,7 @@ public class DashboardChurchService {
                                   CountryRepository countryRepository,
                                   LanguageRepository languageRepository,
                                   ActivityLogRepository activityLogRepository,
+                                  ChurchContactService churchContactService,
                                   Clock clock) {
         this.churchRepository = churchRepository;
         this.countryNameService = countryNameService;
@@ -65,6 +67,7 @@ public class DashboardChurchService {
         this.countryRepository = countryRepository;
         this.languageRepository = languageRepository;
         this.activityLogRepository = activityLogRepository;
+        this.churchContactService = churchContactService;
         this.clock = clock;
     }
 
@@ -124,6 +127,7 @@ public class DashboardChurchService {
         Map<String, Language> languages = findLanguages(texts);
         Country country = findCountry(request.countryCode());
         requireFreeSlug(request.slug(), null);
+        churchContactService.check(null, request.contact());
 
         Instant now = clock.instant();
         Church church = new Church(request.type(), request.slug(), country, request.city(), actorId, now);
@@ -132,6 +136,8 @@ public class DashboardChurchService {
         applyTranslations(church, texts, languages);
 
         churchRepository.save(church);
+        // After saving the church: its consent points to it
+        churchContactService.apply(actorId, church, request.contact(), now);
         activityLogRepository.save(ActivityLog.churchCreated(actorId, church.getId(), name, now));
         return toResponse(church);
     }
@@ -151,8 +157,11 @@ public class DashboardChurchService {
         Map<String, Language> languages = findLanguages(texts);
         Country country = findCountry(request.countryCode());
         requireFreeSlug(request.slug(), id);
+        churchContactService.check(church, request.contact());
 
-        boolean unchanged = hasSameFields(church, request) && hasSameTexts(church, texts);
+        boolean unchanged = hasSameFields(church, request)
+                && hasSameTexts(church, texts)
+                && churchContactService.isUnchanged(church, request.contact());
         if (unchanged) {
             return toResponse(church);
         }
@@ -165,6 +174,7 @@ public class DashboardChurchService {
         church.setAddress(request.address());
         church.setPosition(request.latitude(), request.longitude());
         applyTranslations(church, texts, languages);
+        churchContactService.apply(actorId, church, request.contact(), now);
         church.setUpdatedBy(actorId);
         church.setUpdatedAt(now);
 

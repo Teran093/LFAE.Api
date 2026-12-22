@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** What the dashboard writes: creating, editing and trashing a church, the checks and the activity lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({DashboardChurchService.class, ChurchContactService.class, CountryNameService.class, DisplayLanguageResolver.class})
 class DashboardChurchServiceWriteTest {
 
     private static final Instant BEFORE = Instant.parse("2026-12-01T10:00:00Z");
@@ -111,7 +111,7 @@ class DashboardChurchServiceWriteTest {
         UUID id = savedChurch("lisboa");
 
         ChurchRequest request = new ChurchRequest(ChurchType.MISSION_CENTER, "madrid", "ES", "Madrid", null, null, null,
-                List.of(texts("en", "Church in Madrid", null, null), texts("de", null, null, "Ein Absatz.")));
+                List.of(texts("en", "Church in Madrid", null, null), texts("de", null, null, "Ein Absatz.")), null);
         service.update(editorId, id, request);
         forget();
 
@@ -290,7 +290,7 @@ class DashboardChurchServiceWriteTest {
     private static ChurchRequest request(String slug, String countryCode, String city,
                                          List<ChurchTranslationRequest> translations) {
         return new ChurchRequest(ChurchType.CHURCH, slug, countryCode, city, "Rua Example 1",
-                new BigDecimal("38.7"), new BigDecimal("-9.1"), translations);
+                new BigDecimal("38.7"), new BigDecimal("-9.1"), translations, null);
     }
 
     private static ChurchTranslationRequest texts(String language, String name, String city, String description) {

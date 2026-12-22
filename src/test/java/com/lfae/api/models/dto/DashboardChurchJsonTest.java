@@ -84,7 +84,8 @@ class DashboardChurchJsonTest {
                 null,
                 new BigDecimal("39.091234"),
                 null,
-                List.of(new ChurchTranslationRequest("english", "CODE", null, null)));
+                List.of(new ChurchTranslationRequest("english", "CODE", null, null)),
+                new ChurchContactRequest("Ana", null, null, null));
 
         assertThat(violations(wrong)).containsExactlyInAnyOrder(
                 "type",
@@ -93,7 +94,9 @@ class DashboardChurchJsonTest {
                 "city",
                 // Only one coordinate
                 "positionComplete",
-                "translations[0].languageCode");
+                "translations[0].languageCode",
+                // A name with no email or phone
+                "contact.reachable");
     }
 
     @Test
@@ -106,7 +109,8 @@ class DashboardChurchJsonTest {
                 null,
                 new BigDecimal("91"),
                 new BigDecimal("-9.1393371"),
-                List.of());
+                List.of(),
+                null);
 
         // 91 is past the pole; 7 decimals don't fit the column (6)
         assertThat(violations(wrong)).containsExactlyInAnyOrder("latitude", "longitude");

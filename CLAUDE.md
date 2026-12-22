@@ -78,7 +78,7 @@ Codes the API answers today:
 
 | Status | `code`                                                                                                                                              |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `VALIDATION_ERROR`, `BAD_REQUEST`, `DEFAULT_LANGUAGE_MUST_BE_ACTIVE`, `DEFAULT_LANGUAGE_REQUIRED`, `CHURCH_NAME_REQUIRED`, `UNKNOWN_COUNTRY`, `UNKNOWN_LANGUAGE`, `DUPLICATE_LANGUAGE` |
+| 400    | `VALIDATION_ERROR`, `BAD_REQUEST`, `DEFAULT_LANGUAGE_MUST_BE_ACTIVE`, `DEFAULT_LANGUAGE_REQUIRED`, `CHURCH_NAME_REQUIRED`, `UNKNOWN_COUNTRY`, `UNKNOWN_LANGUAGE`, `DUPLICATE_LANGUAGE`, `CONTACT_CONSENT_REQUIRED`, `CONSENT_DATE_IN_FUTURE` |
 | 401    | `UNAUTHORIZED`: no valid session, or a wrong housekeeping token                                                                                     |
 | 403    | `ACCESS_DENIED` (the role doesn't allow it), `CSRF_TOKEN_INVALID` (missing or stale CSRF token: reload and retry)                                   |
 | 404    | `RESOURCE_NOT_FOUND`; `NOT_FOUND` for the housekeeping endpoint when it's switched off                                                              |
