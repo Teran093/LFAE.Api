@@ -601,8 +601,8 @@ its name from the catalog.
 | Piece | What                                                                   | State   |
 | ----- | ---------------------------------------------------------------------- | ------- |
 | 6.1   | The DTOs, with validation                                              | Done    |
-| 6.2   | Catalog: list, read, create, edit                                      | Next    |
-| 6.3   | Catalog: replace and delete                                            | Pending |
+| 6.2   | Catalog: list, read, create, edit                                      | Done    |
+| 6.3   | Catalog: replace and delete                                            | Next    |
 | 6.4   | Meetings in the church form                                            | Pending |
 | 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Pending |
 
@@ -610,8 +610,13 @@ its name from the catalog.
   dropdown, but only owners rename, replace or delete them.
 - **"Replace with…" deletes the old type** in the same step (Isaac, 2026-12-22): an unused duplicate
   is no use. The activity log records it as a deleted type.
-- A name taken by another type in the same language (ignoring case and spaces) is a `409`
-  `MEETING_TYPE_NAME_TAKEN`. Churches in the trash count as using a type.
+- **A name can't be shared by two types in any language** (Isaac, 2026-12-23), ignoring case: a list
+  falling back to English could otherwise show two types with one name. One type may repeat a name
+  across its own languages ("Culto" in Spanish and Portuguese). A taken name is a `409`
+  `MEETING_TYPE_NAME_TAKEN`; the table's index stays per language, looser but not in the way.
+- Churches in the trash count as using a type.
+- **Refactor before 6.2:** `Translations.defaultFirst` and `Languages.findEach` (`utils/`) and
+  `Church.nameOrCity` came out of `DashboardChurchService`, so the catalog shares them.
 
 ### Notes for the later parts
 

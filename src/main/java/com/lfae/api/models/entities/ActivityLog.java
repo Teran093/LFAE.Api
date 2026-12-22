@@ -19,6 +19,7 @@ public class ActivityLog {
     private static final String TARGET_USER = "user";
     private static final String TARGET_LANGUAGE = "language";
     private static final String TARGET_CHURCH = "church";
+    private static final String TARGET_MEETING_TYPE = "meeting_type";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -133,6 +134,20 @@ public class ActivityLog {
     /** A church was moved to the trash. Deleting it for good will be a PURGE line. */
     public static ActivityLog churchTrashed(UUID actorId, UUID churchId, String churchName, Instant now) {
         return onChurch(actorId, ActivityAction.DELETE, churchId, churchName, now);
+    }
+
+    /** A meeting type was added to the catalog. Its name is the one in the default language. */
+    public static ActivityLog meetingTypeCreated(UUID actorId, UUID typeId, String typeName, Instant now) {
+        return onMeetingType(actorId, ActivityAction.CREATE, typeId, typeName, now);
+    }
+
+    /** A meeting type's names were changed. One line however many languages changed. */
+    public static ActivityLog meetingTypeUpdated(UUID actorId, UUID typeId, String typeName, Instant now) {
+        return onMeetingType(actorId, ActivityAction.UPDATE, typeId, typeName, now);
+    }
+
+    private static ActivityLog onMeetingType(UUID actorId, ActivityAction action, UUID typeId, String typeName, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_MEETING_TYPE, typeId.toString(), typeName);
     }
 
     private static ActivityLog onChurch(UUID actorId, ActivityAction action, UUID churchId, String churchName, Instant now) {

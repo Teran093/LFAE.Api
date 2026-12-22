@@ -17,6 +17,19 @@ public interface MeetingTypeRepository extends JpaRepository<MeetingType, UUID> 
     @Query("select count(distinct m.church) from ChurchMeeting m where m.meetingType.id = :typeId")
     long countChurchesUsing(UUID typeId);
 
+    /** The church count of every type that has meetings; a type nobody uses isn't in the list. */
+    @Query("select new com.lfae.api.repositories.MeetingTypeUsage(m.meetingType.id, count(distinct m.church))"
+            + " from ChurchMeeting m group by m.meetingType.id")
+    List<MeetingTypeUsage> countChurchesPerType();
+
+    /**
+     * The types that already have this name in any language, ignoring case. Stricter than the table's
+     * index (per language): a list falling back to English could otherwise show two types with one name.
+     * The name must come trimmed.
+     */
+    @Query("select distinct t.meetingType.id from MeetingTypeTranslation t where lower(t.name) = lower(:name)")
+    List<UUID> findIdsByName(String name);
+
     /** The churches with a meeting of this type, for the catalog page and the "in use" error. */
     @Query("select distinct m.church from ChurchMeeting m where m.meetingType.id = :typeId")
     List<Church> findChurchesUsing(UUID typeId);
