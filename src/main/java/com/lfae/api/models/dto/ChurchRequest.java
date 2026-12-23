@@ -28,6 +28,7 @@ import static com.lfae.api.utils.Texts.trimToNull;
  * @param latitude     both coordinates or neither: some churches meet in homes and have no map position
  * @param translations one entry per language; English must have a name
  * @param contact      null when the church has none: if it had one, it's deleted and its consent withdrawn
+ * @param meetings     every weekly meeting, empty for none: the list replaces the stored one
  */
 public record ChurchRequest(
         @NotNull
@@ -55,7 +56,9 @@ public record ChurchRequest(
         @NotNull
         List<@NotNull @Valid ChurchTranslationRequest> translations,
         @Valid
-        ChurchContactRequest contact) {
+        ChurchContactRequest contact,
+        @NotNull
+        List<@NotNull @Valid ChurchMeetingRequest> meetings) {
 
     // Runs before validation, so the checks see the cleaned values
     public ChurchRequest {

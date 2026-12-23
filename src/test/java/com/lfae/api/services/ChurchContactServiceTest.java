@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** When a church's contact needs a new consent, tested by saving the whole form as the dashboard does. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class})
 class ChurchContactServiceTest {
 
     // 23:30 UTC is already the 21st in Madrid
@@ -225,7 +225,7 @@ class ChurchContactServiceTest {
 
     private static ChurchRequest form(ChurchContactRequest contact) {
         return new ChurchRequest(ChurchType.CHURCH, "lisboa", "PT", "Lisboa", null, null, null,
-                List.of(new ChurchTranslationRequest("en", "Church in Lisbon", null, null)), contact);
+                List.of(new ChurchTranslationRequest("en", "Church in Lisbon", null, null)), contact, List.of());
     }
 
     private List<Consent> consents() {

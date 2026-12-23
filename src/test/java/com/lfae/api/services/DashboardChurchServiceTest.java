@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** What the dashboard reads: the list in English, and one church exactly as stored for the form. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, CountryNameService.class, DisplayLanguageResolver.class, ClockConfig.class})
+@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ClockConfig.class})
 class DashboardChurchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");

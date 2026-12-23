@@ -603,8 +603,8 @@ its name from the catalog.
 | 6.1   | The DTOs, with validation                                              | Done    |
 | 6.2   | Catalog: list, read, create, edit                                      | Done    |
 | 6.3   | Catalog: replace and delete                                            | Done    |
-| 6.4   | Meetings in the church form                                            | Next    |
-| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Pending |
+| 6.4   | Meetings in the church form                                            | Done    |
+| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Next    |
 
 - **Editors create types with their translations** (Isaac, 2026-12-22), e.g. from the church form's
   dropdown, but only owners rename, replace or delete them.
@@ -624,6 +624,20 @@ its name from the catalog.
 - The churches it touches keep their `updated_at` and get no line of their own: nobody edited their
   form. The log has one `DELETE` line for the type.
 - Codes: 400 `SAME_MEETING_TYPE`, 400 `UNKNOWN_MEETING_TYPE` (also used by 6.4), 409 `MEETING_TYPE_IN_USE`.
+- **The default-language name stays required** (Isaac, 2026-12-23): the activity line falls back to
+  another name only when the default language changed after the record was saved, so deleting it
+  isn't blocked. A last resort, never a way around the rule; written in `CLAUDE.md` for later modules.
+
+**Taken while writing 6.4:**
+
+- `ChurchMeetingService` (`findTypes`, `isUnchanged`, `apply`, `toResponse`), called by
+  `DashboardChurchService` like the contact. `meetings` is required: `[]` for none, so a missing field
+  is a `400`, never every meeting deleted by accident.
+- A meeting is its type, day and time (the table's constraint); the same list in another order is no
+  change. Kept meetings keep their row. The form gets them Monday first, then by time.
+- New code: 400 `DUPLICATE_MEETING`.
+- **Tests use pools of 3 connections** (`src/test/resources/config/application.properties`): each
+  cached test context had its own pool of 10, and PostgreSQL's 100 ran out.
 - **Refactor before 6.2:** `Translations.defaultFirst` and `Languages.findEach` (`utils/`) and
   `Church.nameOrCity` came out of `DashboardChurchService`, so the catalog shares them.
 

@@ -61,7 +61,8 @@ class DashboardChurchControllerTest {
               "address": "Rua Example 1", "latitude": 38.722252, "longitude": -9.139337,
               "translations": [
                 {"languageCode": "en", "name": "Church in Lisbon", "city": "Lisbon", "description": ""}
-              ]
+              ],
+              "meetings": []
             }
             """;
     private static final String CONTACT = """

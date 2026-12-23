@@ -42,7 +42,8 @@ class DashboardChurchJsonTest {
                   "translations": [
                     {"languageCode": "en", "name": " CODE ", "city": "", "description": null},
                     {"languageCode": "es", "name": "", "city": " ", "description": ""}
-                  ]
+                  ],
+                  "meetings": []
                 }
                 """;
 
@@ -85,7 +86,8 @@ class DashboardChurchJsonTest {
                 new BigDecimal("39.091234"),
                 null,
                 List.of(new ChurchTranslationRequest("english", "CODE", null, null)),
-                new ChurchContactRequest("Ana", null, null, null));
+                new ChurchContactRequest("Ana", null, null, null),
+                null);
 
         assertThat(violations(wrong)).containsExactlyInAnyOrder(
                 "type",
@@ -96,7 +98,9 @@ class DashboardChurchJsonTest {
                 "positionComplete",
                 "translations[0].languageCode",
                 // A name with no email or phone
-                "contact.reachable");
+                "contact.reachable",
+                // The list is required: an empty one means no meetings
+                "meetings");
     }
 
     @Test
@@ -110,7 +114,8 @@ class DashboardChurchJsonTest {
                 new BigDecimal("91"),
                 new BigDecimal("-9.1393371"),
                 List.of(),
-                null);
+                null,
+                List.of());
 
         // 91 is past the pole; 7 decimals don't fit the column (6)
         assertThat(violations(wrong)).containsExactlyInAnyOrder("latitude", "longitude");
@@ -130,6 +135,7 @@ class DashboardChurchJsonTest {
                 List.of(new ChurchTranslationResponse("en", "Church in Lisbon", "Lisbon",
                         "First paragraph.\n\nSecond paragraph.")),
                 null,
+                List.of(),
                 Instant.parse("2026-12-16T10:00:00Z"),
                 Instant.parse("2026-12-16T11:00:00Z"));
 

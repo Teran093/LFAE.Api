@@ -13,6 +13,7 @@ import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.Country;
 import com.lfae.api.models.entities.Language;
+import com.lfae.api.models.entities.MeetingType;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
@@ -53,6 +54,7 @@ public class DashboardChurchService {
     private final LanguageRepository languageRepository;
     private final ActivityLogRepository activityLogRepository;
     private final ChurchContactService churchContactService;
+    private final ChurchMeetingService churchMeetingService;
     private final Clock clock;
 
     public DashboardChurchService(ChurchRepository churchRepository,
@@ -62,6 +64,7 @@ public class DashboardChurchService {
                                   LanguageRepository languageRepository,
                                   ActivityLogRepository activityLogRepository,
                                   ChurchContactService churchContactService,
+                                  ChurchMeetingService churchMeetingService,
                                   Clock clock) {
         this.churchRepository = churchRepository;
         this.countryNameService = countryNameService;
@@ -70,6 +73,7 @@ public class DashboardChurchService {
         this.languageRepository = languageRepository;
         this.activityLogRepository = activityLogRepository;
         this.churchContactService = churchContactService;
+        this.churchMeetingService = churchMeetingService;
         this.clock = clock;
     }
 
@@ -135,12 +139,14 @@ public class DashboardChurchService {
         Country country = findCountry(request.countryCode());
         requireFreeSlug(request.slug(), null);
         churchContactService.check(null, request.contact());
+        Map<UUID, MeetingType> meetingTypes = churchMeetingService.findTypes(request.meetings());
 
         Instant now = clock.instant();
         Church church = new Church(request.type(), request.slug(), country, request.city(), actorId, now);
         church.setAddress(request.address());
         church.setPosition(request.latitude(), request.longitude());
         applyTranslations(church, texts, languages);
+        churchMeetingService.apply(church, request.meetings(), meetingTypes);
 
         churchRepository.save(church);
         // After saving the church: its consent points to it
@@ -165,10 +171,12 @@ public class DashboardChurchService {
         Country country = findCountry(request.countryCode());
         requireFreeSlug(request.slug(), id);
         churchContactService.check(church, request.contact());
+        Map<UUID, MeetingType> meetingTypes = churchMeetingService.findTypes(request.meetings());
 
         boolean unchanged = hasSameFields(church, request)
                 && hasSameTexts(church, texts)
-                && churchContactService.isUnchanged(church, request.contact());
+                && churchContactService.isUnchanged(church, request.contact())
+                && churchMeetingService.isUnchanged(church, request.meetings());
         if (unchanged) {
             return toResponse(church, true);
         }
@@ -182,6 +190,7 @@ public class DashboardChurchService {
         church.setPosition(request.latitude(), request.longitude());
         applyTranslations(church, texts, languages);
         churchContactService.apply(actorId, church, request.contact(), now);
+        churchMeetingService.apply(church, request.meetings(), meetingTypes);
         church.setUpdatedBy(actorId);
         church.setUpdatedAt(now);
 
@@ -336,6 +345,7 @@ public class DashboardChurchService {
                 church.getLongitude(),
                 translations(church),
                 churchContactService.toResponse(church, showConsentNote),
+                churchMeetingService.toResponse(church),
                 church.getCreatedAt(),
                 church.getUpdatedAt());
     }
