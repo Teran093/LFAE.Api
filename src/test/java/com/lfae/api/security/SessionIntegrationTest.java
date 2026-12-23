@@ -5,6 +5,7 @@ import com.lfae.api.models.entities.Role;
 import com.lfae.api.models.entities.User;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.services.UserService;
+import com.lfae.api.support.TestSessions;
 import com.lfae.api.support.TestUsers;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
@@ -14,17 +15,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -184,16 +180,7 @@ class SessionIntegrationTest {
 
     // Saves a session as a real Google sign-in leaves it, and returns its id
     private String signIn(User user) {
-        return saveSession(sessionRepository, user);
-    }
-
-    private static <S extends Session> String saveSession(FindByIndexNameSessionRepository<S> repository, User user) {
-        LfaeUser principal = new LfaeUser(user.getId(), user.getRole());
-        S session = repository.createSession();
-        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
-                new SecurityContextImpl(new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "google")));
-        repository.save(session);
-        return session.getId();
+        return TestSessions.signIn(sessionRepository, user);
     }
 
     // CSRF as Angular does it: the XSRF-TOKEN cookie copied into a header. Spring Security's csrf()
@@ -202,9 +189,8 @@ class SessionIntegrationTest {
         return mockMvc.perform(get("/api/languages")).andReturn().getResponse().getCookie("XSRF-TOKEN");
     }
 
-    // Spring Session's cookie holds the session id in Base64
     private static Cookie cookie(String sessionId) {
-        return new Cookie("SESSION", Base64.getEncoder().encodeToString(sessionId.getBytes(StandardCharsets.UTF_8)));
+        return new Cookie("SESSION", TestSessions.cookieValue(sessionId));
     }
 
     private void startedAgo(String sessionId, Duration age) {
