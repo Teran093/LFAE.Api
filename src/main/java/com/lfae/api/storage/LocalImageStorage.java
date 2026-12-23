@@ -1,8 +1,5 @@
 package com.lfae.api.storage;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -10,14 +7,13 @@ import java.nio.file.Path;
 
 /**
  * Keeps image files in a local folder (lfae.images.local-dir, ignored by git). Used until R2 exists;
- * LocalImagesConfig serves the folder at /images/ outside production.
+ * LocalImagesConfig serves the folder at /images/ outside production. Created by ImageStorageConfig.
  */
-@Component
 public class LocalImageStorage implements ImageStorage {
     private final Path root;
 
     // The folder is created by the first save, not here: a read-only disk must not stop the API starting
-    public LocalImageStorage(@Value("${lfae.images.local-dir}") String localDir) {
+    public LocalImageStorage(String localDir) {
         this.root = Path.of(localDir).toAbsolutePath().normalize();
     }
 

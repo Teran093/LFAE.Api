@@ -38,7 +38,10 @@ the browser downloads it straight from storage. In production that is R2 at
    [The rules](#the-rules). **All of them run before anything is saved**, so a refused upload leaves
    nothing behind.
 5. **The file is saved** in storage under a key the API makes up: `churches/<random uuid>.webp`.
-6. **The rows are saved** (`images`, `image_translations`, `church_images`), the church's
+   It goes before any change in the database: if storage refuses it (`503` in production until R2),
+   nothing has changed, not even the old cover.
+6. **The rows are saved** (an old cover's rows are deleted first; then `images`,
+   `image_translations`, `church_images`), the church's
    `updated_at` moves, and one "edited the church" line goes to the activity log, all in one
    transaction.
 7. If the transaction fails after step 5, the file is deleted again, so no file is left without a
@@ -110,11 +113,23 @@ void save(String key, byte[] content, String contentType);
 void delete(String key);
 ```
 
-Today the only implementation is
-[`LocalImageStorage`](../src/main/java/com/lfae/api/storage/LocalImageStorage.java), which writes to a
-folder on your machine. When the ministry's Cloudflare account exists (phase B), an R2
-implementation replaces it, and no other class changes, because they only know the interface. This is
-the main reason for interfaces in Spring: services depend on _what_ is done, not _how_.
+Today there are two implementations, and `lfae.images.storage` picks one when the API starts
+([`ImageStorageConfig`](../src/main/java/com/lfae/api/config/ImageStorageConfig.java)):
+
+- `local`: [`LocalImageStorage`](../src/main/java/com/lfae/api/storage/LocalImageStorage.java) writes
+  to a folder on your machine. Used in development and tests.
+- `none`: [`UnavailableImageStorage`](../src/main/java/com/lfae/api/storage/UnavailableImageStorage.java)
+  refuses every upload with `503 IMAGE_STORAGE_UNAVAILABLE`. Used in production until R2 exists.
+  Cloud Run throws the container's disk away on every restart, so a local folder there would accept a
+  photo and lose it hours later; a clear refusal is better. Deleting does nothing (nothing was ever
+  saved), so deleting a church for good still works.
+
+When the ministry's Cloudflare account exists (phase B), an R2 implementation becomes a third value,
+and no other class changes, because they only know the interface. This is the main reason for
+interfaces in Spring: services depend on _what_ is done, not _how_.
+
+The choice is a plain `switch` in a `@Bean` method, not `@ConditionalOnProperty`: the native image
+fixes conditions when it is built, and production's value only arrives when it starts.
 
 ### The keys
 
@@ -129,6 +144,7 @@ the main reason for interfaces in Spring: services depend on _what_ is done, not
 
 | Setting                   | Locally                           | In tests             | In production        |
 | ------------------------- | --------------------------------- | -------------------- | -------------------- |
+| `lfae.images.storage`     | `local`                           | `local`              | `none` until R2      |
 | `lfae.images.local-dir`   | `storage/images` (ignored by git) | `target/test-images` | unused (R2, phase B) |
 | `lfae.images.serve-local` | `true`                            | `true`               | `false`              |
 | `lfae.images.base-url`    | `http://localhost:8080/images/`   | the same             | R2's address         |
@@ -268,9 +284,53 @@ Most tests run inside a transaction that is rolled back at the end, so they neve
 is why the last one exists: it starts Tomcat on a random port, signs in with a real session, and
 checks the files on disk after each request has committed.
 
-## Trying it locally
+## Uploading a photo locally
 
-Run the API (`./mvnw spring-boot:run`). An uploaded photo appears
-in `storage/images/churches/` and opens at `http://localhost:8080/images/churches/<uuid>.webp`.
-Deleting that folder deletes the local photos but not their rows: start from an empty database if
-you do.
+Locally everything works end to end, with a folder on your disk playing R2's part.
+
+### What happens
+
+1. **The file** is saved in `storage/images/churches/<uuid>.webp`, inside the API's folder
+   (`LFAE_IMAGES_LOCAL_DIR`, ignored by git). The first upload creates the folder.
+2. **The row** goes to your development database, `lfae`. The tests use `lfae_test`, so the two
+   never mix.
+3. **The URL** in the JSON is `http://localhost:8080/images/churches/<uuid>.webp`
+   (`LFAE_IMAGES_BASE_URL` + the key), and the API serves the folder there.
+4. **With the client on `localhost:4200`:** its dev proxy only forwards `/api/**`, but that doesn't
+   matter. The photo's URL is absolute, so the browser asks port 8080 for it directly, and an
+   `<img>` needs no CORS.
+5. **Deleting** a photo, replacing the cover or deleting the church for good removes the file from
+   the disk after the commit, exactly as it will with R2.
+
+### Worth knowing
+
+- **The files survive restarts**, because they are on your disk. In production the container's disk
+  is thrown away on every restart, which is why production needs R2.
+- **Emptying the database** (for example, deleting the Docker volume) leaves the files without rows.
+  Delete the `storage/` folder by hand. The reverse is also true: deleting the folder leaves rows
+  pointing to missing files, so start from an empty database if you do.
+- **The same URL always shows the same picture** (`immutable` cache). If a photo looks stale, the row
+  points to an old key; the browser isn't the problem.
+
+### Trying it without the client
+
+Until the dashboard has a churches page, upload with curl or Postman. You need:
+
+- the `SESSION` cookie of a signed-in session: sign in through the client
+  (`http://localhost:4200/dashboard/login`) and copy it from the browser's developer tools
+  (Application, Cookies). Cookies belong to the host, not the port, so it works on 8080 too;
+- the `XSRF-TOKEN` cookie, sent back in the `X-XSRF-TOKEN` header (any write needs it);
+- a WebP with no EXIF or XMP, at most 2 MB and 1920 px wide for a cover (1200 px for the gallery).
+  Chrome's "Save image as" on a WebP, or `cwebp -metadata none`, gives one;
+- the church's id, from `GET /api/dashboard/churches`.
+
+```bash
+curl -i http://localhost:8080/api/dashboard/churches/<church-id>/images \
+  -b "SESSION=<session>; XSRF-TOKEN=<token>" -H "X-XSRF-TOKEN: <token>" \
+  -F "file=@photo.webp;type=image/webp" \
+  -F 'data={"kind":"cover","translations":[{"languageCode":"en","altText":"The church hall"}]};type=application/json'
+```
+
+A `201` answer has the photo's `url`: open it in the browser. A `400` names the rule it broke
+(`IMAGE_HAS_METADATA`, `IMAGE_TOO_WIDE`…), and a `403` usually means the XSRF token is missing or
+stale.

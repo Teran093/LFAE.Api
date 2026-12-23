@@ -135,6 +135,11 @@ public class ChurchImageService {
             position = nextGalleryPosition(churchId);
         }
 
+        // The API makes the key: never the uploaded file's name (see docs/images.md). The file goes
+        // first: if storage refuses it (503 in production until R2), nothing else has changed yet
+        String key = "churches/" + UUID.randomUUID() + ".webp";
+        imageFiles.saveInTransaction(key, file, Image.WEBP);
+
         Instant now = clock.instant();
         if (oldCover.isPresent()) {
             remove(oldCover.get());
@@ -142,9 +147,6 @@ public class ChurchImageService {
             churchImageRepository.flush();
         }
 
-        // The API makes the key: never the uploaded file's name (see docs/images.md)
-        String key = "churches/" + UUID.randomUUID() + ".webp";
-        imageFiles.saveInTransaction(key, file, Image.WEBP);
         Image image = new Image(key, Image.WEBP, info.width(), info.height(), file.length, actorId, now);
         applyTexts(image, texts);
         imageRepository.save(image);

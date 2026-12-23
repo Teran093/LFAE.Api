@@ -9,7 +9,7 @@
 
 - **`dev-churches`: parts 1–8 are done** (churches, contacts with consent, meetings and the meeting
   types catalog, the trash and its 90-day purge, the images, tested through HTTP); **part 9 is next**
-  (review, native smoke check, docs, the PR). 473 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  (review, native smoke check, docs, the PR): the plan is in [Part 9, in pieces](#part-9-in-pieces). 478 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
   [Part 8](#part-8-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
@@ -804,6 +804,40 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
   `lfae_test` only. No reactive classes in tests: `MultipartBodyBuilder` needs them.
 - **For the client's adaptation:** the new codes in `ERROR_I18N_KEYS`; the church form shows `cover`
   and `gallery`; photo changes read as "edited the church" in the activity log (no new labels).
+
+### Part 9, in pieces
+
+Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first three bullets below).
+
+| Piece | What                                                                                                                       | State   |
+| ----- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Review  |
+| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Pending |
+| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, upload 401, purge with photos | Pending |
+| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Pending |
+| 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Pending |
+
+- **No uploads in production until R2** (Isaac, 2026-12-23): `LocalImageStorage` would write to the
+  container's disk, which Cloud Run throws away, so photos would "upload" and then vanish. A clear
+  `503` is better. Chosen in a `@Bean` method, not `@ConditionalOnProperty` (native image).
+- **Dashboard endpoints in the native image** (Isaac, 2026-12-23): the smoke check can't sign in
+  with Google, so a JVM test checks the hints instead of faking a session in the script.
+- **LFAE.Docs** (Isaac, 2026-12-23): only the developers page now; the dashboard's how-to pages wait
+  for the client's churches page.
+- `docs/images.md` explains uploading a photo locally (what happens, curl), at Isaac's request.
+
+**Taken while writing 9.1:**
+
+- `ImageStorageConfig` creates the storage from `lfae.images.storage`: `local` (`LocalImageStorage`,
+  no longer a `@Component`) or `none` (`UnavailableImageStorage`, production); anything else stops the
+  start. `none` refuses `save` with `ServiceUnavailableException` (a new `AppException`, 503) and
+  ignores `delete`, so a purge still works. `LocalImagesConfig` refuses to start when it should serve
+  a folder that isn't local.
+- **The upload saves the file before its first database change** (it used to come after removing the
+  old cover): a refusal from storage changes nothing. A rollback still deletes the file.
+- Tests: `ImageStorageConfigTest` and `ImageStorageUnavailableTest` (production's two settings: the
+  `503` keeps the old cover, and `/images/` is a `404`).
+- **For the client:** `IMAGE_STORAGE_UNAVAILABLE` in `ERROR_I18N_KEYS` ("Photos can't be uploaded yet").
 
 ### Notes for the later parts
 
