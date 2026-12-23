@@ -654,8 +654,8 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 | Piece | What                                                                                              | State   |
 | ----- | ------------------------------------------------------------------------------------------------- | ------- |
 | 7.1   | The trash list                                                                                    | Done    |
-| 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                      | Next    |
-| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Pending |
+| 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                      | Done    |
+| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Next    |
 | 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Pending |
 
 - **The API sends `purgeAt`** (`deletedAt` + 90 days), not the days left: the dashboard counts them, so
@@ -671,6 +671,18 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
   consents ended longer ago than `lfae.consents.keep-for`: **2 years for now**, like the activity log,
   until whoever handles data protection answers. Space isn't the reason (a few hundred bytes each):
   not keeping personal data longer than needed is.
+
+**Taken while writing 7.2:**
+
+- `V4_4`: `church_name` and `ended_at`; `fk_consents_church` is `ON DELETE SET NULL`; a consent without a
+  church must have ended, and a withdrawn one too. It fills `ended_at` for older rows (withdrawn: then;
+  replaced: when the next one was recorded). That backfill has only run on empty tables.
+- `ChurchTrashService.purge(actorId, church)` ends and names the consents, flushes, then deletes the
+  church; the housekeeping (7.3) calls it with no user. `Consent.keepAfterChurchPurge` also drops the
+  in-memory link to the church: Hibernate refuses to save an entity pointing to a deleted one.
+- Restoring or purging a church outside the trash is a `404`.
+- **Until part 8, purging a church with photos is a `409` `DATA_INTEGRITY_VIOLATION`** (`church_images`
+  is `RESTRICT`). No church has photos yet; part 8 deletes them in the purge.
 
 ### Notes for the later parts
 

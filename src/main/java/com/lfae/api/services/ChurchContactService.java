@@ -86,6 +86,11 @@ public class ChurchContactService {
         church.setContact(sent.name(), sent.email(), sent.phone());
         NewConsentRequest consent = sent.newConsent();
         if (consent != null) {
+            // The current one stops counting now, so the housekeeping can delete it in time
+            Optional<Consent> current = currentConsent(church);
+            if (current.isPresent()) {
+                current.get().end(now);
+            }
             consentRepository.save(
                     Consent.forChurchContact(church, consent.givenAt(), consent.note(), actorId, now));
         }

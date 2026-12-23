@@ -8,8 +8,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * A person's permission to publish their data, recorded by a dashboard user. Never edited: a new
- * email or phone adds a new consent, and removing the contact withdraws the current one.
+ * A person's permission to publish their data, recorded by a dashboard user. Its date, note and
+ * church never change: a new email or phone adds a new consent and ends the old one; removing the
+ * contact withdraws it. It outlives its church as proof, until the housekeeping deletes it.
  */
 @Entity
 @Table(name = "consents")
@@ -43,6 +44,12 @@ public class Consent {
 
     @Column(name = "withdrawn_by")
     private UUID withdrawnBy;
+
+    @Column(name = "ended_at")
+    private Instant endedAt;
+
+    @Column(name = "church_name", length = 150)
+    private String churchName;
 
     protected Consent() {
     }
@@ -102,9 +109,42 @@ public class Consent {
         return withdrawnAt != null;
     }
 
+    public Instant getEndedAt() {
+        return endedAt;
+    }
+
+    /** The church's name, copied when it was deleted for good; null while the church exists. */
+    public String getChurchName() {
+        return churchName;
+    }
+
+    public boolean hasEnded() {
+        return endedAt != null;
+    }
+
     /** The contact stopped being published. The row stays, as a record of when it was allowed. */
     public void withdraw(UUID userId, Instant now) {
         this.withdrawnAt = now;
         this.withdrawnBy = Objects.requireNonNull(userId, "Who withdrew the consent");
+        this.endedAt = now;
+    }
+
+    /** A newer consent replaced this one (a new email or phone): nobody withdrew it, it just stopped counting. */
+    public void end(Instant now) {
+        if (endedAt == null) {
+            this.endedAt = now;
+        }
+    }
+
+    /**
+     * Its church is about to be deleted for good: keep its name, since the table then empties church_id,
+     * and end it if it hadn't ended already.
+     */
+    public void keepAfterChurchPurge(String churchName, Instant now) {
+        this.churchName = Objects.requireNonNull(churchName, "The church's name");
+        end(now);
+        // Only in memory (church_id isn't updatable): Hibernate refuses to save an entity pointing to a
+        // deleted one, and the table's ON DELETE SET NULL empties the column itself
+        this.church = null;
     }
 }

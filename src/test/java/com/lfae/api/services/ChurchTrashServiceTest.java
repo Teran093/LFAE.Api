@@ -1,15 +1,24 @@
 package com.lfae.api.services;
 
-import com.lfae.api.config.ClockConfig;
 import com.lfae.api.models.dto.TrashedChurchResponse;
+import com.lfae.api.exceptions.ResourceNotFoundException;
+import com.lfae.api.models.entities.ActivityAction;
+import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.ChurchMeeting;
 import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.ChurchType;
+import com.lfae.api.models.entities.Consent;
 import com.lfae.api.models.entities.Country;
 import com.lfae.api.models.entities.Language;
+import com.lfae.api.models.entities.MeetingType;
+import com.lfae.api.models.entities.MeetingTypeTranslation;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.models.entities.User;
+import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.MeetingTypeRepository;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -18,22 +27,39 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The churches' trash as owners see it. */
+/** The churches' trash: the list, restoring and deleting for good, with their activity lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ChurchTrashService.class, CountryNameService.class, DisplayLanguageResolver.class, ClockConfig.class})
+@Import({ChurchTrashService.class, CountryNameService.class, DisplayLanguageResolver.class})
 class ChurchTrashServiceTest {
 
     private static final Instant CREATED = Instant.parse("2026-11-01T10:00:00Z");
+    private static final Instant TRASHED = Instant.parse("2026-12-01T10:00:00Z");
+    private static final Instant NOW = Instant.parse("2026-12-23T10:00:00Z");
+
+    @TestConfiguration
+    static class FixedClock {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(NOW, ZoneOffset.UTC);
+        }
+    }
 
     @Autowired
     private ChurchTrashService service;
@@ -43,6 +69,15 @@ class ChurchTrashServiceTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private ConsentRepository consentRepository;
+
+    @Autowired
+    private MeetingTypeRepository meetingTypeRepository;
+
+    @Autowired
+    private ActivityLogRepository activityLogRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -85,6 +120,79 @@ class ChurchTrashServiceTest {
         forget();
 
         assertThat(service.findAll("en")).isEmpty();
+    }
+
+    @Test
+    void restoringPutsTheChurchBackAsItWas() {
+        UUID id = church("lisboa", "PT", "Church in Lisbon", TRASHED);
+        forget();
+
+        service.restore(editor.getId(), id);
+        forget();
+
+        Church restored = churchRepository.findById(id).orElseThrow();
+        assertThat(restored.isInTrash()).isFalse();
+        assertThat(restored.getDeletedBy()).isNull();
+        assertThat(restored.getSlug()).isEqualTo("lisboa");
+        // Restoring isn't editing
+        assertThat(restored.getUpdatedAt()).isEqualTo(CREATED);
+        assertOneLine(ActivityAction.RESTORE, id, "Church in Lisbon");
+    }
+
+    @Test
+    void deletingForGoodKeepsTheConsentsWithTheChurchsName() {
+        UUID id = church("lisboa", "PT", "Church in Lisbon", TRASHED);
+        Church church = churchRepository.findById(id).orElseThrow();
+        church.getMeetings().add(new ChurchMeeting(church, meetingType(), DayOfWeek.SUNDAY, LocalTime.of(10, 30)));
+        consentRepository.save(Consent.forChurchContact(church, LocalDate.of(2026, 11, 1), "Signed form", editor.getId(), CREATED));
+        Consent withdrawn = Consent.forChurchContact(church, LocalDate.of(2026, 10, 1), "Old form", editor.getId(), CREATED.minusSeconds(60));
+        withdrawn.withdraw(editor.getId(), CREATED);
+        consentRepository.save(withdrawn);
+        forget();
+
+        service.purge(editor.getId(), id);
+        forget();
+
+        assertThat(churchRepository.findById(id)).isEmpty();
+        List<Consent> kept = consentRepository.findAll();
+        assertThat(kept).hasSize(2).allSatisfy(consent -> {
+            assertThat(consent.getChurch()).isNull();
+            assertThat(consent.getChurchName()).isEqualTo("Church in Lisbon");
+        });
+        // The current one ends now; the withdrawn one keeps the date it ended
+        assertThat(kept).extracting(Consent::getEndedAt).containsExactlyInAnyOrder(NOW, CREATED);
+        assertOneLine(ActivityAction.PURGE, id, "Church in Lisbon");
+    }
+
+    @Test
+    void onlyAChurchInTheTrashCanBeRestoredOrDeletedForGood() {
+        UUID id = church("lisboa", "PT", "Church in Lisbon", null);
+        forget();
+
+        assertThatThrownBy(() -> service.restore(editor.getId(), id)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.purge(editor.getId(), id)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.purge(editor.getId(), UUID.randomUUID())).isInstanceOf(ResourceNotFoundException.class);
+
+        assertThat(churchRepository.findById(id)).isPresent();
+        assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    private MeetingType meetingType() {
+        MeetingType type = new MeetingType();
+        type.getTranslations().add(new MeetingTypeTranslation(type, entityManager.getReference(Language.class, "en"), "Sunday service"));
+        return meetingTypeRepository.save(type);
+    }
+
+    private void assertOneLine(ActivityAction action, UUID churchId, String churchName) {
+        List<ActivityLog> lines = activityLogRepository.findAll();
+        assertThat(lines).hasSize(1);
+        ActivityLog line = lines.getFirst();
+        assertThat(line.getAction()).isEqualTo(action);
+        assertThat(line.getUserId()).isEqualTo(editor.getId());
+        assertThat(line.getTargetType()).isEqualTo("church");
+        assertThat(line.getTargetId()).isEqualTo(churchId.toString());
+        assertThat(line.getTargetName()).isEqualTo(churchName);
+        assertThat(line.getOccurredAt()).isEqualTo(NOW);
     }
 
     // trashedAt null keeps it out of the trash

@@ -125,8 +125,10 @@ class ChurchContactServiceTest {
         save(id, "Ana", EMAIL, PHONE, CONSENT);
 
         assertContact(id, "Ana", EMAIL, PHONE);
-        // The old consent stays as it was: only the newest counts
         assertThat(consents()).extracting(Consent::getNote).containsExactly("First consent", "Signed form");
+        // The old one ended now, without being withdrawn: nobody withdrew it
+        assertThat(consents().getFirst().getEndedAt()).isEqualTo(NOW);
+        assertThat(consents().getLast().hasEnded()).isFalse();
         assertThat(consents()).noneMatch(Consent::isWithdrawn);
     }
 
@@ -164,6 +166,7 @@ class ChurchContactServiceTest {
         assertThat(consents()).singleElement().satisfies(consent -> {
             assertThat(consent.getWithdrawnAt()).isEqualTo(NOW);
             assertThat(consent.getWithdrawnBy()).isEqualTo(editorId);
+            assertThat(consent.getEndedAt()).isEqualTo(NOW);
         });
         // The log says the church was edited, never whose contact it was
         assertThat(activityLogRepository.findAll()).singleElement()

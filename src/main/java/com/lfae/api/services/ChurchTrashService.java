@@ -1,15 +1,21 @@
 package com.lfae.api.services;
 
+import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.TrashedChurchResponse;
+import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.ChurchTranslation;
+import com.lfae.api.models.entities.Consent;
 import com.lfae.api.models.entities.User;
+import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.repositories.ConsentRepository;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.utils.Translations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,15 +39,24 @@ public class ChurchTrashService {
     private final UserRepository userRepository;
     private final CountryNameService countryNameService;
     private final DisplayLanguageResolver displayLanguageResolver;
+    private final ConsentRepository consentRepository;
+    private final ActivityLogRepository activityLogRepository;
+    private final Clock clock;
 
     public ChurchTrashService(ChurchRepository churchRepository,
                               UserRepository userRepository,
                               CountryNameService countryNameService,
-                              DisplayLanguageResolver displayLanguageResolver) {
+                              DisplayLanguageResolver displayLanguageResolver,
+                              ConsentRepository consentRepository,
+                              ActivityLogRepository activityLogRepository,
+                              Clock clock) {
         this.churchRepository = churchRepository;
         this.userRepository = userRepository;
         this.countryNameService = countryNameService;
         this.displayLanguageResolver = displayLanguageResolver;
+        this.consentRepository = consentRepository;
+        this.activityLogRepository = activityLogRepository;
+        this.clock = clock;
     }
 
     /**
@@ -74,6 +89,48 @@ public class ChurchTrashService {
         }
         result.sort(Comparator.comparing(TrashedChurchResponse::purgeAt));
         return result;
+    }
+
+    /** Puts the church back on the website as it was; it kept its slug, so it never clashes. */
+    @Transactional
+    public void restore(UUID actorId, UUID id) {
+        Church church = findInTrash(id);
+        church.restore();
+        String name = church.nameOrCity(displayLanguageResolver.defaultCode());
+        activityLogRepository.save(ActivityLog.churchRestored(actorId, id, name, clock.instant()));
+    }
+
+    /** Deletes a church in the trash for good, by an owner. Its consents stay, as proof. */
+    @Transactional
+    public void purge(UUID actorId, UUID id) {
+        purge(actorId, findInTrash(id));
+    }
+
+    /**
+     * Deletes the church with its texts and meetings; its consents keep its name and end. Also used by
+     * the housekeeping, with a null actorId.
+     */
+    @Transactional
+    public void purge(UUID actorId, Church church) {
+        UUID id = church.getId();
+        String name = church.nameOrCity(displayLanguageResolver.defaultCode());
+        Instant now = clock.instant();
+
+        for (Consent consent : consentRepository.findByChurch_Id(id)) {
+            consent.keepAfterChurchPurge(name, now);
+        }
+        // The consents must be saved before the church goes: the table then empties their church_id
+        consentRepository.flush();
+
+        churchRepository.delete(church);
+        activityLogRepository.save(ActivityLog.churchPurged(actorId, id, name, now));
+    }
+
+    // A church outside the trash isn't found here: it must be trashed first
+    private Church findInTrash(UUID id) {
+        return churchRepository.findById(id)
+                .filter(Church::isInTrash)
+                .orElseThrow(() -> new ResourceNotFoundException("Church in the trash", id));
     }
 
     /** When the housekeeping deletes this church for good. */

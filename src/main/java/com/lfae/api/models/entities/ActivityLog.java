@@ -155,6 +155,16 @@ public class ActivityLog {
         return new ActivityLog(now, actorId, null, action, null, TARGET_MEETING_TYPE, typeId.toString(), typeName);
     }
 
+    /** A church came back from the trash, as it was. */
+    public static ActivityLog churchRestored(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.RESTORE, churchId, churchName, now);
+    }
+
+    /** A church was deleted for good. {@code actorId} is {@code null} when the housekeeping did it after 90 days. */
+    public static ActivityLog churchPurged(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.PURGE, churchId, churchName, now);
+    }
+
     private static ActivityLog onChurch(UUID actorId, ActivityAction action, UUID churchId, String churchName, Instant now) {
         return new ActivityLog(now, actorId, null, action, null, TARGET_CHURCH, churchId.toString(), churchName);
     }
