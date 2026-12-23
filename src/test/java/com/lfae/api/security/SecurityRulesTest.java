@@ -101,6 +101,12 @@ class SecurityRulesTest {
             new Endpoint("POST", "/api/dashboard/churches", Access.OWNER_OR_EDITOR),
             new Endpoint("PUT", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
             new Endpoint("DELETE", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
+            new Endpoint("GET", "/api/dashboard/meeting-types", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/meeting-types/{id}", Access.SIGNED_IN),
+            new Endpoint("POST", "/api/dashboard/meeting-types", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/meeting-types/{id}", Access.OWNER),
+            new Endpoint("POST", "/api/dashboard/meeting-types/{id}/replace", Access.OWNER),
+            new Endpoint("DELETE", "/api/dashboard/meeting-types/{id}", Access.OWNER),
             new Endpoint("GET", "/api/dashboard/activity", Access.OWNER),
             // Open to all, but it checks its own token: tested on its own below
             new Endpoint("POST", HOUSEKEEPING, Access.PUBLIC),

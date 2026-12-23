@@ -77,6 +77,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/dashboard/churches").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
+                // Meeting types: everyone signed in reads them, owners and editors add them, only owners
+                // rename, replace or delete them
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/meeting-types", "/api/dashboard/meeting-types/*").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/meeting-types").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/meeting-types/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/meeting-types/*/replace").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/meeting-types/*").hasRole("OWNER")
                 // Activity log: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/activity").hasRole("OWNER")
                 // Weekly housekeeping: called by a GitHub Action, it checks its own token

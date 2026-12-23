@@ -5,11 +5,12 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-22)
+## Where we left off (2026-12-23)
 
-- **`dev-churches`: parts 1–5 are done** (churches and their contacts with consent, tested through
-  HTTP); **part 6, meetings and the meeting types catalog, has started**: the plan is in
-  [Part 6, in pieces](#part-6-in-pieces).
+- **`dev-churches`: parts 1–6 are done** (churches, contacts with consent, meetings and the meeting
+  types catalog, tested through HTTP); **part 7, the trash, is next**: its plan needs Isaac's OK before
+  any code. 379 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -261,7 +262,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 3    | Public endpoints: `GET /api/churches` (country filter, language) and `GET /api/churches/{slug}`                                          | What the website shows: no trashed churches, contact or `null`, meetings, cover       | Done (3.4)       |
 | 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Done             |
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Done             |
-| 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Pending          |
+| 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Done             |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending          |
 | 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending          |
 | 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending          |
@@ -604,7 +605,7 @@ its name from the catalog.
 | 6.2   | Catalog: list, read, create, edit                                      | Done    |
 | 6.3   | Catalog: replace and delete                                            | Done    |
 | 6.4   | Meetings in the church form                                            | Done    |
-| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Next    |
+| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Done    |
 
 - **Editors create types with their translations** (Isaac, 2026-12-22), e.g. from the church form's
   dropdown, but only owners rename, replace or delete them.
