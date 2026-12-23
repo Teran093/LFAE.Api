@@ -31,7 +31,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -220,19 +219,8 @@ public class DashboardChurchService {
 
     // Language code -> its texts, without the languages the form left empty
     private static Map<String, ChurchTranslationRequest> textsByLanguage(ChurchRequest request) {
-        Map<String, ChurchTranslationRequest> texts = new LinkedHashMap<>();
-        for (ChurchTranslationRequest translation : request.translations()) {
-            if (translation.isEmpty()) {
-                continue;
-            }
-            String code = translation.languageCode();
-            if (texts.containsKey(code)) {
-                throw new BusinessValidationException(
-                        "The language '" + code + "' is sent twice", "DUPLICATE_LANGUAGE");
-            }
-            texts.put(code, translation);
-        }
-        return texts;
+        return Translations.sentByLanguage(request.translations(), ChurchTranslationRequest::languageCode,
+                ChurchTranslationRequest::isEmpty);
     }
 
     // The name every other language falls back to, also used in the activity log

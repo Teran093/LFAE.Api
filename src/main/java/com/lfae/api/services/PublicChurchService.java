@@ -17,8 +17,8 @@ import com.lfae.api.models.entities.ImageTranslation;
 import com.lfae.api.models.entities.MeetingTypeTranslation;
 import com.lfae.api.repositories.ChurchImageRepository;
 import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.storage.ImageUrls;
 import com.lfae.api.utils.Translations;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,18 +45,18 @@ public class PublicChurchService {
     private final ChurchImageRepository churchImageRepository;
     private final CountryNameService countryNameService;
     private final DisplayLanguageResolver displayLanguageResolver;
-    private final String imagesBaseUrl;
+    private final ImageUrls imageUrls;
 
     public PublicChurchService(ChurchRepository churchRepository,
                                ChurchImageRepository churchImageRepository,
                                CountryNameService countryNameService,
                                DisplayLanguageResolver displayLanguageResolver,
-                               @Value("${lfae.images.base-url}") String imagesBaseUrl) {
+                               ImageUrls imageUrls) {
         this.churchRepository = churchRepository;
         this.churchImageRepository = churchImageRepository;
         this.countryNameService = countryNameService;
         this.displayLanguageResolver = displayLanguageResolver;
-        this.imagesBaseUrl = withTrailingSlash(imagesBaseUrl);
+        this.imageUrls = imageUrls;
     }
 
     /**
@@ -193,7 +193,7 @@ public class PublicChurchService {
     private ImageResponse toImage(Image image, String language, String fallback) {
         String alt = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getAltText);
         String caption = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getCaption);
-        String url = imagesBaseUrl + image.getStorageKey();
+        String url = imageUrls.of(image.getStorageKey());
         return new ImageResponse(url, image.getWidth(), image.getHeight(), alt, caption);
     }
 
@@ -224,12 +224,5 @@ public class PublicChurchService {
             }
         }
         return result;
-    }
-
-    private static String withTrailingSlash(String url) {
-        if (url.endsWith("/")) {
-            return url;
-        }
-        return url + "/";
     }
 }

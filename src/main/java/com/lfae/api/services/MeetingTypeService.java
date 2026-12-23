@@ -211,17 +211,11 @@ public class MeetingTypeService {
 
     // Language code -> name, without the languages the form left empty
     private static Map<String, String> namesByLanguage(MeetingTypeRequest request) {
+        Map<String, MeetingTypeTranslationRequest> sent = Translations.sentByLanguage(request.translations(),
+                MeetingTypeTranslationRequest::languageCode, translation -> translation.name() == null);
         Map<String, String> names = new LinkedHashMap<>();
-        for (MeetingTypeTranslationRequest translation : request.translations()) {
-            if (translation.name() == null) {
-                continue;
-            }
-            String code = translation.languageCode();
-            if (names.containsKey(code)) {
-                throw new BusinessValidationException(
-                        "The language '" + code + "' is sent twice", "DUPLICATE_LANGUAGE");
-            }
-            names.put(code, translation.name());
+        for (Map.Entry<String, MeetingTypeTranslationRequest> entry : sent.entrySet()) {
+            names.put(entry.getKey(), entry.getValue().name());
         }
         return names;
     }

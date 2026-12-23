@@ -23,6 +23,7 @@ import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ImageRepository;
 import com.lfae.api.repositories.MeetingTypeRepository;
 import com.lfae.api.repositories.UserRepository;
+import com.lfae.api.storage.ImageUrls;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PublicChurchService.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({PublicChurchService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageUrls.class})
 @TestPropertySource(properties = "lfae.images.base-url=https://images.example.org")
 class PublicChurchServiceTest {
 

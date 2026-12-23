@@ -1,13 +1,20 @@
 package com.lfae.api.utils;
 
+import com.lfae.api.exceptions.BusinessValidationException;
 import com.lfae.api.models.entities.Translation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
-/** Picks a text from a resource's translations, falling back to another language when it's missing. */
+/**
+ * Helpers for translated texts: picking a stored text, falling back to another language when it's
+ * missing, and reading the texts a form sends.
+ */
 public final class Translations {
 
     private Translations() {
@@ -40,6 +47,30 @@ public final class Translations {
         Comparator<T> byCode = Comparator.comparing(translation -> translation.getLanguage().getCode());
         sorted.sort(defaultFirst.thenComparing(byCode));
         return sorted;
+    }
+
+    /**
+     * A form's texts by language code, in the order sent, without the languages it left empty. A
+     * language sent twice is a 400 DUPLICATE_LANGUAGE.
+     *
+     * @param languageCode reads an entry's language, e.g. ChurchTranslationRequest::languageCode
+     * @param isEmpty      true when the form left every text of that entry empty
+     */
+    public static <R> Map<String, R> sentByLanguage(List<R> sent, Function<R, String> languageCode,
+                                                    Predicate<R> isEmpty) {
+        Map<String, R> texts = new LinkedHashMap<>();
+        for (R translation : sent) {
+            if (isEmpty.test(translation)) {
+                continue;
+            }
+            String code = languageCode.apply(translation);
+            if (texts.containsKey(code)) {
+                throw new BusinessValidationException(
+                        "The language '" + code + "' is sent twice", "DUPLICATE_LANGUAGE");
+            }
+            texts.put(code, translation);
+        }
+        return texts;
     }
 
     /** The text in `lang` only, null if that translation is missing or leaves it empty. */
