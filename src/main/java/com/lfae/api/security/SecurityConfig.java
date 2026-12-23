@@ -70,6 +70,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,
                         "/api/dashboard/users/*/sessions/revoke",
                         "/api/dashboard/users/*/google/unlink").hasRole("OWNER")
+                // The churches' trash: owners only. Before churches/*, which would let everyone read it
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/churches/trash").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/churches/trash/*/restore").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/trash/*").hasRole("OWNER")
                 // Dashboard churches: everyone signed in reads them, owners and editors write.
                 // The slug suggestion goes first: churches/* would open it to contributors too
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/churches/slug-suggestion").hasAnyRole("OWNER", "EDITOR")

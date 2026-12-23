@@ -7,9 +7,10 @@
 
 ## Where we left off (2026-12-23)
 
-- **`dev-churches`: parts 1–6 are done** (churches, contacts with consent, meetings and the meeting
-  types catalog, tested through HTTP); **part 7, the trash, has started**: the plan is in [Part 7, in pieces](#part-7-in-pieces). 379 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
-  [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces).
+- **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
+  types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, is
+  next**. 402 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -262,7 +263,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 4    | Dashboard: create, edit, move to the trash; slug suggestion and duplicates; `activity_log` lines                                         | Owners and editors manage churches; contributors only read them                       | Done             |
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Done             |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Done             |
-| 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Pending          |
+| 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Done             |
 | 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending          |
 | 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending          |
 
@@ -656,7 +657,7 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 | 7.1   | The trash list                                                                                    | Done    |
 | 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                      | Done    |
 | 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Done    |
-| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Next    |
+| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Done    |
 
 - **The API sends `purgeAt`** (`deletedAt` + 90 days), not the days left: the dashboard counts them, so
   an open page never shows a stale number. The list is sorted by it, the next to go first.
@@ -690,6 +691,14 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
   `PURGE` line each, no user) and consents ended before `now - lfae.consents.keep-for` (`P2Y`, the
   ISO format, in `application.properties`). The result adds `churchesPurged` and `consentsDeleted`.
 - Churches go first: a purged church's consents end at that moment, so they wait their two years.
+
+**Taken while writing 7.4:**
+
+- `ChurchTrashController` answers `204` to restore and delete for good. Its three rules sit **before**
+  the dashboard's `churches/*` rules in `SecurityConfig`: the first match wins, and `GET churches/*`
+  is open to every signed-in user, so editors and contributors would have read the trash.
+- The HTTP tests go through the whole path as an owner: create with a contact, trash, list, restore;
+  delete for good and find the consent kept with the church's name; `404` outside the trash.
 
 ### Notes for the later parts
 
