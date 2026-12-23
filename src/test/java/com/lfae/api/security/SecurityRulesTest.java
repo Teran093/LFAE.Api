@@ -87,6 +87,7 @@ class SecurityRulesTest {
             new Endpoint("PUT", "/api/languages/{code}", Access.OWNER),
             new Endpoint("GET", "/api/churches", Access.PUBLIC),
             new Endpoint("GET", "/api/churches/{slug}", Access.PUBLIC),
+            new Endpoint("GET", "/images/churches/{id}.webp", Access.PUBLIC),
             new Endpoint("GET", "/api/me", Access.SIGNED_IN),
             new Endpoint("POST", "/api/me/sessions/revoke", Access.SIGNED_IN),
             new Endpoint("GET", "/api/dashboard/users", Access.OWNER),
@@ -196,6 +197,8 @@ class SecurityRulesTest {
                 .collect(Collectors.toSet());
         Set<String> inTable = ENDPOINTS.stream()
                 .filter(endpoint -> endpoint.access() != Access.NOBODY)
+                // /images/ is a folder of files (LocalImagesConfig), not a controller
+                .filter(endpoint -> endpoint.pattern().startsWith("/api/"))
                 .map(Endpoint::toString)
                 .collect(Collectors.toSet());
 

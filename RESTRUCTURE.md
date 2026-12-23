@@ -8,8 +8,8 @@
 ## Where we left off (2026-12-23)
 
 - **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
-  types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, is
-  next**. 402 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, has
+  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 413 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -264,7 +264,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Done             |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Done             |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Done             |
-| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Pending          |
+| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | In progress      |
 | 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending          |
 
 **Decided with Isaac (2026-12-14, before part 1).** Claude writes every part, a small piece at a
@@ -700,6 +700,47 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 - The HTTP tests go through the whole path as an owner: create with a contact, trash, list, restore;
   delete for good and find the consent kept with the church's name; `404` outside the trash.
 
+### Part 8, in pieces
+
+Agreed with Isaac on 2026-12-23. Owners and editors only (contributors add no photos); a church in
+the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
+
+| Route                     | What for                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `POST /images`            | Upload with its texts: the cover (replaces the old one) or a gallery photo (last) |
+| `PUT /images/{imageId}`   | Edit the alt text and caption in each language                                 |
+| `PUT /gallery`            | The new order: every gallery id, in order                                      |
+| `DELETE /images/{imageId}` | Delete it; the gallery closes the gap                                          |
+
+| Piece | What                                                                                                   | State   |
+| ----- | ------------------------------------------------------------------------------------------------------ | ------- |
+| 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Review  |
+| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Pending |
+| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required          | Pending |
+| 8.4   | Edit texts, reorder, delete; files deleted after the commit, and after a failed upload                 | Pending |
+| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Pending |
+| 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Pending |
+
+- **The photo and its texts come in one request** (Isaac, 2026-12-23): uploading first and writing
+  the alt text later could leave a photo without one, which the default-name rule forbids.
+- **Every photo change logs one `UPDATE` line on the church** (Isaac, 2026-12-23), so the client needs
+  no new words in `activity-labels.ts`.
+- The file's key is made by the API (`churches/<uuid>.webp`), never from the uploaded file's name.
+
+**Taken while writing 8.1:**
+
+- `LocalImageStorage` writes to `lfae.images.local-dir` (`storage/images`, ignored by git;
+  `target/test-images` in tests) through a temporary file, so a half-written photo is never served. A
+  key in use is refused, and a key that would leave the folder is an error. The folder is created by
+  the first save, so a read-only disk never stops the API starting.
+- `LocalImagesConfig` serves it at `/images/`, cached for a year (`immutable`), when
+  `lfae.images.serve-local` is true (false in `application-prod.properties`). It reads the flag at
+  startup instead of using `@ConditionalOnProperty`: the native image fixes conditions at build time.
+- `GET /images/**` is public; `SecurityRulesTest` has its row, left out of the "every controller
+  endpoint" check. Spring Security's `nosniff` header covers the files too.
+- **Production has no storage until phase B:** `LocalImageStorage` would write to the container's
+  disk, which Cloud Run throws away. The R2 implementation replaces it there.
+
 ### Notes for the later parts
 
 - **Images locally** (Claude, 2026-12-14, a medium decision): R2 doesn't exist yet, so part 8 writes
@@ -712,8 +753,8 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
   smoke check, and `NativeHintsTest` covers the session. The church entities are the first with
   lazy `@ManyToOne` and `@OneToMany` reads on a public endpoint: the smoke check must call
   `GET /api/churches` with data, not just an empty list.
-- **Part 9's docs:** `.env.example` gets `LFAE_IMAGES_BASE_URL` (optional, once part 8 decides the
-  local value); `CLAUDE.md` gets the churches endpoints and the `Translation` / `Translations` pattern
+- **Part 9's docs:** `.env.example` gets `LFAE_IMAGES_BASE_URL` and `LFAE_IMAGES_LOCAL_DIR` (both
+  optional; 8.1 set their local values); `CLAUDE.md` gets the churches endpoints and the `Translation` / `Translations` pattern
   for future translated resources (events).
 
 ## `dev-users` progress
