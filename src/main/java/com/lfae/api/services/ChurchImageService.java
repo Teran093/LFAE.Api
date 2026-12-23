@@ -4,6 +4,8 @@ import com.lfae.api.exceptions.BusinessValidationException;
 import com.lfae.api.exceptions.ConflictException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.DashboardImageResponse;
+import com.lfae.api.models.dto.GalleryOrderRequest;
+import com.lfae.api.models.dto.ImageTextsRequest;
 import com.lfae.api.models.dto.ImageTranslationRequest;
 import com.lfae.api.models.dto.ImageTranslationResponse;
 import com.lfae.api.models.dto.ImageUploadRequest;
@@ -30,9 +32,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -88,18 +94,11 @@ public class ChurchImageService {
      */
     @Transactional
     public DashboardImageResponse upload(UUID actorId, UUID churchId, ImageUploadRequest request, byte[] file) {
-        Church church = churchRepository.findByIdAndDeletedAtIsNull(churchId)
-                .orElseThrow(() -> new ResourceNotFoundException("Church", churchId));
+        Church church = findChurch(churchId);
         ImageKind kind = request.kind();
 
         // Every check runs before the first change, so a refused upload leaves nothing behind
-        Map<String, ImageTranslationRequest> texts = Translations.sentByLanguage(
-                request.translations(), ImageTranslationRequest::languageCode, ImageTranslationRequest::isEmpty);
-        requireDefaultAltText(texts);
-        if (kind == ImageKind.COVER) {
-            refuseCaptions(texts);
-        }
-        Map<String, Language> languages = Languages.findEach(languageRepository, texts.keySet());
+        CheckedTexts texts = checkTexts(request.translations(), kind);
         Webp.Info info = checkFile(file, kind);
 
         Optional<ChurchImage> oldCover = Optional.empty();
@@ -121,10 +120,7 @@ public class ChurchImageService {
         String key = "churches/" + UUID.randomUUID() + ".webp";
         imageFiles.saveInTransaction(key, file, Image.WEBP);
         Image image = new Image(key, Image.WEBP, info.width(), info.height(), file.length, actorId, now);
-        for (ImageTranslationRequest sent : texts.values()) {
-            Language language = languages.get(sent.languageCode());
-            image.getTranslations().add(new ImageTranslation(image, language, sent.altText(), sent.caption()));
-        }
+        applyTexts(image, texts);
         imageRepository.save(image);
         if (kind == ImageKind.COVER) {
             churchImageRepository.save(ChurchImage.cover(church, image));
@@ -132,11 +128,156 @@ public class ChurchImageService {
             churchImageRepository.save(ChurchImage.galleryPhoto(church, image, position));
         }
 
+        markEdited(actorId, church, now);
+        return toResponse(image);
+    }
+
+    /**
+     * Saves a photo's texts: the whole list, so a language left out is deleted. Saving them unchanged
+     * logs nothing.
+     */
+    @Transactional
+    public DashboardImageResponse updateTexts(UUID actorId, UUID churchId, UUID imageId, ImageTextsRequest request) {
+        Church church = findChurch(churchId);
+        ChurchImage link = findLink(church, imageId);
+        CheckedTexts texts = checkTexts(request.translations(), link.getKind());
+
+        Image image = link.getImage();
+        if (hasSameTexts(image, texts.byLanguage())) {
+            return toResponse(image);
+        }
+        applyTexts(image, texts);
+        markEdited(actorId, church, clock.instant());
+        return toResponse(image);
+    }
+
+    /**
+     * Puts the gallery in the order sent, which must list exactly its photos: if someone added or
+     * deleted one meanwhile, a 409 asks to reload. The same order logs nothing.
+     */
+    @Transactional
+    public List<DashboardImageResponse> reorderGallery(UUID actorId, UUID churchId, GalleryOrderRequest request) {
+        Church church = findChurch(churchId);
+        List<ChurchImage> gallery = churchImageRepository.findByChurch_IdAndKindOrderByPositionAsc(churchId, ImageKind.GALLERY);
+
+        Map<UUID, ChurchImage> byId = new HashMap<>();
+        for (ChurchImage photo : gallery) {
+            byId.put(photo.getImageId(), photo);
+        }
+        List<UUID> sent = request.imageIds();
+        Set<UUID> sentOnce = new HashSet<>(sent);
+        boolean sameList = sent.size() == gallery.size() && sentOnce.size() == sent.size() && byId.keySet().equals(sentOnce);
+        if (!sameList) {
+            throw new ConflictException("The gallery has changed: reload it and try again", "GALLERY_CHANGED");
+        }
+
+        List<ChurchImage> reordered = new ArrayList<>();
+        for (UUID id : sent) {
+            reordered.add(byId.get(id));
+        }
+        if (reordered.equals(gallery)) {
+            return toResponses(gallery);
+        }
+        // Two photos may hold the same position for a moment: the table checks positions at the commit
+        for (int position = 0; position < reordered.size(); position++) {
+            reordered.get(position).setPosition(position);
+        }
+        markEdited(actorId, church, clock.instant());
+        return toResponses(reordered);
+    }
+
+    /** Deletes a photo; its file goes after the commit. The gallery photos after it move up, leaving no gap. */
+    @Transactional
+    public void delete(UUID actorId, UUID churchId, UUID imageId) {
+        Church church = findChurch(churchId);
+        ChurchImage link = findLink(church, imageId);
+
+        if (link.getKind() == ImageKind.GALLERY) {
+            int removedPosition = link.getPosition();
+            for (ChurchImage photo : churchImageRepository.findByChurch_IdAndKindOrderByPositionAsc(churchId, ImageKind.GALLERY)) {
+                if (photo.getPosition() > removedPosition) {
+                    photo.setPosition(photo.getPosition() - 1);
+                }
+            }
+        }
+        remove(link);
+        markEdited(actorId, church, clock.instant());
+    }
+
+    private Church findChurch(UUID churchId) {
+        return churchRepository.findByIdAndDeletedAtIsNull(churchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Church", churchId));
+    }
+
+    // A photo of another church is "not found" too, so ids from one church never act on another
+    private ChurchImage findLink(Church church, UUID imageId) {
+        return churchImageRepository.findById(imageId)
+                .filter(link -> link.getChurch().getId().equals(church.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Image", imageId));
+    }
+
+    // Every photo change is an edit of the church: its date moves and one activity line is written
+    private void markEdited(UUID actorId, Church church, Instant now) {
         church.setUpdatedBy(actorId);
         church.setUpdatedAt(now);
         String name = church.nameOrCity(displayLanguageResolver.defaultCode());
-        activityLogRepository.save(ActivityLog.churchUpdated(actorId, churchId, name, now));
-        return toResponse(image);
+        activityLogRepository.save(ActivityLog.churchUpdated(actorId, church.getId(), name, now));
+    }
+
+    // The form's texts by language, and each language's row, checked before any change
+    private record CheckedTexts(Map<String, ImageTranslationRequest> byLanguage, Map<String, Language> languages) {
+    }
+
+    private CheckedTexts checkTexts(List<ImageTranslationRequest> translations, ImageKind kind) {
+        Map<String, ImageTranslationRequest> texts = Translations.sentByLanguage(
+                translations, ImageTranslationRequest::languageCode, ImageTranslationRequest::isEmpty);
+        requireDefaultAltText(texts);
+        if (kind == ImageKind.COVER) {
+            refuseCaptions(texts);
+        }
+        return new CheckedTexts(texts, Languages.findEach(languageRepository, texts.keySet()));
+    }
+
+    // Edits the existing rows instead of replacing them all: Hibernate inserts before it deletes, so a
+    // new "en" row would clash with the old one (one row per image and language)
+    private static void applyTexts(Image image, CheckedTexts texts) {
+        Map<String, ImageTranslationRequest> byLanguage = texts.byLanguage();
+        image.getTranslations().removeIf(stored -> !byLanguage.containsKey(stored.getLanguage().getCode()));
+
+        for (ImageTranslationRequest sent : byLanguage.values()) {
+            ImageTranslation stored = findTranslation(image, sent.languageCode());
+            if (stored == null) {
+                Language language = texts.languages().get(sent.languageCode());
+                image.getTranslations().add(new ImageTranslation(image, language, sent.altText(), sent.caption()));
+            } else {
+                stored.setTexts(sent.altText(), sent.caption());
+            }
+        }
+    }
+
+    private static ImageTranslation findTranslation(Image image, String languageCode) {
+        for (ImageTranslation translation : image.getTranslations()) {
+            if (translation.getLanguage().getCode().equals(languageCode)) {
+                return translation;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasSameTexts(Image image, Map<String, ImageTranslationRequest> texts) {
+        if (image.getTranslations().size() != texts.size()) {
+            return false;
+        }
+        for (ImageTranslation stored : image.getTranslations()) {
+            ImageTranslationRequest sent = texts.get(stored.getLanguage().getCode());
+            boolean same = sent != null
+                    && Objects.equals(stored.getAltText(), sent.altText())
+                    && Objects.equals(stored.getCaption(), sent.caption());
+            if (!same) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // The rows go now; the file once the transaction commits, since a rollback brings the rows back
@@ -207,6 +348,14 @@ public class ChurchImageService {
             return 0;
         }
         return gallery.getLast().getPosition() + 1;
+    }
+
+    private List<DashboardImageResponse> toResponses(List<ChurchImage> links) {
+        List<DashboardImageResponse> result = new ArrayList<>();
+        for (ChurchImage link : links) {
+            result.add(toResponse(link.getImage()));
+        }
+        return result;
     }
 
     private DashboardImageResponse toResponse(Image image) {

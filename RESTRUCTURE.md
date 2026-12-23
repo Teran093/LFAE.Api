@@ -9,7 +9,7 @@
 
 - **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
   types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, has
-  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 440 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 449 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -716,8 +716,8 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 | ----- | ------------------------------------------------------------------------------------------------------ | ------- |
 | 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Done    |
 | 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Done    |
-| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Review  |
-| 8.4   | Edit texts, reorder, delete                                                                            | Pending |
+| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Done    |
+| 8.4   | Edit texts, reorder, delete                                                                            | Review  |
 | 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Pending |
 | 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Pending |
 
@@ -770,6 +770,15 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 - Codes: 400 `IMAGE_ALT_REQUIRED`, `COVER_CAPTION_NOT_ALLOWED`, `IMAGE_NOT_WEBP`, `IMAGE_ANIMATED`,
   `IMAGE_HAS_METADATA`, `IMAGE_TOO_WIDE`, `IMAGE_TOO_LARGE` (the service's guard behind Spring's 413);
   409 `GALLERY_FULL`.
+
+**Taken while writing 8.4:**
+
+- `updateTexts` takes the whole list (a language left out is deleted), edits the rows in place and
+  logs nothing when unchanged. `reorderGallery` takes every gallery id: anything else (missing, extra,
+  repeated) is `409 GALLERY_CHANGED`, so the dashboard reloads; the same order logs nothing.
+- `delete` moves the later gallery photos up one place; the deferred unique check lets positions
+  clash until the commit, and the tests force it with `set constraints … immediate`.
+- A photo id from another church is a `404`, like an unknown one.
 
 ### Notes for the later parts
 

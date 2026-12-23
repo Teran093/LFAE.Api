@@ -68,6 +68,26 @@ the table allows one cover per church, and Hibernate runs the inserts of a trans
 deletes. Without a `flush()` after deleting the old cover, the new cover's insert would clash with
 it. The flush sends the delete to the database first.
 
+## After the upload: texts, order, deleting
+
+Each of these is one "edited the church" line in the activity log, and saving without a change logs
+nothing, as with every form in the dashboard.
+
+- **Editing the texts** sends the whole list, so a language left out is deleted. The rules are the
+  upload's (alt text in the default language, no caption on a cover). The rows are **edited in place**,
+  not deleted and re-created: Hibernate inserts before it deletes, so a new "en" row would clash with
+  the old one (one row per photo and language).
+- **Reordering** sends every gallery id in the new order. If the list isn't exactly the gallery
+  (another editor added or deleted a photo meanwhile), the answer is `409 GALLERY_CHANGED` and the
+  dashboard reloads. While the positions are rewritten, two photos may hold the same number for a
+  moment: the table checks positions **at the commit** (`DEFERRABLE INITIALLY DEFERRED`), not row by row.
+- **Deleting** removes the rows now and the file after the commit (see
+  [Files and the transaction](#files-and-the-transaction)). The gallery photos after it move up one
+  place, so positions stay 0, 1, 2… with no gap.
+
+A photo id from another church is answered as "not found", so a request can never act on a church
+through someone else's photo.
+
 ## Storage: one interface, two homes
 
 The code never talks to a folder or to R2 directly. It uses an interface,

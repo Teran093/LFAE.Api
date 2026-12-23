@@ -3,6 +3,8 @@ package com.lfae.api.services;
 import com.lfae.api.exceptions.AppException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.DashboardImageResponse;
+import com.lfae.api.models.dto.GalleryOrderRequest;
+import com.lfae.api.models.dto.ImageTextsRequest;
 import com.lfae.api.models.dto.ImageTranslationRequest;
 import com.lfae.api.models.dto.ImageTranslationResponse;
 import com.lfae.api.models.dto.ImageUploadRequest;
@@ -36,6 +38,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 
 import java.io.IOException;
@@ -51,8 +54,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Uploading a church's photos: the checks, where each photo goes, and the activity line. Files go to
- * an in-memory storage; how they follow the transaction is in ImageFilesTest.
+ * A church's photos: uploading (the checks, where each photo goes), editing their texts, reordering
+ * the gallery and deleting, with their activity lines. Files go to an in-memory storage; how they
+ * follow the transaction is in ImageFilesTest.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -101,6 +105,9 @@ class ChurchImageServiceTest {
     private EntityManager entityManager;
 
     @Autowired
+    private JdbcClient jdbcClient;
+
+    @Autowired
     private Clock clock;
 
     private User editor;
@@ -111,11 +118,7 @@ class ChurchImageServiceTest {
         // The storage bean lives as long as the cached context: start each test empty
         storage.keys().clear();
         editor = TestUsers.save(userRepository, clock, Role.EDITOR);
-        Church church = new Church(ChurchType.CHURCH, "lisboa", entityManager.getReference(Country.class, "PT"),
-                "Lisboa", null, CREATED);
-        church.getTranslations().add(new ChurchTranslation(church, entityManager.getReference(Language.class, "en"),
-                "Church in Lisbon", null, null));
-        churchId = churchRepository.save(church).getId();
+        churchId = church("lisboa", "Church in Lisbon");
         forget();
     }
 
@@ -247,6 +250,146 @@ class ChurchImageServiceTest {
         assertThat(storage.keys()).isEmpty();
     }
 
+    @Test
+    void editsTheTextsInPlace() throws IOException {
+        UUID id = service.upload(editor.getId(), churchId, gallery(
+                new ImageTranslationRequest("en", "Young people reading", "Youth meeting"),
+                new ImageTranslationRequest("pt", "Jovens a ler", null)), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        DashboardImageResponse response = service.updateTexts(editor.getId(), churchId, id, texts(
+                new ImageTranslationRequest("es", "Jóvenes leyendo", "Reunión de jóvenes"),
+                new ImageTranslationRequest("en", "Young people reading together", null)));
+        forget();
+
+        // Portuguese left out, so deleted; Spanish added; English edited
+        assertThat(response.translations()).containsExactly(
+                new ImageTranslationResponse("en", "Young people reading together", null),
+                new ImageTranslationResponse("es", "Jóvenes leyendo", "Reunión de jóvenes"));
+        assertThat(imageRepository.findById(id).orElseThrow().getTranslations()).hasSize(2);
+        assertThat(activityLogRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void savingTheSameTextsLogsNothing() throws IOException {
+        UUID id = service.upload(editor.getId(), churchId, gallery(alt("A park")), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        service.updateTexts(editor.getId(), churchId, id, texts(alt("A park")));
+
+        assertThat(activityLogRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void editedTextsFollowTheSameRules() throws IOException {
+        UUID cover = service.upload(editor.getId(), churchId, cover(alt("The door")), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        assertThatThrownBy(() -> service.updateTexts(editor.getId(), churchId, cover,
+                texts(new ImageTranslationRequest("en", "The door", "Our church"))))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo("COVER_CAPTION_NOT_ALLOWED");
+        assertThatThrownBy(() -> service.updateTexts(editor.getId(), churchId, cover,
+                texts(new ImageTranslationRequest("pt", "A porta", null))))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo("IMAGE_ALT_REQUIRED");
+    }
+
+    @Test
+    void aPhotoOfAnotherChurchIsNotFound() throws IOException {
+        UUID photo = service.upload(editor.getId(), churchId, gallery(alt("A park")), fixture("lossy-40x30.webp")).id();
+        UUID porto = church("porto", "Church in Porto");
+        forget();
+
+        assertThatThrownBy(() -> service.updateTexts(editor.getId(), porto, photo, texts(alt("A park"))))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.delete(editor.getId(), porto, photo))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(imageRepository.findById(photo)).isPresent();
+    }
+
+    @Test
+    void reordersTheGallery() throws IOException {
+        UUID first = uploadGalleryPhoto("A park");
+        UUID second = uploadGalleryPhoto("A hall");
+        UUID third = uploadGalleryPhoto("A street");
+        forget();
+
+        List<DashboardImageResponse> response = service.reorderGallery(editor.getId(), churchId,
+                new GalleryOrderRequest(List.of(third, first, second)));
+        forget();
+
+        assertThat(response).extracting(DashboardImageResponse::id).containsExactly(third, first, second);
+        assertThat(galleryIds()).containsExactly(third, first, second);
+        checkPositionsNow();
+        assertThat(activityLogRepository.findAll()).hasSize(4);
+    }
+
+    @Test
+    void theSameOrderLogsNothing() throws IOException {
+        UUID first = uploadGalleryPhoto("A park");
+        UUID second = uploadGalleryPhoto("A hall");
+        forget();
+
+        service.reorderGallery(editor.getId(), churchId, new GalleryOrderRequest(List.of(first, second)));
+
+        assertThat(activityLogRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void anOrderThatIsNotTheGalleryAsksToReload() throws IOException {
+        UUID first = uploadGalleryPhoto("A park");
+        UUID second = uploadGalleryPhoto("A hall");
+        forget();
+
+        List<List<UUID>> wrongOrders = List.of(
+                List.of(first),
+                List.of(first, first),
+                List.of(first, second, UUID.randomUUID()),
+                List.of(first, UUID.randomUUID()));
+        for (List<UUID> order : wrongOrders) {
+            assertThatThrownBy(() -> service.reorderGallery(editor.getId(), churchId, new GalleryOrderRequest(order)))
+                    .as(order.toString())
+                    .isInstanceOf(AppException.class)
+                    .extracting("errorCode").isEqualTo("GALLERY_CHANGED");
+        }
+        assertThat(galleryIds()).containsExactly(first, second);
+    }
+
+    @Test
+    void deletingAGalleryPhotoClosesTheGap() throws IOException {
+        UUID first = uploadGalleryPhoto("A park");
+        UUID second = uploadGalleryPhoto("A hall");
+        UUID third = uploadGalleryPhoto("A street");
+        String secondKey = imageRepository.findById(second).orElseThrow().getStorageKey();
+        forget();
+
+        service.delete(editor.getId(), churchId, second);
+        forget();
+
+        assertThat(galleryIds()).containsExactly(first, third);
+        assertThat(churchImageRepository.findByChurch_IdAndKindOrderByPositionAsc(churchId, ImageKind.GALLERY))
+                .extracting(ChurchImage::getPosition)
+                .containsExactly((short) 0, (short) 1);
+        checkPositionsNow();
+        assertThat(imageRepository.findById(second)).isEmpty();
+        // Its file waits for the commit (ImageFilesTest)
+        assertThat(storage.keys()).contains(secondKey);
+        assertThat(activityLogRepository.findAll()).hasSize(4);
+    }
+
+    @Test
+    void deletesTheCover() throws IOException {
+        UUID cover = service.upload(editor.getId(), churchId, cover(alt("The door")), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        service.delete(editor.getId(), churchId, cover);
+        forget();
+
+        assertThat(churchImageRepository.findByChurch_IdAndKind(churchId, ImageKind.COVER)).isEmpty();
+        assertThat(imageRepository.findById(cover)).isEmpty();
+    }
+
     // A refused upload saves no file, no row and no activity line
     private void assertRefused(ImageUploadRequest request, String code) {
         try {
@@ -267,6 +410,28 @@ class ChurchImageServiceTest {
         assertThat(activityLogRepository.findAll()).isEmpty();
     }
 
+    private UUID uploadGalleryPhoto(String englishAltText) throws IOException {
+        return service.upload(editor.getId(), churchId, gallery(alt(englishAltText)), fixture("lossy-40x30.webp")).id();
+    }
+
+    private List<UUID> galleryIds() {
+        return churchImageRepository.findByChurch_IdAndKindOrderByPositionAsc(churchId, ImageKind.GALLERY)
+                .stream().map(ChurchImage::getImageId).toList();
+    }
+
+    // Tests never commit, so the deferred position check would never run: force it now
+    private void checkPositionsNow() {
+        jdbcClient.sql("set constraints uq_church_images_position immediate").update();
+    }
+
+    private UUID church(String slug, String englishName) {
+        Church church = new Church(ChurchType.CHURCH, slug, entityManager.getReference(Country.class, "PT"),
+                slug, null, CREATED);
+        church.getTranslations().add(new ChurchTranslation(church, entityManager.getReference(Language.class, "en"),
+                englishName, null, null));
+        return churchRepository.save(church).getId();
+    }
+
     private void assertOneUpdateLine() {
         List<ActivityLog> lines = activityLogRepository.findAll();
         assertThat(lines).hasSize(1);
@@ -284,6 +449,10 @@ class ChurchImageServiceTest {
 
     private static ImageUploadRequest cover(ImageTranslationRequest... translations) {
         return new ImageUploadRequest(ImageKind.COVER, List.of(translations));
+    }
+
+    private static ImageTextsRequest texts(ImageTranslationRequest... translations) {
+        return new ImageTextsRequest(List.of(translations));
     }
 
     private static ImageTranslationRequest alt(String englishAltText) {
