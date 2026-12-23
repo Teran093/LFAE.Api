@@ -13,6 +13,9 @@ public interface ChurchRepository extends JpaRepository<Church, UUID> {
     /** The website's lookup: a church in the trash is not found. */
     Optional<Church> findBySlugAndDeletedAtIsNull(String slug);
 
+    /** The dashboard's lookup for changes: a church in the trash is not found (restore it first). */
+    Optional<Church> findByIdAndDeletedAtIsNull(UUID id);
+
     /** The website's list: every church that isn't in the trash. */
     List<Church> findByDeletedAtIsNull();
 

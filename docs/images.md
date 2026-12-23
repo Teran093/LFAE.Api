@@ -33,11 +33,40 @@ the browser downloads it straight from storage. In production that is R2 at
    photo came first and the texts later, a photo could be left without alt text. _(Endpoint: 8.6.)_
 3. **Spring's size limit:** a file over 2 MB is refused before any of our code runs (see
    [The 2 MB limit](#the-2-mb-limit)).
-4. **The checks:** the bytes must really be a WebP, not too wide, not animated, without metadata.
-   _(The reader exists, see [Reading a WebP](#reading-a-webp); the rules come in 8.3.)_
+4. **The checks**, in
+   [`ChurchImageService.upload`](../src/main/java/com/lfae/api/services/ChurchImageService.java): see
+   [The rules](#the-rules). **All of them run before anything is saved**, so a refused upload leaves
+   nothing behind.
 5. **The file is saved** in storage under a key the API makes up: `churches/<random uuid>.webp`.
-6. **The rows are saved** in the same transaction as the activity line. _(8.3.)_
-7. If step 6 fails, the file from step 5 is deleted, so no file is left without a row. _(8.4.)_
+6. **The rows are saved** (`images`, `image_translations`, `church_images`), the church's
+   `updated_at` moves, and one "edited the church" line goes to the activity log, all in one
+   transaction.
+7. If the transaction fails after step 5, the file is deleted again, so no file is left without a
+   row (see [Files and the transaction](#files-and-the-transaction)).
+
+## The rules
+
+| Rule                                                        | Error code                  |
+| ----------------------------------------------------------- | --------------------------- |
+| The church exists and isn't in the trash                    | `404 RESOURCE_NOT_FOUND`    |
+| An alt text in the default language (English)               | `IMAGE_ALT_REQUIRED`        |
+| A cover has no caption: the website never shows one         | `COVER_CAPTION_NOT_ALLOWED` |
+| At most 2 MB                                                | `IMAGE_TOO_LARGE`           |
+| Really a WebP                                               | `IMAGE_NOT_WEBP`            |
+| A still photo, not an animation                             | `IMAGE_ANIMATED`            |
+| No EXIF or XMP metadata (they may hold the GPS position)    | `IMAGE_HAS_METADATA`        |
+| At most 1920 px wide for a cover, 1200 px for the gallery   | `IMAGE_TOO_WIDE`            |
+| At most 20 gallery photos (a `409`: it depends on the data) | `GALLERY_FULL`              |
+
+The alt text follows the same rule as a church's name: every other language falls back to the
+default one, so it must exist. Its language list is read with `Translations.sentByLanguage`, shared
+with the church and meeting type forms.
+
+**Where the photo goes:** a gallery photo goes after the last one. A **cover replaces** the church's
+cover: the old cover's rows are deleted and its file is deleted after the commit. One detail there:
+the table allows one cover per church, and Hibernate runs the inserts of a transaction *before* its
+deletes. Without a `flush()` after deleting the old cover, the new cover's insert would clash with
+it. The flush sends the delete to the database first.
 
 ## Storage: one interface, two homes
 
@@ -111,7 +140,7 @@ one padding byte when the size is odd. The reader walks them one by one and:
   and whether it carries **metadata** (`EXIF`/`XMP` chunks, which may hold GPS).
 
 It returns those facts and decides nothing: the rules (max width, no animations, no metadata) belong
-to the upload service _(8.3)_. The tests use three real files made by Chrome's `canvas.toBlob`, as
+to the upload service ([The rules](#the-rules)). The tests use three real files made by Chrome's `canvas.toBlob`, as
 the dashboard will make them, in `src/test/resources/images/`.
 
 **Why no image library?** Java's `ImageIO` can't read WebP, and libraries that can use reflection or
@@ -123,14 +152,45 @@ would pass and show as a broken image. That is harmless: it is stored as `image/
 `X-Content-Type-Options: nosniff` (the browser never runs it as anything else), and only owners and
 editors can upload.
 
+## Files and the transaction
+
+A database transaction is all or nothing: if anything fails, every row goes back as it was. **Storage
+can't take part in it.** A file written to a folder or to R2 stays written, whatever the database
+does. So without care:
+
+- an upload whose rows fail would leave a file nobody points to;
+- a deletion whose transaction rolls back would bring the row back, pointing to a deleted file.
+
+[`ImageFiles`](../src/main/java/com/lfae/api/storage/ImageFiles.java) solves both with Spring's
+**transaction synchronizations**: small pieces of code a transaction runs when it ends.
+
+| Method              | Now                | If the transaction commits | If it rolls back      |
+| ------------------- | ------------------ | -------------------------- | --------------------- |
+| `saveInTransaction` | saves the file     | nothing more               | deletes the file      |
+| `deleteAfterCommit` | nothing            | deletes the file           | nothing (row is back) |
+
+Two choices worth noticing:
+
+- **Saving happens at once, deleting waits.** A file that exists without its row for a moment is
+  harmless (nobody has its URL yet); a row that points to a missing file is a broken photo on the
+  website.
+- **A file that can't be deleted after the commit is only logged.** The database has already
+  decided; failing the request then would tell the editor "it didn't work" when it did. The file is
+  left behind, which costs a little space and nothing else.
+
+Both methods refuse to run outside a transaction: nobody would run the steps they register. The
+tests in `ImageFilesTest` use a transaction manager with no database, to watch exactly what happens
+on commit and on rollback.
+
 ## The 2 MB limit
 
-Two layers, so a huge upload never reaches our code:
+Three layers; the first stops a huge upload before it reaches our code:
 
 1. `spring.servlet.multipart.max-file-size=2MB` (and `max-request-size=3MB` for the texts). Spring
    refuses bigger uploads before the controller; `GlobalExceptionHandler` answers **413
    `IMAGE_TOO_LARGE`**.
-2. The table's own check, `chk_images_size` (at most 2,097,152 bytes), in case anything slips by.
+2. `ChurchImageService` checks the size again (`400 IMAGE_TOO_LARGE`), for any caller that skips Spring.
+3. The table's own check, `chk_images_size` (at most 2,097,152 bytes), in case anything slips by.
 
 `server.tomcat.max-swallow-size=5MB` lets Tomcat read the rest of a refused upload, so the browser
 gets the 413 answer instead of a cut connection. MockMvc doesn't apply these limits, so the real path

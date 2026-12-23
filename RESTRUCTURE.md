@@ -9,7 +9,7 @@
 
 - **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
   types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, has
-  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 423 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 440 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -715,9 +715,9 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 | Piece | What                                                                                                   | State   |
 | ----- | ------------------------------------------------------------------------------------------------------ | ------- |
 | 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Done    |
-| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Review  |
-| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required          | Pending |
-| 8.4   | Edit texts, reorder, delete; files deleted after the commit, and after a failed upload                 | Pending |
+| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Done    |
+| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Review  |
+| 8.4   | Edit texts, reorder, delete                                                                            | Pending |
 | 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Pending |
 | 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Pending |
 
@@ -754,6 +754,22 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 - Upload limits: 2 MB per file, 3 MB per request, answered as `413` `IMAGE_TOO_LARGE`;
   `server.tomcat.max-swallow-size=5MB` so the browser receives that answer. MockMvc skips these
   limits: a test against the real server comes with the endpoint (8.6).
+
+**Taken while writing 8.3:**
+
+- **Refactor first** (its own commit): `ImageUrls` (`storage/`) builds a photo's address for every
+  service; `Translations.sentByLanguage` replaces the copies in the church and meeting type services.
+- `ImageFiles` came forward from 8.4, because replacing a cover already deletes a file: it saves a file
+  at once and deletes it if the transaction rolls back, and deletes a file only after the commit. It
+  refuses to run outside a transaction. Deletion failures after the commit are logged, never errors.
+- `ChurchImageService.upload`: every check before the first change. A new cover deletes the old one's
+  rows and flushes before inserting (one cover per church; Hibernate inserts before it deletes); a
+  gallery photo goes after the last position. The church's `updated_at` moves and one `UPDATE` line
+  is written. A cover with a caption is refused (`COVER_CAPTION_NOT_ALLOWED`): the website never shows
+  it. `ChurchRepository.findByIdAndDeletedAtIsNull` is the lookup for changes.
+- Codes: 400 `IMAGE_ALT_REQUIRED`, `COVER_CAPTION_NOT_ALLOWED`, `IMAGE_NOT_WEBP`, `IMAGE_ANIMATED`,
+  `IMAGE_HAS_METADATA`, `IMAGE_TOO_WIDE`, `IMAGE_TOO_LARGE` (the service's guard behind Spring's 413);
+  409 `GALLERY_FULL`.
 
 ### Notes for the later parts
 
