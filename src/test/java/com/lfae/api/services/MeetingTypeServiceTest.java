@@ -44,7 +44,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The meeting types catalog: the list, one type, creating and renaming, with their checks and log lines. */
+/** The meeting types catalog: the list, one type, creating, renaming, replacing and deleting, with their log lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({MeetingTypeService.class, DisplayLanguageResolver.class})
@@ -187,6 +187,75 @@ class MeetingTypeServiceTest {
         assertThatThrownBy(() -> service.findById(UUID.randomUUID())).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.update(editorId, UUID.randomUUID(), request(names("en", "Youth"))))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void replacingMovesTheMeetingsDropsDuplicatesAndDeletesTheType() {
+        UUID youth = service.create(editorId, request(names("en", "Youth meeting"))).id();
+        UUID young = service.create(editorId, request(names("en", "Young people"))).id();
+        // Lisbon has both at Sunday 10:30: after replacing, one is a duplicate
+        Church lisboa = churchWith("lisboa", youth);
+        lisboa.getMeetings().add(new ChurchMeeting(lisboa, entityManager.getReference(MeetingType.class, young),
+                DayOfWeek.SUNDAY, LocalTime.of(10, 30)));
+        lisboa.getMeetings().add(new ChurchMeeting(lisboa, entityManager.getReference(MeetingType.class, young),
+                DayOfWeek.FRIDAY, LocalTime.of(20, 0)));
+        Church porto = churchWith("porto", young);
+        porto.moveToTrash(editorId, NOW);
+        UUID lisboaId = lisboa.getId();
+        UUID portoId = porto.getId();
+        forget();
+        activityLogRepository.deleteAllInBatch();
+
+        service.replace(editorId, young, youth);
+        forget();
+
+        assertThat(meetingsOf(lisboaId)).containsExactlyInAnyOrder("Youth meeting SUNDAY 10:30", "Youth meeting FRIDAY 20:00");
+        // The trash too: otherwise restoring it would bring back a deleted type
+        assertThat(meetingsOf(portoId)).containsExactly("Youth meeting SUNDAY 10:30");
+        assertThatThrownBy(() -> service.findById(young)).isInstanceOf(ResourceNotFoundException.class);
+        assertOneLine(ActivityAction.DELETE, young, "Young people");
+    }
+
+    @Test
+    void replacingNeedsAnotherTypeThatExists() {
+        UUID youth = service.create(editorId, request(names("en", "Youth meeting"))).id();
+        forget();
+        activityLogRepository.deleteAllInBatch();
+
+        assertRefused("SAME_MEETING_TYPE", () -> service.replace(editorId, youth, youth));
+        assertRefused("UNKNOWN_MEETING_TYPE", () -> service.replace(editorId, youth, UUID.randomUUID()));
+        assertThatThrownBy(() -> service.replace(editorId, UUID.randomUUID(), youth))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        assertThat(service.findAll("en")).hasSize(1);
+        assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void onlyATypeNobodyUsesCanBeDeleted() {
+        UUID youth = service.create(editorId, request(names("en", "Youth meeting"))).id();
+        UUID unused = service.create(editorId, request(names("en", "Bible study"))).id();
+        // Even a church in the trash keeps it in use
+        churchWith("lisboa", youth).moveToTrash(editorId, NOW);
+        forget();
+        activityLogRepository.deleteAllInBatch();
+
+        assertRefused("MEETING_TYPE_IN_USE", () -> service.delete(editorId, youth));
+        service.delete(editorId, unused);
+        forget();
+
+        assertThat(service.findAll("en")).extracting(MeetingTypeSummaryResponse::name).containsExactly("Youth meeting");
+        assertOneLine(ActivityAction.DELETE, unused, "Bible study");
+    }
+
+    // "Youth meeting SUNDAY 10:30" for each meeting of the church, read from the tables
+    private List<String> meetingsOf(UUID churchId) {
+        List<String> result = new ArrayList<>();
+        for (ChurchMeeting meeting : churchRepository.findById(churchId).orElseThrow().getMeetings()) {
+            String type = meeting.getMeetingType().getTranslations().getFirst().getName();
+            result.add(type + " " + meeting.getWeekday() + " " + meeting.getStartTime());
+        }
+        return result;
     }
 
     // A church with one Sunday meeting of this type

@@ -11,6 +11,7 @@ import com.lfae.api.models.dto.MeetingTypeTranslationRequest;
 import com.lfae.api.models.dto.MeetingTypeTranslationResponse;
 import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.ChurchMeeting;
 import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.MeetingType;
 import com.lfae.api.models.entities.MeetingTypeTranslation;
@@ -128,6 +129,79 @@ public class MeetingTypeService {
         Instant now = clock.instant();
         activityLogRepository.save(ActivityLog.meetingTypeUpdated(actorId, id, name, now));
         return toResponse(type);
+    }
+
+    /**
+     * Moves every meeting of a type to another one, then deletes the first type. A church that already
+     * has the same meeting with the other type keeps only that one.
+     */
+    @Transactional
+    public void replace(UUID actorId, UUID id, UUID replacementId) {
+        MeetingType replaced = findType(id);
+        if (id.equals(replacementId)) {
+            throw new BusinessValidationException(
+                    "A meeting type can't be replaced by itself", "SAME_MEETING_TYPE");
+        }
+        MeetingType replacement = meetingTypeRepository.findById(replacementId)
+                .orElseThrow(() -> new BusinessValidationException(
+                        "Unknown meeting type: " + replacementId, "UNKNOWN_MEETING_TYPE"));
+        String name = nameInDefaultLanguage(replaced);
+
+        for (ChurchMeeting meeting : meetingTypeRepository.findMeetingsOfType(id)) {
+            Church church = meeting.getChurch();
+            if (hasMeeting(church, replacement, meeting)) {
+                church.getMeetings().remove(meeting);
+            } else {
+                meeting.setMeetingType(replacement);
+            }
+        }
+        // The meetings must be moved in the database before the type goes: the table refuses to delete
+        // a type that still has meetings
+        meetingTypeRepository.flush();
+
+        deleteAndLog(actorId, replaced, name);
+    }
+
+    /** Deletes a type nobody uses; one in use is a 409: replace it with another type instead. */
+    @Transactional
+    public void delete(UUID actorId, UUID id) {
+        MeetingType type = findType(id);
+        long churchCount = meetingTypeRepository.countChurchesUsing(id);
+        if (churchCount > 0) {
+            throw new ConflictException(
+                    "This meeting type is used by " + churchCount + " church(es): replace it with another type",
+                    "MEETING_TYPE_IN_USE");
+        }
+        deleteAndLog(actorId, type, nameInDefaultLanguage(type));
+    }
+
+    private void deleteAndLog(UUID actorId, MeetingType type, String name) {
+        UUID id = type.getId();
+        meetingTypeRepository.delete(type);
+        activityLogRepository.save(ActivityLog.meetingTypeDeleted(actorId, id, name, clock.instant()));
+    }
+
+    // Whether the church already has this meeting's day and time with the other type
+    private static boolean hasMeeting(Church church, MeetingType type, ChurchMeeting meeting) {
+        for (ChurchMeeting other : church.getMeetings()) {
+            boolean same = other.getMeetingType().getId().equals(type.getId())
+                    && other.getWeekday() == meeting.getWeekday()
+                    && other.getStartTime().equals(meeting.getStartTime());
+            if (same) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A type saved before the default language changed may lack it, and the log needs a name: any other then
+    private String nameInDefaultLanguage(MeetingType type) {
+        String defaultLanguage = displayLanguageResolver.defaultCode();
+        String name = Translations.in(type.getTranslations(), defaultLanguage, MeetingTypeTranslation::getName);
+        if (name == null) {
+            return type.getTranslations().getFirst().getName();
+        }
+        return name;
     }
 
     private MeetingType findType(UUID id) {

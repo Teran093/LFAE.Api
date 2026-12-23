@@ -602,8 +602,8 @@ its name from the catalog.
 | ----- | ---------------------------------------------------------------------- | ------- |
 | 6.1   | The DTOs, with validation                                              | Done    |
 | 6.2   | Catalog: list, read, create, edit                                      | Done    |
-| 6.3   | Catalog: replace and delete                                            | Next    |
-| 6.4   | Meetings in the church form                                            | Pending |
+| 6.3   | Catalog: replace and delete                                            | Done    |
+| 6.4   | Meetings in the church form                                            | Next    |
 | 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Pending |
 
 - **Editors create types with their translations** (Isaac, 2026-12-22), e.g. from the church form's
@@ -615,6 +615,15 @@ its name from the catalog.
   across its own languages ("Culto" in Spanish and Portuguese). A taken name is a `409`
   `MEETING_TYPE_NAME_TAKEN`; the table's index stays per language, looser but not in the way.
 - Churches in the trash count as using a type.
+
+**Taken while writing 6.3:**
+
+- "Replace with…" also moves the meetings of churches in the trash: restoring one must not bring back
+  a deleted type. A church that already has the same day and time with the other type keeps only that.
+- It flushes the moved meetings before deleting the type (the table refuses a type with meetings).
+- The churches it touches keep their `updated_at` and get no line of their own: nobody edited their
+  form. The log has one `DELETE` line for the type.
+- Codes: 400 `SAME_MEETING_TYPE`, 400 `UNKNOWN_MEETING_TYPE` (also used by 6.4), 409 `MEETING_TYPE_IN_USE`.
 - **Refactor before 6.2:** `Translations.defaultFirst` and `Languages.findEach` (`utils/`) and
   `Church.nameOrCity` came out of `DashboardChurchService`, so the catalog shares them.
 

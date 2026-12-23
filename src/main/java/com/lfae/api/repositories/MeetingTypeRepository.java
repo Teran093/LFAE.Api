@@ -1,6 +1,7 @@
 package com.lfae.api.repositories;
 
 import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.ChurchMeeting;
 import com.lfae.api.models.entities.MeetingType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -29,6 +30,10 @@ public interface MeetingTypeRepository extends JpaRepository<MeetingType, UUID> 
      */
     @Query("select distinct t.meetingType.id from MeetingTypeTranslation t where lower(t.name) = lower(:name)")
     List<UUID> findIdsByName(String name);
+
+    /** Every meeting of this type, in any church (the trash included), for "Replace with…". */
+    @Query("select m from ChurchMeeting m join fetch m.church where m.meetingType.id = :typeId")
+    List<ChurchMeeting> findMeetingsOfType(UUID typeId);
 
     /** The churches with a meeting of this type, for the catalog page and the "in use" error. */
     @Query("select distinct m.church from ChurchMeeting m where m.meetingType.id = :typeId")

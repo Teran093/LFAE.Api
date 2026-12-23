@@ -78,11 +78,11 @@ Codes the API answers today:
 
 | Status | `code`                                                                                                                                              |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `VALIDATION_ERROR`, `BAD_REQUEST`, `DEFAULT_LANGUAGE_MUST_BE_ACTIVE`, `DEFAULT_LANGUAGE_REQUIRED`, `CHURCH_NAME_REQUIRED`, `UNKNOWN_COUNTRY`, `UNKNOWN_LANGUAGE`, `DUPLICATE_LANGUAGE`, `CONTACT_CONSENT_REQUIRED`, `CONSENT_DATE_IN_FUTURE`, `MEETING_TYPE_NAME_REQUIRED` |
+| 400    | `VALIDATION_ERROR`, `BAD_REQUEST`, `DEFAULT_LANGUAGE_MUST_BE_ACTIVE`, `DEFAULT_LANGUAGE_REQUIRED`, `CHURCH_NAME_REQUIRED`, `UNKNOWN_COUNTRY`, `UNKNOWN_LANGUAGE`, `DUPLICATE_LANGUAGE`, `CONTACT_CONSENT_REQUIRED`, `CONSENT_DATE_IN_FUTURE`, `MEETING_TYPE_NAME_REQUIRED`, `UNKNOWN_MEETING_TYPE`, `SAME_MEETING_TYPE` |
 | 401    | `UNAUTHORIZED`: no valid session, or a wrong housekeeping token                                                                                     |
 | 403    | `ACCESS_DENIED` (the role doesn't allow it), `CSRF_TOKEN_INVALID` (missing or stale CSRF token: reload and retry)                                   |
 | 404    | `RESOURCE_NOT_FOUND`; `NOT_FOUND` for the housekeeping endpoint when it's switched off                                                              |
-| 409    | `USER_EMAIL_TAKEN`, `EMAIL_MANAGED_BY_GOOGLE`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`, `LAST_ACTIVE_OWNER`, `CHURCH_SLUG_TAKEN`, `CHURCH_SLUG_IN_TRASH`, `MEETING_TYPE_NAME_TAKEN`, `DATA_INTEGRITY_VIOLATION` |
+| 409    | `USER_EMAIL_TAKEN`, `EMAIL_MANAGED_BY_GOOGLE`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`, `LAST_ACTIVE_OWNER`, `CHURCH_SLUG_TAKEN`, `CHURCH_SLUG_IN_TRASH`, `MEETING_TYPE_NAME_TAKEN`, `MEETING_TYPE_IN_USE`, `DATA_INTEGRITY_VIOLATION` |
 
 ## Security
 

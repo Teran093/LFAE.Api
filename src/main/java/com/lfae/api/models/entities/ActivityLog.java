@@ -146,6 +146,11 @@ public class ActivityLog {
         return onMeetingType(actorId, ActivityAction.UPDATE, typeId, typeName, now);
     }
 
+    /** A meeting type left the catalog, deleted or replaced by another one. There's no trash for types. */
+    public static ActivityLog meetingTypeDeleted(UUID actorId, UUID typeId, String typeName, Instant now) {
+        return onMeetingType(actorId, ActivityAction.DELETE, typeId, typeName, now);
+    }
+
     private static ActivityLog onMeetingType(UUID actorId, ActivityAction action, UUID typeId, String typeName, Instant now) {
         return new ActivityLog(now, actorId, null, action, null, TARGET_MEETING_TYPE, typeId.toString(), typeName);
     }
