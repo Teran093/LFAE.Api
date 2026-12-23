@@ -8,8 +8,7 @@
 ## Where we left off (2026-12-23)
 
 - **`dev-churches`: parts 1–6 are done** (churches, contacts with consent, meetings and the meeting
-  types catalog, tested through HTTP); **part 7, the trash, is next**: its plan needs Isaac's OK before
-  any code. 379 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  types catalog, tested through HTTP); **part 7, the trash, has started**: the plan is in [Part 7, in pieces](#part-7-in-pieces). 379 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -641,6 +640,37 @@ its name from the catalog.
   cached test context had its own pool of 10, and PostgreSQL's 100 ran out.
 - **Refactor before 6.2:** `Translations.defaultFirst` and `Languages.findEach` (`utils/`) and
   `Church.nameOrCity` came out of `DashboardChurchService`, so the catalog shares them.
+
+### Part 7, in pieces
+
+Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboard/churches/trash`:
+
+| Route                 | What for                                                                          |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `GET ?lang=`          | The trashed churches: name, city, country, who trashed it, when, and `purgeAt`    |
+| `POST /{id}/restore`  | Back on the website as it was; never clashes, since it kept its slug             |
+| `DELETE /{id}`        | Delete for good, with its texts and meetings                                     |
+
+| Piece | What                                                                                              | State   |
+| ----- | ------------------------------------------------------------------------------------------------- | ------- |
+| 7.1   | The trash list                                                                                    | Done    |
+| 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                      | Next    |
+| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Pending |
+| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Pending |
+
+- **The API sends `purgeAt`** (`deletedAt` + 90 days), not the days left: the dashboard counts them, so
+  an open page never shows a stale number. The list is sorted by it, the next to go first.
+- Restoring logs `RESTORE` and keeps `updated_at`; deleting for good logs `PURGE`, with no user when
+  the housekeeping does it. Photos (part 8) will be deleted with the church once they exist.
+- **Consents are kept when their church is deleted for good** (Isaac, 2026-12-23, option A): they stay
+  without a church, with its name copied, because deleting proof can't be undone. A migration lets
+  `church_id` be empty after a purge and adds the copied name.
+- **Every consent gets `ended_at`** (Isaac, 2026-12-23): when it stopped counting, because the contact
+  was removed (also `withdrawn_at` / `withdrawn_by`), a new consent replaced it (this changes 5.2:
+  the old one used to stay as it was) or its church was deleted for good. The housekeeping deletes
+  consents ended longer ago than `lfae.consents.keep-for`: **2 years for now**, like the activity log,
+  until whoever handles data protection answers. Space isn't the reason (a few hundred bytes each):
+  not keeping personal data longer than needed is.
 
 ### Notes for the later parts
 

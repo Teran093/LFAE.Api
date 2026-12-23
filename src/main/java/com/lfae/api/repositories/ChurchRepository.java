@@ -15,6 +15,9 @@ public interface ChurchRepository extends JpaRepository<Church, UUID> {
     /** The website's list: every church that isn't in the trash. */
     List<Church> findByDeletedAtIsNull();
 
+    /** The trash: every church with a deletion date, for the owners' Trash tab. */
+    List<Church> findByDeletedAtIsNotNull();
+
     /** The website's list filtered by country (uppercase code, 'PT'). */
     List<Church> findByCountry_CodeAndDeletedAtIsNull(String countryCode);
 
