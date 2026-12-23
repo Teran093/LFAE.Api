@@ -9,7 +9,7 @@
 
 - **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
   types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, has
-  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 413 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 423 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -714,8 +714,8 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 
 | Piece | What                                                                                                   | State   |
 | ----- | ------------------------------------------------------------------------------------------------------ | ------- |
-| 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Review  |
-| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Pending |
+| 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Done    |
+| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Review  |
 | 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required          | Pending |
 | 8.4   | Edit texts, reorder, delete; files deleted after the commit, and after a failed upload                 | Pending |
 | 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Pending |
@@ -726,6 +726,8 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 - **Every photo change logs one `UPDATE` line on the church** (Isaac, 2026-12-23), so the client needs
   no new words in `activity-labels.ts`.
 - The file's key is made by the API (`churches/<uuid>.webp`), never from the uploaded file's name.
+- **A guide to learn from** (Isaac, 2026-12-23): [docs/images.md](docs/images.md) explains how photos are
+  stored, step by step. Each piece updates it.
 
 **Taken while writing 8.1:**
 
@@ -740,6 +742,18 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
   endpoint" check. Spring Security's `nosniff` header covers the files too.
 - **Production has no storage until phase B:** `LocalImageStorage` would write to the container's
   disk, which Cloud Run throws away. The R2 implementation replaces it there.
+
+**Taken while writing 8.2:**
+
+- `Webp.read` walks the RIFF chunks and returns width, height, `animated` and `hasMetadata` (EXIF or
+  XMP); it is empty for anything malformed, and decides nothing: 8.3 applies the rules. Chrome's
+  `canvas.toBlob` always writes `VP8X` + `ICCP` (+ `ALPH` with transparency) + the picture, so the
+  first-bytes shortcut wouldn't do. The tests use three files encoded by Chrome.
+- **Uploads with EXIF or XMP will be refused** (8.3): they may carry GPS, and the browser's re-encoding
+  never adds them, so only a file that skipped the dashboard's conversion has them.
+- Upload limits: 2 MB per file, 3 MB per request, answered as `413` `IMAGE_TOO_LARGE`;
+  `server.tomcat.max-swallow-size=5MB` so the browser receives that answer. MockMvc skips these
+  limits: a test against the real server comes with the endpoint (8.6).
 
 ### Notes for the later parts
 
