@@ -655,8 +655,8 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 | ----- | ------------------------------------------------------------------------------------------------- | ------- |
 | 7.1   | The trash list                                                                                    | Done    |
 | 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                      | Done    |
-| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Next    |
-| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Pending |
+| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Done    |
+| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Next    |
 
 - **The API sends `purgeAt`** (`deletedAt` + 90 days), not the days left: the dashboard counts them, so
   an open page never shows a stale number. The list is sorted by it, the next to go first.
@@ -683,6 +683,13 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 - Restoring or purging a church outside the trash is a `404`.
 - **Until part 8, purging a church with photos is a `409` `DATA_INTEGRITY_VIOLATION`** (`church_images`
   is `RESTRICT`). No church has photos yet; part 8 deletes them in the purge.
+
+**Taken while writing 7.3:**
+
+- Two housekeeping jobs, each in its own transaction: churches trashed more than 90 days ago (one
+  `PURGE` line each, no user) and consents ended before `now - lfae.consents.keep-for` (`P2Y`, the
+  ISO format, in `application.properties`). The result adds `churchesPurged` and `consentsDeleted`.
+- Churches go first: a purged church's consents end at that moment, so they wait their two years.
 
 ### Notes for the later parts
 

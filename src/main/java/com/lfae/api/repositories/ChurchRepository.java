@@ -3,6 +3,7 @@ package com.lfae.api.repositories;
 import com.lfae.api.models.entities.Church;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,6 +18,9 @@ public interface ChurchRepository extends JpaRepository<Church, UUID> {
 
     /** The trash: every church with a deletion date, for the owners' Trash tab. */
     List<Church> findByDeletedAtIsNotNull();
+
+    /** The churches trashed before cutoff, which the weekly housekeeping deletes for good. */
+    List<Church> findByDeletedAtBefore(Instant cutoff);
 
     /** The website's list filtered by country (uppercase code, 'PT'). */
     List<Church> findByCountry_CodeAndDeletedAtIsNull(String countryCode);
