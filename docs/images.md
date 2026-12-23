@@ -88,6 +88,18 @@ nothing, as with every form in the dashboard.
 A photo id from another church is answered as "not found", so a request can never act on a church
 through someone else's photo.
 
+## Reading the photos, and deleting a church for good
+
+- **The dashboard's church** (`GET /api/dashboard/churches/{id}`) comes with `cover` (or `null`) and
+  `gallery` (in order), each photo with every text as stored, so the form can edit them. The website's
+  answers keep their own shape: one text per photo, in the visitor's language.
+- **Deleting a church for good** (from the trash, or the 90-day housekeeping) deletes its photos
+  first: `ChurchImageService.deleteAllOf` removes their rows, flushes, and leaves their files for
+  after the commit. The flush matters: `church_images` is `ON DELETE RESTRICT`, so the database refuses
+  to delete a church while a photo row still points to it. That rule is on purpose: it guarantees the
+  API went through its own code, which also deletes the files, instead of letting the database
+  delete rows silently and leave the files behind.
+
 ## Storage: one interface, two homes
 
 The code never talks to a folder or to R2 directly. It uses an interface,

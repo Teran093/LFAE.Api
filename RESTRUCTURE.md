@@ -9,7 +9,7 @@
 
 - **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
   types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, has
-  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 449 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 452 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
@@ -717,8 +717,8 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 | 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Done    |
 | 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Done    |
 | 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Done    |
-| 8.4   | Edit texts, reorder, delete                                                                            | Review  |
-| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Pending |
+| 8.4   | Edit texts, reorder, delete                                                                            | Done    |
+| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Review  |
 | 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Pending |
 
 - **The photo and its texts come in one request** (Isaac, 2026-12-23): uploading first and writing
@@ -779,6 +779,16 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 - `delete` moves the later gallery photos up one place; the deferred unique check lets positions
   clash until the commit, and the tests force it with `set constraints … immediate`.
 - A photo id from another church is a `404`, like an unknown one.
+
+**Taken while writing 8.5:**
+
+- `ChurchTrashService.purge` calls `ChurchImageService.deleteAllOf` after the consents: rows now,
+  flushed (`church_images` is `RESTRICT`), files after the commit. **The `409` noted in 7.2 is gone.**
+  Deleting the photos writes no line of its own: the `PURGE` line covers it.
+- `DashboardChurchResponse` gets `cover` (or `null`) and `gallery`, with every text as stored
+  (`ChurchImageService.findPhotos`); contributors see them too, as they are public anyway.
+- Tests: `ImageTestBeans` adds the photo service to the `@DataJpaTest` classes that need it, and
+  `TestImages` saves photo rows without uploading.
 
 ### Notes for the later parts
 

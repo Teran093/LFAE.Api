@@ -12,8 +12,13 @@ import com.lfae.api.models.entities.Country;
 import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.models.entities.User;
+import com.lfae.api.models.dto.DashboardImageResponse;
+import com.lfae.api.repositories.ChurchImageRepository;
 import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.repositories.ImageRepository;
 import com.lfae.api.repositories.UserRepository;
+import com.lfae.api.support.ImageTestBeans;
+import com.lfae.api.support.TestImages;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** What the dashboard reads: the list in English, and one church exactly as stored for the form. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ClockConfig.class})
+@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ClockConfig.class, ImageTestBeans.class})
 class DashboardChurchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");
@@ -46,6 +51,12 @@ class DashboardChurchServiceTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private ImageRepository imageRepository;
+
+    @Autowired
+    private ChurchImageRepository churchImageRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -145,6 +156,34 @@ class DashboardChurchServiceTest {
         // No fallback: Portuguese has no name and Spanish no description, so the form shows them empty
         assertThat(church.translations().get(2).name()).isNull();
         assertThat(church.translations().get(1).description()).isNull();
+    }
+
+    @Test
+    void oneChurchComesWithItsCoverAndGalleryInOrder() {
+        TestImages.cover(imageRepository, churchImageRepository, lisboa, language("en"), "The door", NOW);
+        // Saved out of order on purpose: the answer follows the positions
+        TestImages.galleryPhoto(imageRepository, churchImageRepository, lisboa, language("en"), "A hall", 1, NOW);
+        TestImages.galleryPhoto(imageRepository, churchImageRepository, lisboa, language("en"), "A park", 0, NOW);
+        forget();
+
+        DashboardChurchResponse church = service.findById(lisboa.getId(), Role.CONTRIBUTOR);
+
+        assertThat(church.cover()).isNotNull();
+        assertThat(church.cover().translations().getFirst().altText()).isEqualTo("The door");
+        assertThat(church.cover().url()).contains("/churches/").endsWith(".webp");
+        assertThat(church.gallery())
+                .extracting(photo -> photo.translations().getFirst().altText())
+                .containsExactly("A park", "A hall");
+    }
+
+    @Test
+    void aChurchWithoutPhotosHasNoCoverAndAnEmptyGallery() {
+        forget();
+
+        DashboardChurchResponse church = service.findById(lisboa.getId(), Role.EDITOR);
+
+        assertThat(church.cover()).isNull();
+        assertThat(church.gallery()).isEmpty();
     }
 
     @Test

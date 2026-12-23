@@ -16,10 +16,14 @@ import com.lfae.api.models.entities.MeetingTypeTranslation;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.models.entities.User;
 import com.lfae.api.repositories.ActivityLogRepository;
+import com.lfae.api.repositories.ChurchImageRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.ImageRepository;
 import com.lfae.api.repositories.MeetingTypeRepository;
 import com.lfae.api.repositories.UserRepository;
+import com.lfae.api.support.ImageTestBeans;
+import com.lfae.api.support.TestImages;
 import com.lfae.api.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The churches' trash: the list, restoring and deleting for good, with their activity lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ChurchTrashService.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({ChurchTrashService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
 class ChurchTrashServiceTest {
 
     private static final Instant CREATED = Instant.parse("2026-11-01T10:00:00Z");
@@ -78,6 +82,12 @@ class ChurchTrashServiceTest {
 
     @Autowired
     private ActivityLogRepository activityLogRepository;
+
+    @Autowired
+    private ImageRepository imageRepository;
+
+    @Autowired
+    private ChurchImageRepository churchImageRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -161,6 +171,27 @@ class ChurchTrashServiceTest {
         });
         // The current one ends now; the withdrawn one keeps the date it ended
         assertThat(kept).extracting(Consent::getEndedAt).containsExactlyInAnyOrder(NOW, CREATED);
+        assertOneLine(ActivityAction.PURGE, id, "Church in Lisbon");
+    }
+
+    @Test
+    void deletingForGoodAlsoDeletesThePhotos() {
+        UUID id = church("lisboa", "PT", "Church in Lisbon", TRASHED);
+        Church church = churchRepository.findById(id).orElseThrow();
+        Language english = entityManager.getReference(Language.class, "en");
+        TestImages.cover(imageRepository, churchImageRepository, church, english, "The door", CREATED);
+        TestImages.galleryPhoto(imageRepository, churchImageRepository, church, english, "A park", 0, CREATED);
+        TestImages.galleryPhoto(imageRepository, churchImageRepository, church, english, "A hall", 1, CREATED);
+        forget();
+
+        // Before part 8.5 this was a 409: church_images doesn't let a church with photos go
+        service.purge(editor.getId(), id);
+        forget();
+
+        assertThat(churchRepository.findById(id)).isEmpty();
+        assertThat(churchImageRepository.findAll()).isEmpty();
+        assertThat(imageRepository.findAll()).isEmpty();
+        // One line for the church; deleting its photos writes none of its own
         assertOneLine(ActivityAction.PURGE, id, "Church in Lisbon");
     }
 

@@ -41,6 +41,7 @@ public class ChurchTrashService {
     private final DisplayLanguageResolver displayLanguageResolver;
     private final ConsentRepository consentRepository;
     private final ActivityLogRepository activityLogRepository;
+    private final ChurchImageService churchImageService;
     private final Clock clock;
 
     public ChurchTrashService(ChurchRepository churchRepository,
@@ -49,6 +50,7 @@ public class ChurchTrashService {
                               DisplayLanguageResolver displayLanguageResolver,
                               ConsentRepository consentRepository,
                               ActivityLogRepository activityLogRepository,
+                              ChurchImageService churchImageService,
                               Clock clock) {
         this.churchRepository = churchRepository;
         this.userRepository = userRepository;
@@ -56,6 +58,7 @@ public class ChurchTrashService {
         this.displayLanguageResolver = displayLanguageResolver;
         this.consentRepository = consentRepository;
         this.activityLogRepository = activityLogRepository;
+        this.churchImageService = churchImageService;
         this.clock = clock;
     }
 
@@ -107,8 +110,8 @@ public class ChurchTrashService {
     }
 
     /**
-     * Deletes the church with its texts and meetings; its consents keep its name and end. Also used by
-     * the housekeeping, with a null actorId.
+     * Deletes the church with its texts, meetings and photos (their files after the commit); its
+     * consents keep its name and end. Also used by the housekeeping, with a null actorId.
      */
     @Transactional
     public void purge(UUID actorId, Church church) {
@@ -121,6 +124,7 @@ public class ChurchTrashService {
         }
         // The consents must be saved before the church goes: the table then empties their church_id
         consentRepository.flush();
+        churchImageService.deleteAllOf(id);
 
         churchRepository.delete(church);
         activityLogRepository.save(ActivityLog.churchPurged(actorId, id, name, now));

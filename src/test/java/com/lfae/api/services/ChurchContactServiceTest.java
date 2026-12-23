@@ -13,6 +13,7 @@ import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ConsentRepository;
 import com.lfae.api.repositories.UserRepository;
+import com.lfae.api.support.ImageTestBeans;
 import com.lfae.api.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** When a church's contact needs a new consent, tested by saving the whole form as the dashboard does. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
 class ChurchContactServiceTest {
 
     // 23:30 UTC is already the 21st in Madrid

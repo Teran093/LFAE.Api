@@ -136,6 +136,8 @@ class DashboardChurchJsonTest {
                         "First paragraph.\n\nSecond paragraph.")),
                 null,
                 List.of(),
+                null,
+                List.of(),
                 Instant.parse("2026-12-16T10:00:00Z"),
                 Instant.parse("2026-12-16T11:00:00Z"));
 
@@ -150,6 +152,8 @@ class DashboardChurchJsonTest {
         assertThat(json).contains("\"address\":null");
         assertThat(json).contains("\"latitude\":null");
         assertThat(json).contains("\"contact\":null");
+        assertThat(json).contains("\"cover\":null");
+        assertThat(json).contains("\"gallery\":[]");
     }
 
     // The names of the fields @Valid would refuse

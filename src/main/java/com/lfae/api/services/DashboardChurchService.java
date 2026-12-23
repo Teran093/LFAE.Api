@@ -54,6 +54,7 @@ public class DashboardChurchService {
     private final ActivityLogRepository activityLogRepository;
     private final ChurchContactService churchContactService;
     private final ChurchMeetingService churchMeetingService;
+    private final ChurchImageService churchImageService;
     private final Clock clock;
 
     public DashboardChurchService(ChurchRepository churchRepository,
@@ -64,6 +65,7 @@ public class DashboardChurchService {
                                   ActivityLogRepository activityLogRepository,
                                   ChurchContactService churchContactService,
                                   ChurchMeetingService churchMeetingService,
+                                  ChurchImageService churchImageService,
                                   Clock clock) {
         this.churchRepository = churchRepository;
         this.countryNameService = countryNameService;
@@ -73,6 +75,7 @@ public class DashboardChurchService {
         this.activityLogRepository = activityLogRepository;
         this.churchContactService = churchContactService;
         this.churchMeetingService = churchMeetingService;
+        this.churchImageService = churchImageService;
         this.clock = clock;
     }
 
@@ -322,6 +325,7 @@ public class DashboardChurchService {
 
     // Only owners and editors write, so the answers to create and update always show the note
     private DashboardChurchResponse toResponse(Church church, boolean showConsentNote) {
+        ChurchImageService.Photos photos = churchImageService.findPhotos(church.getId());
         return new DashboardChurchResponse(
                 church.getId(),
                 church.getType(),
@@ -334,6 +338,8 @@ public class DashboardChurchService {
                 translations(church),
                 churchContactService.toResponse(church, showConsentNote),
                 churchMeetingService.toResponse(church),
+                photos.cover(),
+                photos.gallery(),
                 church.getCreatedAt(),
                 church.getUpdatedAt());
     }

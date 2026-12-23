@@ -56,6 +56,10 @@ public class ChurchImageService {
     /** As chk_images_size; Spring refuses bigger uploads first, this guards any other caller. */
     public static final int MAX_BYTES = 2 * 1024 * 1024;
 
+    /** A church's photos for the dashboard's form. cover is null when it has none. */
+    public record Photos(DashboardImageResponse cover, List<DashboardImageResponse> gallery) {
+    }
+
     private final ChurchRepository churchRepository;
     private final ChurchImageRepository churchImageRepository;
     private final ImageRepository imageRepository;
@@ -84,6 +88,28 @@ public class ChurchImageService {
         this.imageFiles = imageFiles;
         this.imageUrls = imageUrls;
         this.clock = clock;
+    }
+
+    /** The cover and the gallery in its order, every text as stored. */
+    public Photos findPhotos(UUID churchId) {
+        DashboardImageResponse cover = churchImageRepository.findByChurch_IdAndKind(churchId, ImageKind.COVER)
+                .map(link -> toResponse(link.getImage()))
+                .orElse(null);
+        List<ChurchImage> gallery = churchImageRepository.findByChurch_IdAndKindOrderByPositionAsc(churchId, ImageKind.GALLERY);
+        return new Photos(cover, toResponses(gallery));
+    }
+
+    /**
+     * Deletes every photo of a church being deleted for good: the rows now, the files after the
+     * commit. Logs nothing: the purge writes its own line.
+     */
+    @Transactional
+    public void deleteAllOf(UUID churchId) {
+        for (ChurchImage link : churchImageRepository.findByChurch_Id(churchId)) {
+            remove(link);
+        }
+        // church_images won't let the church go while a row points to it: delete them in the database first
+        churchImageRepository.flush();
     }
 
     /**
