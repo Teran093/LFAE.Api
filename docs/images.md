@@ -30,7 +30,7 @@ the browser downloads it straight from storage. In production that is R2 at
    benefits: WebP is smaller, and re-drawing drops the metadata, including the GPS position phones
    store in photos.
 2. **The request:** one `POST` with the file and its texts together (alt text, caption). If the
-   photo came first and the texts later, a photo could be left without alt text. _(Endpoint: 8.6.)_
+   photo came first and the texts later, a photo could be left without alt text. See [The endpoints](#the-endpoints).
 3. **Spring's size limit:** a file over 2 MB is refused before any of our code runs (see
    [The 2 MB limit](#the-2-mb-limit)).
 4. **The checks**, in
@@ -226,11 +226,51 @@ Three layers; the first stops a huge upload before it reaches our code:
 
 `server.tomcat.max-swallow-size=5MB` lets Tomcat read the rest of a refused upload, so the browser
 gets the 413 answer instead of a cut connection. MockMvc doesn't apply these limits, so the real path
-through Tomcat is tested with the endpoint _(8.6)_.
+through Tomcat is tested in `ChurchImageServerTest` (see [How it is tested](#how-it-is-tested)).
+
+## The endpoints
+
+[`ChurchImageController`](../src/main/java/com/lfae/api/controllers/ChurchImageController.java), under
+`/api/dashboard/churches/{id}`, for owners and editors only:
+
+| Request                     | Body                                  | Answer                         |
+| --------------------------- | ------------------------------------- | ------------------------------ |
+| `POST /images`              | multipart: `file` + `data` (see below) | `201` with the photo            |
+| `PUT /images/{imageId}`     | `{"translations": [...]}`             | `200` with the photo            |
+| `PUT /gallery`              | `{"imageIds": [...]}`                 | `200` with the gallery in order |
+| `DELETE /images/{imageId}`  | none                                  | `204`                          |
+
+The upload is a **multipart** request, the kind a browser form with a file sends. It has two parts:
+`file` (the WebP bytes) and `data` (the JSON with `kind` and `translations`). The `data` part must
+say it is JSON, or Spring can't read it. In the dashboard that looks like this:
+
+```ts
+const form = new FormData();
+form.append('file', webpBlob, 'photo.webp');
+form.append('data', new Blob([JSON.stringify({ kind: 'gallery', translations })], { type: 'application/json' }));
+this.http.post(`/api/dashboard/churches/${id}/images`, form); // no Content-Type header: the browser sets it
+```
+
+Reading the photos needs no endpoint of its own: they come with the church (see above).
+
+## How it is tested
+
+| Test                       | What it shows                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `WebpTest`                 | The reader, with three files encoded by Chrome and broken copies of them      |
+| `LocalImageStorageTest`    | Saving, a used key, deleting, never leaving the folder                        |
+| `ImageFilesTest`           | Files on commit and on rollback, with a transaction manager and no database   |
+| `ChurchImageServiceTest`   | Every rule, where photos go, edits, order, deletion, activity lines           |
+| `ChurchImageControllerTest` | The HTTP requests as the dashboard sends them, and the file served at its URL |
+| `ChurchImageServerTest`    | The real server: the 413 through Tomcat, and files deleted after real commits |
+
+Most tests run inside a transaction that is rolled back at the end, so they never see a commit. That
+is why the last one exists: it starts Tomcat on a random port, signs in with a real session, and
+checks the files on disk after each request has committed.
 
 ## Trying it locally
 
-Run the API (`./mvnw spring-boot:run`). Once the endpoint exists _(8.6)_, an uploaded photo appears
+Run the API (`./mvnw spring-boot:run`). An uploaded photo appears
 in `storage/images/churches/` and opens at `http://localhost:8080/images/churches/<uuid>.webp`.
 Deleting that folder deletes the local photos but not their rows: start from an empty database if
 you do.

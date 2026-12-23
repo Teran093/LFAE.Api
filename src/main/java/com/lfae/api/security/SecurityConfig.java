@@ -83,6 +83,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/dashboard/churches").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
+                // A church's photos: owners and editors (contributors add none, Isaac 2026-12-22)
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/churches/*/images").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/gallery").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
                 // Meeting types: everyone signed in reads them, owners and editors add them, only owners
                 // rename, replace or delete them
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/meeting-types", "/api/dashboard/meeting-types/*").authenticated()

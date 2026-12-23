@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Answers to errors that need a real server to happen. MockMvc never applies the upload limit, so the
- * 413 is checked here; the real upload through Tomcat is tested with the photos endpoint (part 8.6).
+ * 413 is checked here; the real upload through Tomcat is in ChurchImageServerTest.
  */
 class GlobalExceptionHandlerTest {
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();

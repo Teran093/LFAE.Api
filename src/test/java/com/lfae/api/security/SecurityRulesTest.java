@@ -68,10 +68,11 @@ class SecurityRulesTest {
     /** One row: an endpoint as the controller declares it, and who may call it. */
     record Endpoint(String method, String pattern, Access access) {
 
-        // {id}, {code} and {slug} get values that exist nowhere: an allowed caller gets a 404 or 400,
+        // {id}, {imageId}, {code} and {slug} get values that exist nowhere: an allowed caller gets a 404 or 400,
         // which is fine, since only the 401 and 403 matter here
         String path() {
             return pattern.replace("{id}", UUID.randomUUID().toString())
+                    .replace("{imageId}", UUID.randomUUID().toString())
                     .replace("{code}", "xx")
                     .replace("{slug}", "nowhere");
         }
@@ -102,6 +103,10 @@ class SecurityRulesTest {
             new Endpoint("POST", "/api/dashboard/churches", Access.OWNER_OR_EDITOR),
             new Endpoint("PUT", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
             new Endpoint("DELETE", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
+            new Endpoint("POST", "/api/dashboard/churches/{id}/images", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/churches/{id}/images/{imageId}", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/churches/{id}/gallery", Access.OWNER_OR_EDITOR),
+            new Endpoint("DELETE", "/api/dashboard/churches/{id}/images/{imageId}", Access.OWNER_OR_EDITOR),
             new Endpoint("GET", "/api/dashboard/churches/trash", Access.OWNER),
             new Endpoint("POST", "/api/dashboard/churches/trash/{id}/restore", Access.OWNER),
             new Endpoint("DELETE", "/api/dashboard/churches/trash/{id}", Access.OWNER),

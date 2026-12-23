@@ -7,10 +7,11 @@
 
 ## Where we left off (2026-12-23)
 
-- **`dev-churches`: parts 1–7 are done** (churches, contacts with consent, meetings and the meeting
-  types catalog, the trash and its 90-day purge, tested through HTTP); **part 8, the images, has
-  started**: the plan is in [Part 8, in pieces](#part-8-in-pieces). 452 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
-  [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces).
+- **`dev-churches`: parts 1–8 are done** (churches, contacts with consent, meetings and the meeting
+  types catalog, the trash and its 90-day purge, the images, tested through HTTP); **part 9 is next**
+  (review, native smoke check, docs, the PR). 473 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
+  [Part 8](#part-8-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -264,7 +265,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 5    | Contacts with consent                                                                                                                    | A contact can't be saved without a current consent; removing it withdraws it          | Done             |
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Done             |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Done             |
-| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | In progress      |
+| 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Done             |
 | 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending          |
 
 **Decided with Isaac (2026-12-14, before part 1).** Claude writes every part, a small piece at a
@@ -662,7 +663,7 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 - **The API sends `purgeAt`** (`deletedAt` + 90 days), not the days left: the dashboard counts them, so
   an open page never shows a stale number. The list is sorted by it, the next to go first.
 - Restoring logs `RESTORE` and keeps `updated_at`; deleting for good logs `PURGE`, with no user when
-  the housekeeping does it. Photos (part 8) will be deleted with the church once they exist.
+  the housekeeping does it. Its photos and their files go with it (part 8.5).
 - **Consents are kept when their church is deleted for good** (Isaac, 2026-12-23, option A): they stay
   without a church, with its name copied, because deleting proof can't be undone. A migration lets
   `church_id` be empty after a purge and adds the copied name.
@@ -682,8 +683,8 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
   church; the housekeeping (7.3) calls it with no user. `Consent.keepAfterChurchPurge` also drops the
   in-memory link to the church: Hibernate refuses to save an entity pointing to a deleted one.
 - Restoring or purging a church outside the trash is a `404`.
-- **Until part 8, purging a church with photos is a `409` `DATA_INTEGRITY_VIOLATION`** (`church_images`
-  is `RESTRICT`). No church has photos yet; part 8 deletes them in the purge.
+- ~~Until part 8, purging a church with photos is a `409` `DATA_INTEGRITY_VIOLATION`~~: fixed in 8.5,
+  the purge deletes the photos first.
 
 **Taken while writing 7.3:**
 
@@ -718,8 +719,8 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 | 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Done    |
 | 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Done    |
 | 8.4   | Edit texts, reorder, delete                                                                            | Done    |
-| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Review  |
-| 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Pending |
+| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Done    |
+| 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Done    |
 
 - **The photo and its texts come in one request** (Isaac, 2026-12-23): uploading first and writing
   the alt text later could leave a photo without one, which the default-name rule forbids.
@@ -789,6 +790,20 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
   (`ChurchImageService.findPhotos`); contributors see them too, as they are public anyway.
 - Tests: `ImageTestBeans` adds the photo service to the `@DataJpaTest` classes that need it, and
   `TestImages` saves photo rows without uploading.
+
+**Taken while writing 8.6:**
+
+- `ChurchImageController` under `/api/dashboard/churches/{id}`; the upload is multipart with a `file`
+  part and a `data` part sent as `application/json` (the client's `FormData`, in docs/images.md). Four
+  rules in `SecurityConfig`, owners and editors; `SecurityRulesTest` replaces `{imageId}` too.
+- **Refactor first** (its own commit): `TestSessions` (test `support/`) saves a real Spring Session
+  row, taken out of `SessionIntegrationTest` for the new server test.
+- `ChurchImageServerTest` runs Tomcat on a random port: an upload of 2 MB + 1 KB and one of 4 MB both
+  get `413 IMAGE_TOO_LARGE` (so `max-swallow-size` works), and files are gone only after real commits
+  (replaced cover, deleted photo, church deleted for good). It empties the tables it used, on
+  `lfae_test` only. No reactive classes in tests: `MultipartBodyBuilder` needs them.
+- **For the client's adaptation:** the new codes in `ERROR_I18N_KEYS`; the church form shows `cover`
+  and `gallery`; photo changes read as "edited the church" in the activity log (no new labels).
 
 ### Notes for the later parts
 
