@@ -112,6 +112,22 @@
 				<groupId>org.graalvm.buildtools</groupId>
 				<artifactId>native-maven-plugin</artifactId>
 			</plugin>
+			<!-- Rewrites the entities' bytecode at build time, so lazy relations need no proxy class made
+			     at runtime: the native image can't make one ("BytecodeProvider is 'none'"). Runs on every
+			     build, so the tests use the same enhanced entities as production. -->
+			<plugin>
+				<groupId>org.hibernate.orm</groupId>
+				<artifactId>hibernate-maven-plugin</artifactId>
+				<version>${hibernate.version}</version>
+				<executions>
+					<execution>
+						<id>enhance</id>
+						<goals>
+							<goal>enhance</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 		</plugins>
 	</build>
 

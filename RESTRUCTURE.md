@@ -822,7 +822,7 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 | ----- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
 | 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Review  |
 | 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Review  |
-| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, upload 401, purge with photos | Pending |
+| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, purge with photos             | Review  |
 | 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Pending |
 | 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Pending |
 
@@ -860,6 +860,24 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 - Security rows: `SecurityRulesTest` already fails for any endpoint without a row; the churches,
   photos, trash and meeting type rows match what was agreed in parts 4–8. Nothing to change.
 
+**Taken while writing 9.3:**
+
+- **The smoke check found a real failure:** in the native image every lazy `@ManyToOne` failed
+  (`Generation of HibernateProxy instances at runtime is not allowed when the configured
+  BytecodeProvider is 'none'`): `GET /api/churches`, the church page and the housekeeping's purge
+  answered 500. The JVM tests can't see it, as the note below predicted.
+- **Fix: Hibernate's build-time bytecode enhancement** (`org.hibernate.orm:hibernate-maven-plugin`,
+  goal `enhance`, version `${hibernate.version}`). Lazy relations then use the real class with only
+  its id (no proxy class), and changes are tracked as they are written. No entity's source changed;
+  the 479 tests pass on the enhanced classes. `CLAUDE.md` explains it.
+- The script inserts, by SQL, a church with a meeting, a cover and a gallery photo, and a mission
+  centre 91 days in the trash with a photo. Checks: the list (trashed church left out, enums, the
+  cover's R2 URL), the church page (description paragraphs, caption), `404` in the trash and for
+  `/images/`, and the housekeeping purge deleting church and photo. 19 checks pass; 109 MiB in use.
+- **No upload check:** without a session, Spring Security refuses the request (CSRF) before reading
+  the multipart body, so it would prove nothing. Dashboard endpoints stay covered by 9.2's test.
+- On failure the script prints the API log without the `at …` stack lines, which hid the error.
+
 ### Notes for the later parts
 
 - **Images locally** (Claude, 2026-12-14, a medium decision): R2 doesn't exist yet, so part 8 writes
@@ -871,7 +889,8 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 - **New native hints** may be needed (new id types, reflection in an image library): part 9 runs the
   smoke check, and `NativeHintsTest` covers the session. The church entities are the first with
   lazy `@ManyToOne` and `@OneToMany` reads on a public endpoint: the smoke check must call
-  `GET /api/churches` with data, not just an empty list.
+  `GET /api/churches` with data, not just an empty list. **Confirmed in 9.3**: it failed, fixed by
+  bytecode enhancement.
 - **Part 9's docs:** `.env.example` gets `LFAE_IMAGES_BASE_URL` and `LFAE_IMAGES_LOCAL_DIR` (both
   optional; 8.1 set their local values); `CLAUDE.md` gets the churches endpoints and the `Translation` / `Translations` pattern
   for future translated resources (events).
