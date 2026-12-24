@@ -938,7 +938,7 @@ Decided (Isaac, 2026-12-24):
   Suggestions come from the browser because the native image only carries the default locale's data.
 - **The code is never edited:** churches point to it. A wrong country is deleted and added again.
 - **Deleting** is refused (409 `COUNTRY_IN_USE`) while any church uses it, trash included (the
-  foreign key is `RESTRICT` anyway; the check gives a clear answer and the churches' names).
+  foreign key is `RESTRICT` anyway; the check gives a clear answer, and the form lists the churches).
 - **A language activated later** has no country names: the website shows the default language's
   name (the same fallback as churches), and the edit form suggests the missing one.
 - **Branches:** `dev-countries` in LFAE.Api from `dev-churches` (its PR targets `dev-churches`
@@ -962,7 +962,7 @@ Pieces:
 | 0.2   | Dashboard reads: `GET /api/dashboard/countries` (every name and how many churches use each, trash included) and `GET /{code}` (names and the churches using it)                         | Done    |
 | 0.3   | `POST /api/dashboard/countries` with the checks above; activity `create` on `country`; `GET /available` (codes not added yet)                                                                                                   | Done    |
 | 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Done    |
-| 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` with the churches; activity `delete`                                                                                     | Pending |
+| 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` (the form lists the churches from `GET /{code}`); activity `delete`                                                                                     | Done    |
 | 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Pending |
 | 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
 | 0.8   | Client: the countries section on "Languages and countries": each country with its names and churches; delete with a confirmation (owners)                                               | Pending |

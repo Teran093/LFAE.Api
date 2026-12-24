@@ -158,6 +158,38 @@ public class DashboardCountryService {
         return toResponse(country);
     }
 
+    /**
+     * Deletes a country no church uses, with its names. One with churches, in the trash too, is a 409:
+     * the dashboard lists them from findByCode, so they can be moved or deleted first.
+     */
+    @Transactional
+    public void delete(UUID actorId, String code) {
+        Country country = findCountry(code);
+        long churchCount = countryRepository.countChurchesIn(country.getCode());
+        if (churchCount > 0) {
+            throw new ConflictException(
+                    "The country '" + country.getCode() + "' has " + churchCount + " church(es), the trash included",
+                    "COUNTRY_IN_USE");
+        }
+        String name = nameForLog(country);
+        countryRepository.delete(country);
+        activityLogRepository.save(ActivityLog.countryDeleted(actorId, country.getCode(), name, clock.instant()));
+    }
+
+    // A country saved before the default language changed may lack it, and the log needs a name: any
+    // other then, or the code as a last resort (never a reason to block the delete)
+    private String nameForLog(Country country) {
+        String name = Translations.in(country.getTranslations(), displayLanguageResolver.defaultCode(),
+                CountryTranslation::getName);
+        if (name != null) {
+            return name;
+        }
+        if (!country.getTranslations().isEmpty()) {
+            return country.getTranslations().getFirst().getName();
+        }
+        return country.getCode();
+    }
+
     private Country findCountry(String code) {
         String normalized = code.trim().toUpperCase(Locale.ROOT);
         return countryRepository.findById(normalized)

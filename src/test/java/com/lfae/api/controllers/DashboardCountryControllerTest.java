@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -120,6 +121,15 @@ class DashboardCountryControllerTest {
                 .andExpect(jsonPath("$.code").value("PT"))
                 .andExpect(jsonPath("$.translations", hasSize(1)))
                 .andExpect(jsonPath("$.translations[0].name").value("Portuguese Republic"));
+    }
+
+    @Test
+    @WithLfaeUser(role = Role.OWNER)
+    void anOwnerDeletesACountryWithoutChurches() throws Exception {
+        mockMvc.perform(delete("/api/dashboard/countries/IT").cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/dashboard/countries/IT")).andExpect(status().isNotFound());
     }
 
     @Test

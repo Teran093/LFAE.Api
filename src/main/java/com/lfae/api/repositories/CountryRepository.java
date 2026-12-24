@@ -21,7 +21,11 @@ public interface CountryRepository extends JpaRepository<Country, String> {
             + " from Church c group by c.country.code")
     List<CountryUsage> countChurchesPerCountry();
 
-    /** The churches in this country, those in the trash included, for the dashboard and the "in use" error. */
+    /** How many churches are in this country, those in the trash included: any keeps it from being deleted. */
+    @Query("select count(c) from Church c where c.country.code = :code")
+    long countChurchesIn(String code);
+
+    /** The churches in this country, those in the trash included, for the dashboard's form. */
     @Query("select c from Church c where c.country.code = :code")
     List<Church> findChurchesIn(String code);
 }

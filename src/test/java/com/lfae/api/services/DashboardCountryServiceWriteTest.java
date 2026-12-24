@@ -8,8 +8,12 @@ import com.lfae.api.models.dto.CountryTranslationResponse;
 import com.lfae.api.models.dto.DashboardCountryResponse;
 import com.lfae.api.models.entities.ActivityAction;
 import com.lfae.api.models.entities.ActivityLog;
+import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.ChurchType;
+import com.lfae.api.models.entities.Country;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
+import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.CountryRepository;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.support.TestUsers;
@@ -22,6 +26,7 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Adding and renaming countries: the checks, what gets saved and the log lines. Against lfae_test; each test rolls back. */
+/** Adding, renaming and deleting countries: the checks, what gets saved and the log lines. Against lfae_test; each test rolls back. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({DashboardCountryService.class, DisplayLanguageResolver.class})
@@ -62,7 +67,13 @@ class DashboardCountryServiceWriteTest {
     private UserRepository userRepository;
 
     @Autowired
+    private ChurchRepository churchRepository;
+
+    @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcClient jdbcClient;
 
     @Autowired
     private Clock clock;
@@ -195,6 +206,49 @@ class DashboardCountryServiceWriteTest {
         assertThat(service.findByCode("PT").translations()).first()
                 .isEqualTo(new CountryTranslationResponse("en", "Portugal"));
         assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void deletesACountryWithoutChurchesAndItsNames() {
+        service.delete(ownerId, "it");
+        forget();
+
+        assertThat(countryRepository.existsById("IT")).isFalse();
+        assertThat(jdbcClient.sql("select count(*) from country_translations where country_code = 'IT'")
+                .query(Long.class).single()).isZero();
+        assertOneLine(ActivityAction.DELETE, "IT", "Italy");
+    }
+
+    @Test
+    void aCountryWithChurchesCantBeDeletedEvenIfTheyAreInTheTrash() {
+        Church lisboa = churchRepository.save(new Church(ChurchType.CHURCH, "lisboa",
+                entityManager.getReference(Country.class, "PT"), "Lisboa", null, NOW));
+        lisboa.moveToTrash(ownerId, NOW);
+        forget();
+
+        assertRefused("COUNTRY_IN_USE", () -> service.delete(ownerId, "PT"));
+        assertThat(countryRepository.existsById("PT")).isTrue();
+        assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void deletingLogsAnotherNameWhenTheDefaultOneIsMissing() {
+        jdbcClient.sql("insert into countries (code) values ('BE')").update();
+        jdbcClient.sql("insert into country_translations (country_code, language_code, name) values ('BE', 'es', 'Bélgica')").update();
+        jdbcClient.sql("insert into countries (code) values ('AT')").update();
+
+        service.delete(ownerId, "BE");
+        assertOneLine(ActivityAction.DELETE, "BE", "Bélgica");
+
+        activityLogRepository.deleteAllInBatch();
+        // No name at all: the code stands in, rather than blocking the delete
+        service.delete(ownerId, "AT");
+        assertOneLine(ActivityAction.DELETE, "AT", "AT");
+    }
+
+    @Test
+    void deletingAnUnknownCountryIsNotFound() {
+        assertRefused("RESOURCE_NOT_FOUND", () -> service.delete(ownerId, "BE"));
     }
 
     @Test

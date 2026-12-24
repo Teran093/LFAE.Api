@@ -92,6 +92,7 @@ class SecurityRulesTest {
             new Endpoint("GET", "/api/dashboard/countries/available", Access.SIGNED_IN),
             new Endpoint("POST", "/api/dashboard/countries", Access.OWNER),
             new Endpoint("PUT", "/api/dashboard/countries/{code}", Access.OWNER),
+            new Endpoint("DELETE", "/api/dashboard/countries/{code}", Access.OWNER),
             new Endpoint("GET", "/api/churches", Access.PUBLIC),
             new Endpoint("GET", "/api/churches/{slug}", Access.PUBLIC),
             new Endpoint("GET", "/images/churches/{id}.webp", Access.PUBLIC),
