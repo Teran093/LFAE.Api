@@ -226,6 +226,15 @@ phase B starts:
 | B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Pending |
 | B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Pending |
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Pending |
+| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files             | Pending |
+
+**The orphan sweep (B.6)**, agreed with Isaac on 2026-12-24: part of the weekly housekeeping.
+`ImageStorage` gets a `list()`; files with no `images.storage_key` row and **older than one day** are
+deleted (an upload in progress saves its file before the commit). Rows whose file is missing are
+only counted and logged, never deleted: the photo can't be recreated, and an editor replaces it from
+the dashboard. Orphan files come from a failed delete after a commit (logged by `ImageFiles`) or a
+commit whose outcome is unknown (the file is kept on purpose). Left for phase B because production has
+no files before R2, and R2's listing differs from the local folder's.
 
 Also for phase B, agreed with Isaac on 2026-12-14 (instead of an in-app environment switcher, which
 would clash with the same-origin cookie and CSRF and put hidden code on the public site):

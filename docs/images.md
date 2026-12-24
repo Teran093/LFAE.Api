@@ -309,8 +309,10 @@ Locally everything works end to end, with a folder on your disk playing R2's par
 - **Emptying the database** (for example, deleting the Docker volume) leaves the files without rows.
   Delete the `storage/` folder by hand. The reverse is also true: deleting the folder leaves rows
   pointing to missing files, so start from an empty database if you do.
-- **The same URL always shows the same picture** (`immutable` cache). If a photo looks stale, the row
-  points to an old key; the browser isn't the problem.
+- **A photo's URL never shows another picture**, so browsers may keep it for a year (`immutable`):
+  replacing a photo gives the new one a new URL. Nothing can show a stale photo from the cache.
+- **Orphans in production** (a file whose delete failed after the commit) will be cleaned by a weekly
+  sweep in phase B, with R2. Locally, the rule above is enough.
 
 ### Trying it without the client
 
