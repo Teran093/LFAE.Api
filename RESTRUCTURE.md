@@ -9,8 +9,8 @@
 
 - **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
   catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
-  PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: the client's adaptation
-  (listed in the PR) and phase B. Part 9: [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
+  client's adaptation** (see [Client adaptation](#client-adaptation)), then phase B. Part 9: [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
   [Part 8](#part-8-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
@@ -906,6 +906,59 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 - **Part 9's docs:** `.env.example` gets `LFAE_IMAGES_BASE_URL` and `LFAE_IMAGES_LOCAL_DIR` (both
   optional; 8.1 set their local values); `CLAUDE.md` gets the churches endpoints and the `Translation` / `Translations` pattern
   for future translated resources (events).
+
+## Client adaptation
+
+Planned with Isaac on 2026-12-24, after `dev-churches` was opened as a PR. **Claude writes every
+piece and explains how it works while writing it** (Isaac, 2026-12-24), above all the upload with
+the `<canvas>` conversion (C.6): what each step does and why, not only what changed. Same pace as
+the API: one piece at a time, Isaac's review, then the commit.
+
+**Decided (Isaac, 2026-12-24):**
+
+- **Countries first, as one complete change** (part 0), before any church work in the client: the
+  church form needs the list, and the dashboard's "Languages and countries" page already promises it.
+- **The public pages switch to the API in this adaptation** (C.10), not with the deploy: nothing is
+  officially published yet, so an empty `/churches` on the deployed preview until phase B is fine.
+- **Slugs stay today's ids** (`madrid`, `lisbon`…): they are the public URLs, the events' `churchId`
+  and the contact form's `?church=`.
+
+**Part 0: countries** (API and client; scope settled when it starts). Today: `countries` (code only,
+6 seeded: DE, ES, FR, GB, IT, PT) and `country_translations`, entities only; the closed
+`dev-countries` branch (`cb9d683`) had a first `GET /api/countries`. To settle with Isaac first:
+
+- the endpoints: public `GET /api/countries?lang=` for the website and the church form; in the
+  dashboard, list, add, translate and delete (a country with churches can't be deleted)?
+- whether countries need an `active` flag (like languages) or exist only when used;
+- who manages them (owners only, like languages?) and the `country` target in the activity log;
+- the branch: recommended `dev-countries` from `dev-churches` (or after PR #4 merges), so PR #4
+  doesn't grow; then the client's section on the "Languages and countries" page.
+
+**The client's pieces** (branch `dev-dashboard-churches` in LFAE.Client, after part 0):
+
+| Piece | What                                                                                                                                                                                  | State   |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
+| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                     | Pending |
+| C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash | Pending |
+| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                     | Pending |
+| C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                    | Pending |
+| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503 | Pending |
+| C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                 | Pending |
+| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                             | Pending |
+| C.9   | A development seed: the 12 churches of today's static data (same slugs) as a script, for local work and later for production                                                           | Pending |
+| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; street maps with Leaflet; check SSR's requests                    | Pending |
+| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (Leaflet allowed, churches wired), LFAE.Docs' dashboard pages, the PRs      | Pending |
+
+Notes for those pieces:
+
+- **Leaflet** (C.10): load the map only when the visitor asks for it (a button), like Turnstile, so
+  the tile server gets no IP unasked; check the tile provider's usage policy; the privacy policy
+  sentence comes from the ministry. The overview map stays inline SVG, drawn from the coordinates.
+- **The C.9 seed** must not be a Flyway migration: the tests expect empty church tables. Meeting
+  type names and texts come from today's site, never invented.
+- **Production has no API until phase B**: the deployed public pages show no churches meanwhile
+  (accepted above), and the dashboard can't sign in there anyway.
 
 ## `dev-users` progress
 
