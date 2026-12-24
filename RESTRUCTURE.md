@@ -7,10 +7,21 @@
 
 ## Where we left off (2026-12-24)
 
-- **Countries' API is done on `dev-countries`** (from `dev-churches`; pieces 0.1–0.6 of
+- **Countries' API is done on `dev-countries-api`** (from `dev-churches`; pieces 0.1–0.6 of
   [Client adaptation](#client-adaptation)): the public list, the dashboard's reads, add, rename and
-  delete; 550 tests pass. Next: its PR into `dev-churches`, then the client's pieces 0.7–0.10 on
-  LFAE.Client's `dev-dashboard-countries`.
+  delete, the native smoke (22/22); 550 tests pass. **In review as PR #5 into `dev-churches`**
+  (pushed as `dev-countries-api` because the old, closed `dev-countries` still exists on GitHub).
+- **Open PRs waiting for Isaac** (2026-12-24): LFAE.Api #4 (`dev-churches` → `dev-api-restructure`,
+  now with the client-adaptation plan commit `a59460c`) and #5 (countries); LFAE.Docs #3 (how photos
+  are stored) and #4 (mobile). After merging: retarget #5 to `dev-api-restructure` once #4 merges;
+  point Docs #3's link to the API's `docs/images.md` on `main` instead of `dev-churches`.
+- **Next: the client's countries, pieces 0.7–0.10**, on a new `dev-dashboard-countries` branch in
+  LFAE.Client from `main`. Start with 0.7 (models, `CountryService` with `httpResource` and specs,
+  the new error codes in `ERROR_I18N_KEYS`, `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS`),
+  explaining `httpResource` while writing it; in 0.9, explain `Intl.DisplayNames` and the searchable
+  select (codes from `GET /api/dashboard/countries/available`). The client's `PENDING.md` has an
+  uncommitted "Design review" section on `main`: it goes in that branch's first commit. Then the
+  churches pieces C.1–C.11, then phase B.
 - **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
   catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
   PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
@@ -945,7 +956,7 @@ Decided (Isaac, 2026-12-24):
   foreign key is `RESTRICT` anyway; the check gives a clear answer, and the form lists the churches).
 - **A language activated later** has no country names: the website shows the default language's
   name (the same fallback as churches), and the edit form suggests the missing one.
-- **Branches:** `dev-countries` in LFAE.Api from `dev-churches` (its PR targets `dev-churches`
+- **Branches:** `dev-countries-api` in LFAE.Api from `dev-churches` (its PR targets `dev-churches`
   until PR #4 merges); `dev-dashboard-countries` in LFAE.Client from `main`.
 
 API checks on add and edit:
