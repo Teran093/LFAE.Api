@@ -5,8 +5,12 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-23)
+## Where we left off (2026-12-24)
 
+- **Countries' API is done on `dev-countries`** (from `dev-churches`; pieces 0.1–0.6 of
+  [Client adaptation](#client-adaptation)): the public list, the dashboard's reads, add, rename and
+  delete; 550 tests pass. Next: its PR into `dev-churches`, then the client's pieces 0.7–0.10 on
+  LFAE.Client's `dev-dashboard-countries`.
 - **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
   catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
   PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
@@ -963,7 +967,7 @@ Pieces:
 | 0.3   | `POST /api/dashboard/countries` with the checks above; activity `create` on `country`; `GET /available` (codes not added yet)                                                                                                   | Done    |
 | 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Done    |
 | 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` (the form lists the churches from `GET /{code}`); activity `delete`                                                                                     | Done    |
-| 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Pending |
+| 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Done    |
 | 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
 | 0.8   | Client: the countries section on "Languages and countries": each country with its names and churches; delete with a confirmation (owners)                                               | Pending |
 | 0.9   | Client: the add and edit dialog (Signal Forms): ISO select with search, names suggested by `Intl.DisplayNames`, the API's errors by field                                               | Pending |
