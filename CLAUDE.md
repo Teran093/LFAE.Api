@@ -28,13 +28,15 @@ src/main/java/com/lfae/api/
   models/dto/         request and response records
   exceptions/         AppException hierarchy + GlobalExceptionHandler
   security/           SecurityConfig (every access rule), Google sign-in, session filters
-  config/             beans and startup jobs: Clock, the first owner, request parameter converters
+  config/             beans and startup jobs: Clock, the first owner, image storage, native image hints
+  storage/            image files: ImageStorage (local folder, or none in production until R2), ImageFiles, ImageUrls
   utils/              small static helpers (LanguageCodes, Slugs, Texts, Translations): read them before writing a new one
 src/main/resources/
   application.properties
   db/migration/       Flyway scripts (V<n>__<description>.sql)
 src/test/java/com/lfae/api/
-  support/            @WithLfaeUser and TestUsers, for tests that need a signed-in user
+  support/            @WithLfaeUser and TestUsers (a signed-in user), TestSessions (a real session),
+                      TestImages, ImageTestBeans and InMemoryImageStorage (photos without files)
 src/test/resources/config/
   application.properties   test-only overrides (lfae_test, placeholder Google values)
 ```
@@ -55,7 +57,16 @@ The flow is controller → service → repository. Controllers only map HTTP and
 Translatable data uses a main table plus a `*_translations` table with one row per language (`language_code` is `VARCHAR(2)` with a `^[a-z]{2}$` check and a FK to `languages`):
 
 - `languages` (ISO 639-1, lowercase, e.g. `es`) + `language_translations`. Exactly one language has `is_default = true` (partial unique index).
-- `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`. Entities only; no repository, service or endpoint yet.
+- `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`.
+- `churches`, `meeting_types` and `images` (alt text, caption), each with its `*_translations`.
+
+**For a new translated resource (events next), copy the churches:**
+
+- **Tables:** the texts are nullable, with a "not blank" check each and one row per language (unique `(owner, language_code)`). The entity's translation class implements [Translation](src/main/java/com/lfae/api/models/entities/Translation.java); the owner keeps them in a `@OneToMany(cascade = ALL, orphanRemoval = true)` list.
+- **Writing** (the dashboard sends every language in one list): [Translations.sentByLanguage](src/main/java/com/lfae/api/utils/Translations.java) drops empty entries and refuses a repeated language (`DUPLICATE_LANGUAGE`). **The name in the default language is required** (its own `<RESOURCE>_NAME_REQUIRED` code). A language left out is deleted. **Edit existing rows in place**, never delete and re-add them: Hibernate inserts before it deletes, so the unique `(owner, language_code)` would clash. A save that changes nothing logs nothing.
+- **Reading on the website:** the language from `DisplayLanguageResolver`, then `Translations.pick(..., lang, defaultLang, text)` for each text; it falls back on its own, so a city in Spanish and a name only in English both show.
+- **Reading in the dashboard:** every row as stored, sorted by `Translations.defaultFirst`.
+- **The activity log** names the resource in the default language. Only if that name is missing (older data) does it use another one: a last resort so a delete is never blocked, not a way around the rule.
 
 Read endpoints take an optional `lang` parameter:
 
@@ -120,6 +131,7 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 
 - `./mvnw test` uses its own database, **`lfae_test`**, never `lfae`: [src/test/resources/config/application.properties](src/test/resources/config/application.properties) overrides the URL and Flyway builds it. A new Docker volume creates it ([docker/initdb](docker/initdb)); on an older one, create it once: `docker exec lfae-db psql -U lfae_admin -d lfae -c "CREATE DATABASE lfae_test OWNER lfae_admin"`.
 - Tests that touch the database are `@Transactional`, so each one rolls back. A test that needs a commit (Spring Session, an `AFTER_COMMIT` listener) empties its tables itself after checking it's on `lfae_test`, like [SessionIntegrationTest](src/test/java/com/lfae/api/security/SessionIntegrationTest.java).
+- What a rollback can't show (Tomcat's upload limits, files deleted after a real commit) is tested against the real server: `@SpringBootTest(webEnvironment = RANDOM_PORT)`, a real session from `TestSessions`, and the tables emptied at the end, like [ChurchImageServerTest](src/test/java/com/lfae/api/controllers/ChurchImageServerTest.java).
 - Signed in: `@WithLfaeUser(role = Role.OWNER)` on a `@Transactional` test. It saves a real user, which `CurrentUserFilter` needs; Spring's `@WithMockUser` doesn't work here.
 - spring-security-test's `csrf()` swaps the app's CSRF store for a session-based one for as long as the Spring context lives: a test class that uses it needs `@DirtiesContext`.
 - Database constraints are tested with plain SQL inserts ([UserAndActivityConstraintsTest](src/test/java/com/lfae/api/repositories/UserAndActivityConstraintsTest.java)), so the entities' own normalization can't hide a missing one. Plain service rules can be Mockito unit tests ([LanguageServiceTest](src/test/java/com/lfae/api/services/LanguageServiceTest.java)).
@@ -130,7 +142,10 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Languages: `GET /api/languages?lang=&onlyActives=true` (public) and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204; owners only). Each change is logged in `activity_log` with the language's name in the default language.
 - Dashboard users and sign-in: Google sign-in, `GET /api/me`, `POST /api/logout`, `POST /api/me/sessions/revoke`, the users endpoints under `/api/dashboard/users`, the activity page (`GET /api/dashboard/activity`) and the weekly housekeeping endpoint. The client's login page, Users and Activity pages use them.
 - Countries have the migration, seed data and entities.
-- Churches, events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
+- Churches: `GET /api/churches?country=&lang=` and `GET /api/churches/{slug}` (public); under `/api/dashboard/churches` the list, one church, `slug-suggestion`, create, edit and move to the trash (owners and editors write, contributors read); `/trash` lists, restores and deletes for good (owners), and the weekly housekeeping deletes churches 90 days in the trash. A contact needs a current consent (`consents`, kept 2 years after it ends).
+- Meeting types: `/api/dashboard/meeting-types` (owners and editors create; only owners rename, replace or delete).
+- Church photos: `/api/dashboard/churches/{id}/images` and `/gallery` (owners and editors). How they are stored is explained step by step in [docs/images.md](docs/images.md). Production refuses uploads (`503`) until R2 exists.
+- Events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
 - Not deployed yet. The native image, the production profile and the Worker check are ready (branch `dev-deploy`); Cloud Run, Neon and the GitHub Actions come in `dev-deploy-cloud`. The plan is in `RESTRUCTURE.md`.
 - `postman/` has the Postman workspace folders, still empty.
 

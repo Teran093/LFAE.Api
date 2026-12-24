@@ -823,7 +823,7 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 | 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Review  |
 | 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Review  |
 | 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, purge with photos             | Review  |
-| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Pending |
+| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Review  |
 | 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Pending |
 
 - **No uploads in production until R2** (Isaac, 2026-12-23): `LocalImageStorage` would write to the
@@ -877,6 +877,17 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 - **No upload check:** without a session, Spring Security refuses the request (CSRF) before reading
   the multipart body, so it would prove nothing. Dashboard endpoints stay covered by 9.2's test.
 - On failure the script prints the API log without the `at …` stack lines, which hid the error.
+
+**Taken while writing 9.4:**
+
+- `.env.example`: `LFAE_IMAGES_LOCAL_DIR` and `LFAE_IMAGES_BASE_URL`, both optional.
+- `CLAUDE.md`: `storage/` and the new `support/` helpers in the tree; **the pattern for a new
+  translated resource** (copy the churches: tables, `sentByLanguage`, default name required, edit rows
+  in place, `pick` per text, the activity log's last resort); real-server tests; the current status
+  with churches, meeting types and photos.
+- LFAE.Docs: branch `dev-churches` (from `main`, where `dev-users` is merged) with
+  "How photos are stored" for developers, no code; it links to `docs/images.md` on this branch (point
+  it at `main` once merged). Its own PR, reviewed with this one.
 
 ### Notes for the later parts
 
