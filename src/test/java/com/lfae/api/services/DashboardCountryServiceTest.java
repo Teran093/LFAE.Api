@@ -1,5 +1,6 @@
 package com.lfae.api.services;
 
+import com.lfae.api.config.ClockConfig;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.ChurchReferenceResponse;
 import com.lfae.api.models.dto.CountryTranslationResponse;
@@ -32,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The dashboard's countries, built from the seed plus a few churches: names, counts and the churches in each. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardCountryService.class, DisplayLanguageResolver.class})
+@Import({DashboardCountryService.class, DisplayLanguageResolver.class, ClockConfig.class})
 class DashboardCountryServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-24T10:00:00Z");

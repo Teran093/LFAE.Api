@@ -952,7 +952,7 @@ API checks on add and edit:
 | The country isn't added yet                                             | 409 `COUNTRY_EXISTS`                         |
 | It has a name in the default language                                   | 400 `COUNTRY_NAME_REQUIRED`                  |
 | No other country has that name in that language (case ignored)          | 409 `COUNTRY_NAME_TAKEN`                     |
-| No language sent twice; only active languages                           | 400 `DUPLICATE_LANGUAGE`, `UNKNOWN_LANGUAGE` |
+| No language sent twice; only existing ones (inactive too, as elsewhere) | 400 `DUPLICATE_LANGUAGE`, `UNKNOWN_LANGUAGE` |
 
 Pieces:
 
@@ -960,7 +960,7 @@ Pieces:
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | 0.1   | Public `GET /api/countries?lang=`: code and name, sorted by name in that language, default-language name where one is missing; `permitAll`                                              | Done    |
 | 0.2   | Dashboard reads: `GET /api/dashboard/countries` (every name and how many churches use each, trash included) and `GET /{code}` (names and the churches using it)                         | Done    |
-| 0.3   | `POST /api/dashboard/countries` with the checks above; activity `create` on `country`                                                                                                   | Pending |
+| 0.3   | `POST /api/dashboard/countries` with the checks above; activity `create` on `country`; `GET /available` (codes not added yet)                                                                                                   | Done    |
 | 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Pending |
 | 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` with the churches; activity `delete`                                                                                     | Pending |
 | 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Pending |

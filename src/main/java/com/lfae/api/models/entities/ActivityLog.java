@@ -20,6 +20,7 @@ public class ActivityLog {
     private static final String TARGET_LANGUAGE = "language";
     private static final String TARGET_CHURCH = "church";
     private static final String TARGET_MEETING_TYPE = "meeting_type";
+    private static final String TARGET_COUNTRY = "country";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -119,6 +120,11 @@ public class ActivityLog {
     /** A language was turned on or off, or made the default. Its id is its code ('es'). */
     public static ActivityLog languageUpdated(UUID actorId, String code, String languageName, Instant now) {
         return new ActivityLog(now, actorId, null, ActivityAction.UPDATE, null, TARGET_LANGUAGE, code, languageName);
+    }
+
+    /** A country was added. Its id is its code ('BE'); its name is the one in the default language. */
+    public static ActivityLog countryCreated(UUID actorId, String code, String countryName, Instant now) {
+        return new ActivityLog(now, actorId, null, ActivityAction.CREATE, null, TARGET_COUNTRY, code, countryName);
     }
 
     /** A church was added. Its name is the one in the default language, as it was then. */
