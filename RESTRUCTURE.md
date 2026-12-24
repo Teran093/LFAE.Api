@@ -9,7 +9,7 @@
 
 - **`dev-churches`: parts 1–8 are done** (churches, contacts with consent, meetings and the meeting
   types catalog, the trash and its 90-day purge, the images, tested through HTTP); **part 9 is next**
-  (review, native smoke check, docs, the PR): the plan is in [Part 9, in pieces](#part-9-in-pieces). 478 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+  (review, native smoke check, docs, the PR): the plan is in [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
   [Part 8](#part-8-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
@@ -812,7 +812,7 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 | Piece | What                                                                                                                       | State   |
 | ----- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
 | 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Review  |
-| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Pending |
+| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Review  |
 | 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, upload 401, purge with photos | Pending |
 | 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Pending |
 | 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Pending |
@@ -838,6 +838,18 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 - Tests: `ImageStorageConfigTest` and `ImageStorageUnavailableTest` (production's two settings: the
   `503` keeps the old cover, and `/images/` is a `404`).
 - **For the client:** `IMAGE_STORAGE_UNAVAILABLE` in `ERROR_I18N_KEYS` ("Photos can't be uploaded yet").
+
+**Taken while writing 9.2:**
+
+- **No hint was missing.** Spring's `ControllerMappingReflectiveProcessor` registers `@RequestPart`
+  types like `@RequestBody` ones, and its binding registrar covers records (constructor, accessors)
+  and enums (public methods and Jackson-annotated ones, so `@JsonValue dbValue()` too).
+- `ControllerJsonHintsTest` applies that same registration to every controller and checks each
+  record and `@JsonValue`/`@JsonCreator` reached from an endpoint. Without it, the test lists them
+  all (checked by switching the registration off). It guards against reading JSON by hand in a
+  controller, which only the native image in production would reveal. `CLAUDE.md` says so.
+- Security rows: `SecurityRulesTest` already fails for any endpoint without a row; the churches,
+  photos, trash and meeting type rows match what was agreed in parts 4–8. Nothing to change.
 
 ### Notes for the later parts
 
