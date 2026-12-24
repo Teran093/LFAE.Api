@@ -87,6 +87,8 @@ class SecurityRulesTest {
             new Endpoint("GET", "/api/languages", Access.PUBLIC),
             new Endpoint("PUT", "/api/languages/{code}", Access.OWNER),
             new Endpoint("GET", "/api/countries", Access.PUBLIC),
+            new Endpoint("GET", "/api/dashboard/countries", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/countries/{code}", Access.SIGNED_IN),
             new Endpoint("GET", "/api/churches", Access.PUBLIC),
             new Endpoint("GET", "/api/churches/{slug}", Access.PUBLIC),
             new Endpoint("GET", "/images/churches/{id}.webp", Access.PUBLIC),

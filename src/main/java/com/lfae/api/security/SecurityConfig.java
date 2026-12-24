@@ -63,6 +63,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
                 // Countries: anyone reads them; owners change them under /api/dashboard/countries
                 .requestMatchers(HttpMethod.GET, "/api/countries").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/countries", "/api/dashboard/countries/*").authenticated()
                 // Churches on the public website: read-only; writes go through /api/dashboard
                 .requestMatchers(HttpMethod.GET, "/api/churches", "/api/churches/*").permitAll()
                 // The local photos (LocalImagesConfig); in production nothing answers here: R2 serves them
