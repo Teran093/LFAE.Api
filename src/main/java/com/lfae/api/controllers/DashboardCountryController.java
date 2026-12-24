@@ -1,5 +1,6 @@
 package com.lfae.api.controllers;
 
+import com.lfae.api.models.dto.CountryNamesRequest;
 import com.lfae.api.models.dto.CountryRequest;
 import com.lfae.api.models.dto.DashboardCountryResponse;
 import com.lfae.api.models.dto.DashboardCountrySummaryResponse;
@@ -11,6 +12,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,5 +58,15 @@ public class DashboardCountryController {
     ) {
         DashboardCountryResponse created = dashboardCountryService.create(currentUser.id(), request);
         return ResponseEntity.created(URI.create("/api/dashboard/countries/" + created.code())).body(created);
+    }
+
+    /** Saves every name; the code can't change. The website shows the new names at once. */
+    @PutMapping("/{code}")
+    public DashboardCountryResponse update(
+            @AuthenticationPrincipal LfaeUser currentUser,
+            @PathVariable String code,
+            @Valid @RequestBody CountryNamesRequest request
+    ) {
+        return dashboardCountryService.update(currentUser.id(), code, request);
     }
 }

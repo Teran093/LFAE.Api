@@ -127,6 +127,11 @@ public class ActivityLog {
         return new ActivityLog(now, actorId, null, ActivityAction.CREATE, null, TARGET_COUNTRY, code, countryName);
     }
 
+    /** A country's names were changed. One line however many languages changed. */
+    public static ActivityLog countryUpdated(UUID actorId, String code, String countryName, Instant now) {
+        return new ActivityLog(now, actorId, null, ActivityAction.UPDATE, null, TARGET_COUNTRY, code, countryName);
+    }
+
     /** A church was added. Its name is the one in the default language, as it was then. */
     public static ActivityLog churchCreated(UUID actorId, UUID churchId, String churchName, Instant now) {
         return onChurch(actorId, ActivityAction.CREATE, churchId, churchName, now);

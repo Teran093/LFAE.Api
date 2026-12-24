@@ -4,6 +4,7 @@ import com.lfae.api.exceptions.BusinessValidationException;
 import com.lfae.api.exceptions.ConflictException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.ChurchReferenceResponse;
+import com.lfae.api.models.dto.CountryNamesRequest;
 import com.lfae.api.models.dto.CountryRequest;
 import com.lfae.api.models.dto.CountryTranslationRequest;
 import com.lfae.api.models.dto.CountryTranslationResponse;
@@ -109,10 +110,7 @@ public class DashboardCountryService {
 
     /** One country with every name as stored, and the churches in it; the code is read in any case ("pt"). */
     public DashboardCountryResponse findByCode(String code) {
-        String normalized = code.trim().toUpperCase(Locale.ROOT);
-        Country country = countryRepository.findById(normalized)
-                .orElseThrow(() -> new ResourceNotFoundException("Country", normalized));
-        return toResponse(country);
+        return toResponse(findCountry(code));
     }
 
     /** Adds a country, usable at once in every church's form. Every check runs before the first change. */
@@ -131,13 +129,39 @@ public class DashboardCountryService {
         requireFreeNames(names, code);
 
         Country country = new Country(code);
-        for (Map.Entry<String, String> entry : names.entrySet()) {
-            country.getTranslations().add(new CountryTranslation(country, languages.get(entry.getKey()), entry.getValue()));
-        }
+        applyNames(country, names, languages);
         countryRepository.save(country);
 
         activityLogRepository.save(ActivityLog.countryCreated(actorId, code, name, clock.instant()));
         return toResponse(country);
+    }
+
+    /**
+     * Saves every name: a language left empty is deleted. Saving without changes logs nothing. The
+     * website and every church show the new names at once.
+     */
+    @Transactional
+    public DashboardCountryResponse update(UUID actorId, String code, CountryNamesRequest request) {
+        Country country = findCountry(code);
+
+        Map<String, String> names = namesByLanguage(request.translations());
+        String name = requireDefaultName(names);
+        Map<String, Language> languages = Languages.findEach(languageRepository, names.keySet());
+        requireFreeNames(names, country.getCode());
+
+        if (hasSameNames(country, names)) {
+            return toResponse(country);
+        }
+        applyNames(country, names, languages);
+
+        activityLogRepository.save(ActivityLog.countryUpdated(actorId, country.getCode(), name, clock.instant()));
+        return toResponse(country);
+    }
+
+    private Country findCountry(String code) {
+        String normalized = code.trim().toUpperCase(Locale.ROOT);
+        return countryRepository.findById(normalized)
+                .orElseThrow(() -> new ResourceNotFoundException("Country", normalized));
     }
 
     private DashboardCountryResponse toResponse(Country country) {
@@ -162,6 +186,43 @@ public class DashboardCountryService {
             names.put(entry.getKey(), entry.getValue().name());
         }
         return names;
+    }
+
+    private static boolean hasSameNames(Country country, Map<String, String> names) {
+        if (country.getTranslations().size() != names.size()) {
+            return false;
+        }
+        for (CountryTranslation stored : country.getTranslations()) {
+            String sent = names.get(stored.getLanguage().getCode());
+            if (!stored.getName().equals(sent)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Edits the existing rows instead of replacing them all: Hibernate inserts before it deletes, so a
+    // new "en" row would clash with the old one (one row per country and language)
+    private static void applyNames(Country country, Map<String, String> names, Map<String, Language> languages) {
+        country.getTranslations().removeIf(stored -> !names.containsKey(stored.getLanguage().getCode()));
+
+        for (Map.Entry<String, String> entry : names.entrySet()) {
+            CountryTranslation stored = findTranslation(country, entry.getKey());
+            if (stored == null) {
+                country.getTranslations().add(new CountryTranslation(country, languages.get(entry.getKey()), entry.getValue()));
+            } else {
+                stored.setName(entry.getValue());
+            }
+        }
+    }
+
+    private static CountryTranslation findTranslation(Country country, String languageCode) {
+        for (CountryTranslation translation : country.getTranslations()) {
+            if (translation.getLanguage().getCode().equals(languageCode)) {
+                return translation;
+            }
+        }
+        return null;
     }
 
     // The name every other language falls back to, also used in the activity log

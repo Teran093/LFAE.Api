@@ -961,7 +961,7 @@ Pieces:
 | 0.1   | Public `GET /api/countries?lang=`: code and name, sorted by name in that language, default-language name where one is missing; `permitAll`                                              | Done    |
 | 0.2   | Dashboard reads: `GET /api/dashboard/countries` (every name and how many churches use each, trash included) and `GET /{code}` (names and the churches using it)                         | Done    |
 | 0.3   | `POST /api/dashboard/countries` with the checks above; activity `create` on `country`; `GET /available` (codes not added yet)                                                                                                   | Done    |
-| 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Pending |
+| 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Done    |
 | 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` with the churches; activity `delete`                                                                                     | Pending |
 | 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Pending |
 | 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |

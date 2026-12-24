@@ -1,6 +1,7 @@
 package com.lfae.api.services;
 
 import com.lfae.api.exceptions.AppException;
+import com.lfae.api.models.dto.CountryNamesRequest;
 import com.lfae.api.models.dto.CountryRequest;
 import com.lfae.api.models.dto.CountryTranslationRequest;
 import com.lfae.api.models.dto.CountryTranslationResponse;
@@ -32,7 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Adding countries: the checks, what gets saved and the log line. Against lfae_test; each test rolls back. */
+/** Adding and renaming countries: the checks, what gets saved and the log lines. Against lfae_test; each test rolls back. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({DashboardCountryService.class, DisplayLanguageResolver.class})
@@ -156,6 +157,47 @@ class DashboardCountryServiceWriteTest {
     }
 
     @Test
+    void renamingEditsTheNamesInPlaceAndLogsIt() {
+        // Portugal has a name in each of the six seeded languages: keep two, change one
+        service.update(ownerId, "pt", names("en", "Portuguese Republic", "es", "Portugal"));
+        forget();
+
+        assertThat(service.findByCode("PT").translations()).containsExactly(
+                new CountryTranslationResponse("en", "Portuguese Republic"),
+                new CountryTranslationResponse("es", "Portugal"));
+        assertOneLine(ActivityAction.UPDATE, "PT", "Portuguese Republic");
+    }
+
+    @Test
+    void savingTheSameNamesLogsNothing() {
+        // Its own names aren't "taken"
+        service.update(ownerId, "ES", names("en", "Spain", "es", "España", "pt", "Espanha",
+                "fr", "Espagne", "de", "Spanien", "it", "Spagna"));
+
+        assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void renamingChecksLikeAdding() {
+        assertRefused("COUNTRY_NAME_REQUIRED", () -> service.update(ownerId, "PT", names("es", "Portugal")));
+        assertRefused("COUNTRY_NAME_TAKEN", () -> service.update(ownerId, "PT", names("en", "SPAIN")));
+        assertRefused("DUPLICATE_LANGUAGE", () -> service.update(ownerId, "PT", names("en", "A", "en", "B")));
+        assertRefused("UNKNOWN_LANGUAGE", () -> service.update(ownerId, "PT", names("en", "Portugal", "xx", "X")));
+        assertRefused("RESOURCE_NOT_FOUND", () -> service.update(ownerId, "BE", names("en", "Belgium")));
+    }
+
+    @Test
+    void aRefusedRenameChangesNothing() {
+        assertRefused("COUNTRY_NAME_TAKEN",
+                () -> service.update(ownerId, "PT", names("en", "Lusitania", "es", "España")));
+        forget();
+
+        assertThat(service.findByCode("PT").translations()).first()
+                .isEqualTo(new CountryTranslationResponse("en", "Portugal"));
+        assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void offersTheIsoCodesNotAddedYetSorted() {
         List<String> available = service.findAvailableCodes();
 
@@ -171,6 +213,22 @@ class DashboardCountryServiceWriteTest {
             names.add(new CountryTranslationRequest(pairs[i], pairs[i + 1]));
         }
         return new CountryRequest(code, names);
+    }
+
+    private static CountryNamesRequest names(String... pairs) {
+        return new CountryNamesRequest(request("XX", pairs).translations());
+    }
+
+    private void assertOneLine(ActivityAction action, String code, String name) {
+        List<ActivityLog> lines = activityLogRepository.findAll();
+        assertThat(lines).hasSize(1);
+        ActivityLog line = lines.getFirst();
+        assertThat(line.getAction()).isEqualTo(action);
+        assertThat(line.getUserId()).isEqualTo(ownerId);
+        assertThat(line.getTargetType()).isEqualTo("country");
+        assertThat(line.getTargetId()).isEqualTo(code);
+        assertThat(line.getTargetName()).isEqualTo(name);
+        assertThat(line.getOccurredAt()).isEqualTo(NOW);
     }
 
     private static void assertRefused(String code, Runnable action) {

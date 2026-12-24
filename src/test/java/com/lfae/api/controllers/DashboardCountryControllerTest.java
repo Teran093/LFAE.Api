@@ -13,11 +13,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -108,6 +110,19 @@ class DashboardCountryControllerTest {
     }
 
     @Test
+    @WithLfaeUser(role = Role.OWNER)
+    void anOwnerRenamesACountry() throws Exception {
+        String body = """
+                { "translations": [ { "languageCode": "en", "name": "Portuguese Republic" } ] }""";
+
+        write(put("/api/dashboard/countries/PT"), body)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("PT"))
+                .andExpect(jsonPath("$.translations", hasSize(1)))
+                .andExpect(jsonPath("$.translations[0].name").value("Portuguese Republic"));
+    }
+
+    @Test
     void anUnknownCountryIs404() throws Exception {
         mockMvc.perform(get("/api/dashboard/countries/BE"))
                 .andExpect(status().isNotFound())
@@ -115,7 +130,11 @@ class DashboardCountryControllerTest {
     }
 
     private ResultActions create(String json) throws Exception {
-        return mockMvc.perform(post("/api/dashboard/countries")
+        return write(post("/api/dashboard/countries"), json);
+    }
+
+    private ResultActions write(MockHttpServletRequestBuilder request, String json) throws Exception {
+        return mockMvc.perform(request
                 .cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
