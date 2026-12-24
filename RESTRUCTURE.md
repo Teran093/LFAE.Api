@@ -979,7 +979,7 @@ Pieces:
 | 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Done    |
 | 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` (the form lists the churches from `GET /{code}`); activity `delete`                                                                                     | Done    |
 | 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Done    |
-| 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
+| 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
 | 0.8   | Client: the countries section on "Languages and countries": each country with its names and churches; delete with a confirmation (owners)                                               | Pending |
 | 0.9   | Client: the add and edit dialog (Signal Forms): ISO select with search, names suggested by `Intl.DisplayNames`, the API's errors by field                                               | Pending |
 | 0.10  | Client: the checks in its `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), LFAE.Docs' languages page, the PR                                                                  | Pending |
