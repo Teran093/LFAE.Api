@@ -7,9 +7,10 @@
 
 ## Where we left off (2026-12-23)
 
-- **`dev-churches`: parts 1–8 are done** (churches, contacts with consent, meetings and the meeting
-  types catalog, the trash and its 90-day purge, the images, tested through HTTP); **part 9 is next**
-  (review, native smoke check, docs, the PR): the plan is in [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+- **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
+  catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
+  PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: the client's adaptation
+  (listed in the PR) and phase B. Part 9: [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
   [Part 8](#part-8-in-pieces).
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
@@ -275,7 +276,7 @@ The design is in [Churches](#churches), [Contacts](#contacts) and the trash in
 | 6    | Meetings and the meeting types catalog                                                                                                   | Meetings inside each church; owners translate and rename types                        | Done             |
 | 7    | Trash: list, restore, delete for good (owners); the 90-day purge in housekeeping                                                         | The safety net instead of fewer permissions                                           | Done             |
 | 8    | Images: the storage interface, upload checks (WebP, size, width), alt text, cover and gallery order, file deletion after commit          | Photos without waking the API on visits                                               | Done             |
-| 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Pending          |
+| 9    | Tests (security table rows, each role), `scripts/smoke-native.sh`, docs (`.env.example`, `CLAUDE.md`, `LFAE.Docs`), then the PR          | Same bar as `dev-users`; the native image still works                                 | Done             |
 
 **Decided with Isaac (2026-12-14, before part 1).** Claude writes every part, a small piece at a
 time, explains it and pauses for review; Isaac may take over any piece he wants to write.
@@ -820,11 +821,11 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 
 | Piece | What                                                                                                                       | State   |
 | ----- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
-| 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Review  |
-| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Review  |
-| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, purge with photos             | Review  |
-| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Review  |
-| 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Pending |
+| 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Done    |
+| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Done    |
+| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, purge with photos             | Done    |
+| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Done    |
+| 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Done    |
 
 - **No uploads in production until R2** (Isaac, 2026-12-23): `LocalImageStorage` would write to the
   container's disk, which Cloud Run throws away, so photos would "upload" and then vanish. A clear
