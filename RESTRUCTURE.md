@@ -7,26 +7,23 @@
 
 ## Where we left off (2026-12-25)
 
-- **Countries' API is done on `dev-countries-api`** (from `dev-churches`; pieces 0.1–0.6 of
-  [Client adaptation](#client-adaptation)): the public list, the dashboard's reads, add, rename and
-  delete, the native smoke (22/22). Added on 2026-12-25: the activity log says what changed in a
-  language (`activate`, `deactivate`, the new `default_change`; migration `V4_5`); 551 tests pass. **In review as PR #5 into `dev-churches`**
-  (pushed as `dev-countries-api` because the old, closed `dev-countries` still exists on GitHub).
-- **Open PRs waiting for Isaac** (2026-12-25): LFAE.Api #4 (`dev-churches` → `dev-api-restructure`,
-  now with the client-adaptation plan commit `a59460c`) and #5 (countries); LFAE.Docs #3 (how photos
-  are stored), #4 (mobile) and #5 (languages and countries guide); LFAE.Client #10 (languages and
-  countries). Merge the API's first, then the client's, then Docs #5. After merging: retarget #5 to `dev-api-restructure` once #4 merges;
-  point Docs #3's link to the API's `docs/images.md` on `main` instead of `dev-churches`.
-- **The client's countries are done** (pieces 0.7–0.10, LFAE.Client #10), with the languages part
-  redesigned on the way (Isaac, 2026-12-25): a list with switches, and **no "add language"**, as a
-  new one also needs the website's texts translated. Checked against a mocked API only: Isaac tests
-  it with the real one before merging. **Next: the churches pieces C.1–C.11, then phase B.**
-- **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
-  catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
-  PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
-  client's adaptation** (see [Client adaptation](#client-adaptation)), then phase B. Part 9: [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+- **Churches and countries are merged into `dev-api-restructure`** (2026-12-25): LFAE.Api #4
+  (churches, contacts, meetings, trash, images), #5 (countries, and the activity log saying what
+  changed in a language, migration `V4_5`; 551 tests pass) and #6. #5 was merged into `dev-churches`
+  after #4, so #6 brought its commits here. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
-  [Part 8](#part-8-in-pieces).
+  [Part 8](#part-8-in-pieces), [Part 9](#part-9-in-pieces).
+- **Also merged on 2026-12-25:** LFAE.Client #10 (languages and countries) and LFAE.Docs #3 (how
+  photos are stored), #4 (mobile) and #5 (languages and countries guide). No PRs are open.
+- **The languages page was redesigned on the way** (Isaac, 2026-12-25): a list with switches, and
+  **no "add language"**, as a new one also needs the website's texts translated.
+- **Still to do for those parts:** Isaac tests languages, countries and the activity log against the
+  real API (Claude only checked them against a mocked one; restarting the API applies `V4_5`), and
+  `scripts/smoke-native.sh` runs again before deploying (last run before the activity log change).
+- **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
+  `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
+- **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 is done; next, C.2. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -71,8 +68,6 @@ Earlier the same day (evening):
 - **Phase A of the deployment is merged** ([LFAE.Api#3](https://github.com/Teran093/LFAE.Api/pull/3),
   2026-12-14): the native image works, sign-in included. João has the accounts checklist (a shared
   doc Isaac sent him).
-- **Now: `dev-churches`** (started 2026-12-14; see [`dev-churches` progress](#dev-churches-progress)).
-  Then phase B, the cloud part, once João's accounts exist.
 - **Still open:**
   - Isaac's questions about the Google Cloud setup (see
     [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)) and the notes
@@ -83,8 +78,8 @@ Earlier the same day (evening):
   included), `lfae_test` exists, Docker's `lfae-db` is healthy. The local `lfae` database is at
   `3.2`: the next `spring-boot:run` applies `V3_3`.
 - **To resume on another machine:**
-  1. `git fetch`; `git switch dev-churches` in LFAE.Api and `main`
-     in LFAE.Client; `docker compose up -d` in LFAE.Api.
+  1. `git fetch`; `git switch dev-api-restructure` in LFAE.Api and `dev-dashboard-churches`
+     in LFAE.Client (once it's pushed); `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
      `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
@@ -987,7 +982,7 @@ Pieces:
 
 | Piece | What                                                                                                                                                                                                                                                                      | State   |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
+| C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
 | C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Pending |
 | C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash                                                                   | Pending |
 | C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Pending |
@@ -1001,6 +996,9 @@ Pieces:
 
 Notes for those pieces:
 
+- **Pages reload their list when they open** (C.2, C.7, C.8, and the countries section): the services
+  live as long as the app, so a list goes stale when another page changes it (a restored church, a
+  country's or a meeting type's church count). `reload()` does nothing while the first load runs.
 - **Leaflet** (C.10): load the map only when the visitor asks for it (a button), like Turnstile, so
   the tile server gets no IP unasked; check the tile provider's usage policy; the privacy policy
   sentence comes from the ministry. The overview map stays inline SVG, drawn from the coordinates.
