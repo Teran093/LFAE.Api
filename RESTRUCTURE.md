@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.7 are done; next, C.8. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.8 are done; next, C.9. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -991,8 +991,10 @@ Pieces:
 | C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Done    |
 | C.6b  | Photos wait for "Save church" like the rest of the page (Isaac, 2026-12-25), also on a new church; a save bar that stays in view                                                                                                                                          | Done    |
 | C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                                                                                                   | Done    |
-| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Pending |
+| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Done    |
 | C.9   | A development seed: the 12 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Pending |
+| C.9b  | Don't overwrite someone else's changes to a church: the form sends the `updatedAt` it opened, and the API refuses the save if the church has changed since (API and Client). Before publishing the dashboard                                                              | Pending |
+| C.9c  | Lists reload by themselves when the person comes back to the tab after a while, keeping what is on screen meanwhile. No refresh button (Isaac, 2026-12-25). Never the church form: it would erase what is typed                                                           | Pending |
 | C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; street maps with Leaflet; check SSR's requests                                                                                                   | Pending |
 | C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (Leaflet allowed, churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                       | Pending |
 
