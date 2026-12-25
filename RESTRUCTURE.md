@@ -981,7 +981,7 @@ Pieces:
 | 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Done    |
 | 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
 | 0.8   | Client: the countries section on "Languages and countries": each country with its names and churches; delete with a confirmation (owners)                                               | Done    |
-| 0.9   | Client: the add and edit dialog (Signal Forms): ISO select with search, names suggested by `Intl.DisplayNames`, the API's errors by field                                               | Pending |
+| 0.9   | Client: the add and edit dialog (Signal Forms): ISO select with search, names suggested by `Intl.DisplayNames`, the API's errors by field                                               | Done    |
 | 0.10  | Client: the checks in its `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), LFAE.Docs' languages page, the PR                                                                  | Pending |
 
 **The client's pieces** (branch `dev-dashboard-churches` in LFAE.Client, after part 0):
