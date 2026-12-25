@@ -5,23 +5,22 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-24)
+## Where we left off (2026-12-25)
 
 - **Countries' API is done on `dev-countries-api`** (from `dev-churches`; pieces 0.1–0.6 of
   [Client adaptation](#client-adaptation)): the public list, the dashboard's reads, add, rename and
-  delete, the native smoke (22/22); 550 tests pass. **In review as PR #5 into `dev-churches`**
+  delete, the native smoke (22/22). Added on 2026-12-25: the activity log says what changed in a
+  language (`activate`, `deactivate`, the new `default_change`; migration `V4_5`); 551 tests pass. **In review as PR #5 into `dev-churches`**
   (pushed as `dev-countries-api` because the old, closed `dev-countries` still exists on GitHub).
-- **Open PRs waiting for Isaac** (2026-12-24): LFAE.Api #4 (`dev-churches` → `dev-api-restructure`,
+- **Open PRs waiting for Isaac** (2026-12-25): LFAE.Api #4 (`dev-churches` → `dev-api-restructure`,
   now with the client-adaptation plan commit `a59460c`) and #5 (countries); LFAE.Docs #3 (how photos
-  are stored) and #4 (mobile). After merging: retarget #5 to `dev-api-restructure` once #4 merges;
+  are stored), #4 (mobile) and #5 (languages and countries guide); LFAE.Client #10 (languages and
+  countries). Merge the API's first, then the client's, then Docs #5. After merging: retarget #5 to `dev-api-restructure` once #4 merges;
   point Docs #3's link to the API's `docs/images.md` on `main` instead of `dev-churches`.
-- **Next: the client's countries, pieces 0.7–0.10**, on a new `dev-dashboard-countries` branch in
-  LFAE.Client from `main`. Start with 0.7 (models, `CountryService` with `httpResource` and specs,
-  the new error codes in `ERROR_I18N_KEYS`, `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS`),
-  explaining `httpResource` while writing it; in 0.9, explain `Intl.DisplayNames` and the searchable
-  select (codes from `GET /api/dashboard/countries/available`). The client's `PENDING.md` has an
-  uncommitted "Design review" section on `main`: it goes in that branch's first commit. Then the
-  churches pieces C.1–C.11, then phase B.
+- **The client's countries are done** (pieces 0.7–0.10, LFAE.Client #10), with the languages part
+  redesigned on the way (Isaac, 2026-12-25): a list with switches, and **no "add language"**, as a
+  new one also needs the website's texts translated. Checked against a mocked API only: Isaac tests
+  it with the real one before merging. **Next: the churches pieces C.1–C.11, then phase B.**
 - **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
   catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
   PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
@@ -982,7 +981,7 @@ Pieces:
 | 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
 | 0.8   | Client: the countries section on "Languages and countries": each country with its names and churches; delete with a confirmation (owners)                                               | Done    |
 | 0.9   | Client: the add and edit dialog (Signal Forms): ISO select with search, names suggested by `Intl.DisplayNames`, the API's errors by field                                               | Done    |
-| 0.10  | Client: the checks in its `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), LFAE.Docs' languages page, the PR                                                                  | Pending |
+| 0.10  | Client: the checks in its `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), LFAE.Docs' languages page, the PR                                                                  | Done    |
 
 **The client's pieces** (branch `dev-dashboard-churches` in LFAE.Client, after part 0):
 
