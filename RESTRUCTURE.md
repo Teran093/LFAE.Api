@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.5b are done; next, C.6. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.6 are done; next, C.7. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -988,7 +988,7 @@ Pieces:
 | C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Done    |
 | C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                                                                                                     | Done    |
 | C.5b  | Warn before leaving the church form with unsaved changes, on the site's links and when closing the tab (Isaac, 2026-12-25; after C.5, once the form is complete)                                                                                                          | Done    |
-| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Pending |
+| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Done    |
 | C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                                                                                                   | Pending |
 | C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Pending |
 | C.9   | A development seed: the 12 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Pending |
@@ -1000,6 +1000,9 @@ Notes for those pieces:
 - **Pages reload their list when they open** (C.2, C.7, C.8, and the countries section): the services
   live as long as the app, so a list goes stale when another page changes it (a restored church, a
   country's or a meeting type's church count). `reload()` does nothing while the first load runs.
+- **Photos from an iPhone** (C.6): a browser that can't write WebP gets a message asking for Chrome,
+  Edge or Firefox on a computer. Safari probably can't (not checked: no device), nor any browser on an
+  iPhone. If photos must be uploaded from there, add a small WebP encoder to `PhotoConverterService`.
 - **Leaflet** (C.10): load the map only when the visitor asks for it (a button), like Turnstile, so
   the tile server gets no IP unasked; check the tile provider's usage policy; the privacy policy
   sentence comes from the ministry. The overview map stays inline SVG, drawn from the coordinates.
