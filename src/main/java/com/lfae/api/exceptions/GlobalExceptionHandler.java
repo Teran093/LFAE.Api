@@ -12,6 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.time.Instant;
@@ -134,6 +135,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problemDetail.setProperty("code", "VALIDATION_ERROR");
         problemDetail.setProperty("fieldErrors", fieldErrors);
         return ResponseEntity.status(status).headers(headers).body(problemDetail);
+    }
+
+    /**
+     * An upload over spring.servlet.multipart's limits: 413 with its own code. Only photos are
+     * uploaded, so the message can say so; the limit itself is checked by Spring before any controller.
+     */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException ex, @NonNull HttpHeaders headers,
+            @NonNull HttpStatusCode status, @NonNull WebRequest request) {
+        log.warn("Upload over the size limit");
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONTENT_TOO_LARGE, "The photo is larger than 2 MB."
+        );
+        problemDetail.setTitle("IMAGE_TOO_LARGE");
+        problemDetail.setProperty("timestamp", Instant.now());
+        problemDetail.setProperty("code", "IMAGE_TOO_LARGE");
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).headers(headers).body(problemDetail);
     }
 
     /** Adds timestamp/code to the rest of Spring MVC errors (400 malformed JSON, 405, 415...). */

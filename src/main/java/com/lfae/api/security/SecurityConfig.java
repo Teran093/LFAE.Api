@@ -61,6 +61,10 @@ public class SecurityConfig {
                 // Languages
                 .requestMatchers(HttpMethod.GET, "/api/languages").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/languages/*").hasRole("OWNER")
+                // Churches on the public website: read-only; writes go through /api/dashboard
+                .requestMatchers(HttpMethod.GET, "/api/churches", "/api/churches/*").permitAll()
+                // The local photos (LocalImagesConfig); in production nothing answers here: R2 serves them
+                .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
                 // Dashboard users: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/users", "/api/dashboard/users/*").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST, "/api/dashboard/users").hasRole("OWNER")
@@ -68,6 +72,29 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,
                         "/api/dashboard/users/*/sessions/revoke",
                         "/api/dashboard/users/*/google/unlink").hasRole("OWNER")
+                // The churches' trash: owners only. Before churches/*, which would let everyone read it
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/churches/trash").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/churches/trash/*/restore").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/trash/*").hasRole("OWNER")
+                // Dashboard churches: everyone signed in reads them, owners and editors write.
+                // The slug suggestion goes first: churches/* would open it to contributors too
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/churches/slug-suggestion").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/churches", "/api/dashboard/churches/*").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/churches").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*").hasAnyRole("OWNER", "EDITOR")
+                // A church's photos: owners and editors (contributors add none, Isaac 2026-12-22)
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/churches/*/images").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/gallery").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
+                // Meeting types: everyone signed in reads them, owners and editors add them, only owners
+                // rename, replace or delete them
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/meeting-types", "/api/dashboard/meeting-types/*").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/meeting-types").hasAnyRole("OWNER", "EDITOR")
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/meeting-types/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/meeting-types/*/replace").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/meeting-types/*").hasRole("OWNER")
                 // Activity log: owners only
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/activity").hasRole("OWNER")
                 // Weekly housekeeping: called by a GitHub Action, it checks its own token

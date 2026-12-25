@@ -6,18 +6,20 @@ first production deploy.
 
 ## The account
 
-- No Gmail and no payment needed: create a free Google account with the existing address
-  `staff@lifeforall-europe.org`, choosing "Use my current email address instead". The verification
-  code arrives in the Hostinger webmail.
-- The mail stays on Hostinger. The Google account is only used to sign in to Google services.
+- The ministry's existing Gmail account, `conferenciaseuropeias@gmail.com`, owns the services
+  (João, 2026-12-15). It replaces the first plan, a Google account on `staff@lifeforall-europe.org`:
+  that mailbox lives on Hostinger and stops working when the Hostinger plan ends, unless the email
+  is moved first (see Deployment in `RESTRUCTURE.md`).
+- Turn on 2-step verification, and check that its recovery phone and email belong to the ministry
+  or to someone who stays with it.
 
 ## The Google Cloud project
 
-- Create it with the `staff@` account. Google sign-in is free, and the basic scopes (email and
-  name) don't need a credit card.
+- Create it with the ministry's Gmail account. Google sign-in is free, and the basic scopes
+  (`openid` and `email`) need no review by Google.
 - **The account isn't shared for daily work.** Add Isaac's and João's personal Google accounts to
-  the project as owners; each works with their own. `staff@` only owns the project, so it stays
-  with the ministry if either of them leaves.
+  the project as owners; each works with their own. The ministry's account only owns the project,
+  so it stays with the ministry if either of them leaves.
 - Keep the account's password and recovery codes in a shared password manager (Bitwarden is free
   for two people), not in anyone's memory or in WhatsApp.
 

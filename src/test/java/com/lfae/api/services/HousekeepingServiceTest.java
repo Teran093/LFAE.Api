@@ -1,9 +1,22 @@
 package com.lfae.api.services;
 
 import com.lfae.api.models.dto.HousekeepingResult;
+import com.lfae.api.models.entities.ActivityAction;
 import com.lfae.api.models.entities.ActivityLog;
+import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.ChurchTranslation;
+import com.lfae.api.models.entities.ChurchType;
+import com.lfae.api.models.entities.Consent;
+import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.LoginRejectionReason;
+import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
+import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.UserRepository;
+import com.lfae.api.support.TestUsers;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -35,6 +49,18 @@ class HousekeepingServiceTest {
 
     @Autowired
     private JdbcClient jdbcClient;
+
+    @Autowired
+    private ChurchRepository churchRepository;
+
+    @Autowired
+    private ConsentRepository consentRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private Clock clock;
@@ -81,7 +107,59 @@ class HousekeepingServiceTest {
 
         housekeepingService.run();
 
-        assertThat(housekeepingService.run()).isEqualTo(new HousekeepingResult(0, 0));
+        assertThat(housekeepingService.run()).isEqualTo(new HousekeepingResult(0, 0, 0, 0));
+    }
+
+    @Test
+    void deletesChurchesTrashedMoreThan90DaysAgo() {
+        Instant now = clock.instant();
+        UUID tooOld = church("braga", now.minus(Duration.ofDays(91)));
+        UUID justKept = church("porto", now.minus(Duration.ofDays(89)));
+        UUID notTrashed = church("lisboa", null);
+
+        HousekeepingResult result = housekeepingService.run();
+
+        assertThat(result.churchesPurged()).isEqualTo(1);
+        assertThat(churchRepository.findAllById(List.of(tooOld, justKept, notTrashed)))
+                .extracting(Church::getId)
+                .containsExactlyInAnyOrder(justKept, notTrashed);
+        // One PURGE line with no user: nobody in the dashboard did it
+        assertThat(activityLogRepository.findAll()).singleElement().satisfies(line -> {
+            assertThat(line.getAction()).isEqualTo(ActivityAction.PURGE);
+            assertThat(line.getUserId()).isNull();
+            assertThat(line.getTargetId()).isEqualTo(tooOld.toString());
+            assertThat(line.getTargetName()).isEqualTo("Church in braga");
+        });
+    }
+
+    @Test
+    void deletesConsentsEndedMoreThanTwoYearsAgo() {
+        Instant twoYearsAgo = clock.instant().atZone(ZoneOffset.UTC).minusYears(2).toInstant();
+        UUID churchId = church("lisboa", null);
+        Church church = churchRepository.findById(churchId).orElseThrow();
+        UUID tooOld = consent(church, twoYearsAgo.minus(Duration.ofDays(1)));
+        UUID justKept = consent(church, twoYearsAgo.plus(Duration.ofDays(1)));
+        UUID current = consent(church, null);
+
+        HousekeepingResult result = housekeepingService.run();
+
+        assertThat(result.consentsDeleted()).isEqualTo(1);
+        assertThat(consentRepository.findAllById(List.of(tooOld, justKept, current)))
+                .extracting(Consent::getId)
+                .containsExactlyInAnyOrder(justKept, current);
+    }
+
+    @Test
+    void aPurgedChurchsConsentsWaitTheirTwoYears() {
+        UUID churchId = church("braga", clock.instant().minus(Duration.ofDays(91)));
+        UUID kept = consent(churchRepository.findById(churchId).orElseThrow(), null);
+
+        HousekeepingResult result = housekeepingService.run();
+
+        assertThat(result.churchesPurged()).isEqualTo(1);
+        assertThat(result.consentsDeleted()).isZero();
+        entityManager.clear();
+        assertThat(consentRepository.findById(kept).orElseThrow().getChurchName()).isEqualTo("Church in braga");
     }
 
     @Test
@@ -89,6 +167,30 @@ class HousekeepingServiceTest {
         housekeepingService.run();
 
         assertThat(activityLogRepository.count()).isZero();
+    }
+
+    // trashedAt null keeps it out of the trash
+    private UUID church(String slug, Instant trashedAt) {
+        UUID userId = TestUsers.save(userRepository, clock, Role.EDITOR).getId();
+        Church church = new Church(ChurchType.CHURCH, slug, entityManager.getReference(Country.class, "PT"), slug,
+                null, clock.instant().minus(Duration.ofDays(200)));
+        church.getTranslations().add(new ChurchTranslation(church, entityManager.getReference(Language.class, "en"),
+                "Church in " + slug, null, null));
+        if (trashedAt != null) {
+            church.moveToTrash(userId, trashedAt);
+        }
+        return churchRepository.saveAndFlush(church).getId();
+    }
+
+    // endedAt null: the church's current consent
+    private UUID consent(Church church, Instant endedAt) {
+        UUID userId = TestUsers.save(userRepository, clock, Role.EDITOR).getId();
+        Consent consent = Consent.forChurchContact(church, LocalDate.of(2024, 1, 1), "Signed form", userId,
+                clock.instant().minus(Duration.ofDays(1000)));
+        if (endedAt != null) {
+            consent.end(endedAt);
+        }
+        return consentRepository.saveAndFlush(consent).getId();
     }
 
     private Long line(Instant occurredAt) {

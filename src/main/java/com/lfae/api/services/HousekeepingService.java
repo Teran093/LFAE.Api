@@ -1,15 +1,20 @@
 package com.lfae.api.services;
 
 import com.lfae.api.models.dto.HousekeepingResult;
+import com.lfae.api.models.entities.Church;
 import com.lfae.api.repositories.ActivityLogRepository;
+import com.lfae.api.repositories.ChurchRepository;
+import com.lfae.api.repositories.ConsentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.Period;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,27 +23,40 @@ import java.util.function.IntSupplier;
 /**
  * The weekly clean-up, called from outside (a GitHub Action) because Cloud Run stops the API when
  * idle, so a timer inside it wouldn't run. Deletes rows nobody needs; safe to run twice. It writes
- * no activity_log line: one every week would say nothing.
+ * no activity_log line of its own (one every week would say nothing), only a PURGE line per church
+ * it deletes for good.
  */
 @Service
 public class HousekeepingService {
     private static final Logger log = LoggerFactory.getLogger(HousekeepingService.class);
 
     private final ActivityLogRepository activityLogRepository;
+    private final ChurchRepository churchRepository;
+    private final ConsentRepository consentRepository;
+    private final ChurchTrashService churchTrashService;
     private final JdbcClient jdbcClient;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final Period keepConsentsFor;
 
     public HousekeepingService(
             ActivityLogRepository activityLogRepository,
+            ChurchRepository churchRepository,
+            ConsentRepository consentRepository,
+            ChurchTrashService churchTrashService,
             JdbcClient jdbcClient,
             TransactionTemplate transactionTemplate,
-            Clock clock
+            Clock clock,
+            @Value("${lfae.consents.keep-for}") Period keepConsentsFor
     ) {
         this.activityLogRepository = activityLogRepository;
+        this.churchRepository = churchRepository;
+        this.consentRepository = consentRepository;
+        this.churchTrashService = churchTrashService;
         this.jdbcClient = jdbcClient;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        this.keepConsentsFor = keepConsentsFor;
     }
 
     /**
@@ -60,11 +78,28 @@ public class HousekeepingService {
                 .param("now", now.toEpochMilli())
                 .update());
 
+        // Before the consents: a purged church's consents end now, so they're never deleted in the same run
+        Instant trashCutoff = now.minus(ChurchTrashService.TIME_IN_TRASH);
+        int churches = runJob("trashed churches", failed, () -> purgeChurchesTrashedBefore(trashCutoff));
+
+        Instant consentCutoff = now.atZone(ZoneOffset.UTC).minus(keepConsentsFor).toInstant();
+        int consents = runJob("ended consents", failed, () -> consentRepository.deleteEndedBefore(consentCutoff));
+
         if (!failed.isEmpty()) {
             throw new IllegalStateException("Housekeeping jobs failed: " + failed);
         }
-        log.info("Housekeeping deleted {} activity lines and {} expired sessions", activityLines, sessions);
-        return new HousekeepingResult(activityLines, sessions);
+        log.info("Housekeeping deleted {} activity lines, {} expired sessions, {} trashed churches and {} ended consents",
+                activityLines, sessions, churches, consents);
+        return new HousekeepingResult(activityLines, sessions, churches, consents);
+    }
+
+    // One PURGE line each, with no user: nobody in the dashboard did it
+    private int purgeChurchesTrashedBefore(Instant cutoff) {
+        List<Church> churches = churchRepository.findByDeletedAtBefore(cutoff);
+        for (Church church : churches) {
+            churchTrashService.purge(null, church);
+        }
+        return churches.size();
     }
 
     private int runJob(String name, List<String> failed, IntSupplier job) {

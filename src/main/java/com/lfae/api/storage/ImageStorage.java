@@ -1,0 +1,13 @@
+package com.lfae.api.storage;
+
+/**
+ * Where image files live: a local folder in development and tests, R2 in production (phase B).
+ * Keys are made by the API ("churches/<uuid>.webp"), never taken from what a user sends.
+ */
+public interface ImageStorage {
+    /** Saves a new file. A key already in use is refused: images never change, a new photo gets a new key. */
+    void save(String key, byte[] content, String contentType);
+
+    /** Deletes the file. A missing one is not an error, so deleting twice is harmless. */
+    void delete(String key);
+}

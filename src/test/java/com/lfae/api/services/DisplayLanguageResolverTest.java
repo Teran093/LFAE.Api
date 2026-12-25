@@ -56,6 +56,24 @@ class DisplayLanguageResolverTest {
         assertThat(resolver.resolve(lang)).isEqualTo("en");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"es", "ES", "es-ES"})
+    void theDashboardAcceptsAnInactiveLanguage(String lang) {
+        // "es" is inactive in setUp: the website would answer in English
+        when(languageRepository.existsById("es")).thenReturn(true);
+
+        assertThat(resolver.resolveForDashboard(lang)).isEqualTo("es");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "english", "ja"})
+    void theDashboardFallsBackToTheDefaultForAnUnknownLanguage(String lang) {
+        lenient().when(languageRepository.existsById("ja")).thenReturn(false);
+
+        assertThat(resolver.resolveForDashboard(lang)).isEqualTo("en");
+    }
+
     @Test
     void failsWhenNoDefaultIsConfigured() {
         when(languageRepository.findDefault()).thenReturn(Optional.empty());

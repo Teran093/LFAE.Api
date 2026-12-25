@@ -18,6 +18,8 @@ public class ActivityLog {
     // plus its noun in LFAE.Client's activity-labels.ts
     private static final String TARGET_USER = "user";
     private static final String TARGET_LANGUAGE = "language";
+    private static final String TARGET_CHURCH = "church";
+    private static final String TARGET_MEETING_TYPE = "meeting_type";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -117,6 +119,54 @@ public class ActivityLog {
     /** A language was turned on or off, or made the default. Its id is its code ('es'). */
     public static ActivityLog languageUpdated(UUID actorId, String code, String languageName, Instant now) {
         return new ActivityLog(now, actorId, null, ActivityAction.UPDATE, null, TARGET_LANGUAGE, code, languageName);
+    }
+
+    /** A church was added. Its name is the one in the default language, as it was then. */
+    public static ActivityLog churchCreated(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.CREATE, churchId, churchName, now);
+    }
+
+    /** A church's form was saved with changes. One line however many fields changed. */
+    public static ActivityLog churchUpdated(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.UPDATE, churchId, churchName, now);
+    }
+
+    /** A church was moved to the trash. Deleting it for good will be a PURGE line. */
+    public static ActivityLog churchTrashed(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.DELETE, churchId, churchName, now);
+    }
+
+    /** A meeting type was added to the catalog. Its name is the one in the default language. */
+    public static ActivityLog meetingTypeCreated(UUID actorId, UUID typeId, String typeName, Instant now) {
+        return onMeetingType(actorId, ActivityAction.CREATE, typeId, typeName, now);
+    }
+
+    /** A meeting type's names were changed. One line however many languages changed. */
+    public static ActivityLog meetingTypeUpdated(UUID actorId, UUID typeId, String typeName, Instant now) {
+        return onMeetingType(actorId, ActivityAction.UPDATE, typeId, typeName, now);
+    }
+
+    /** A meeting type left the catalog, deleted or replaced by another one. There's no trash for types. */
+    public static ActivityLog meetingTypeDeleted(UUID actorId, UUID typeId, String typeName, Instant now) {
+        return onMeetingType(actorId, ActivityAction.DELETE, typeId, typeName, now);
+    }
+
+    private static ActivityLog onMeetingType(UUID actorId, ActivityAction action, UUID typeId, String typeName, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_MEETING_TYPE, typeId.toString(), typeName);
+    }
+
+    /** A church came back from the trash, as it was. */
+    public static ActivityLog churchRestored(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.RESTORE, churchId, churchName, now);
+    }
+
+    /** A church was deleted for good. {@code actorId} is {@code null} when the housekeeping did it after 90 days. */
+    public static ActivityLog churchPurged(UUID actorId, UUID churchId, String churchName, Instant now) {
+        return onChurch(actorId, ActivityAction.PURGE, churchId, churchName, now);
+    }
+
+    private static ActivityLog onChurch(UUID actorId, ActivityAction action, UUID churchId, String churchName, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_CHURCH, churchId.toString(), churchName);
     }
 
     // Every action on a user has the same shape: who did it, and the user as the target

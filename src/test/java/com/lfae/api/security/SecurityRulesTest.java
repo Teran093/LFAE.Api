@@ -60,7 +60,7 @@ class SecurityRulesTest {
     private static final String HOUSEKEEPING_TOKEN = "test-housekeeping-token-0123456789abcdef";
 
     /** Who the rule lets through. */
-    enum Access { PUBLIC, SIGNED_IN, OWNER, NOBODY }
+    enum Access { PUBLIC, SIGNED_IN, OWNER_OR_EDITOR, OWNER, NOBODY }
 
     /** Who makes the request: nobody signed in, or a user with that role. */
     enum Caller { ANONYMOUS, CONTRIBUTOR, EDITOR, OWNER }
@@ -68,10 +68,13 @@ class SecurityRulesTest {
     /** One row: an endpoint as the controller declares it, and who may call it. */
     record Endpoint(String method, String pattern, Access access) {
 
-        // {id} and {code} get values that exist nowhere: an allowed caller gets a 404 or 400,
+        // {id}, {imageId}, {code} and {slug} get values that exist nowhere: an allowed caller gets a 404 or 400,
         // which is fine, since only the 401 and 403 matter here
         String path() {
-            return pattern.replace("{id}", UUID.randomUUID().toString()).replace("{code}", "xx");
+            return pattern.replace("{id}", UUID.randomUUID().toString())
+                    .replace("{imageId}", UUID.randomUUID().toString())
+                    .replace("{code}", "xx")
+                    .replace("{slug}", "nowhere");
         }
 
         @Override
@@ -83,6 +86,9 @@ class SecurityRulesTest {
     private static final List<Endpoint> ENDPOINTS = List.of(
             new Endpoint("GET", "/api/languages", Access.PUBLIC),
             new Endpoint("PUT", "/api/languages/{code}", Access.OWNER),
+            new Endpoint("GET", "/api/churches", Access.PUBLIC),
+            new Endpoint("GET", "/api/churches/{slug}", Access.PUBLIC),
+            new Endpoint("GET", "/images/churches/{id}.webp", Access.PUBLIC),
             new Endpoint("GET", "/api/me", Access.SIGNED_IN),
             new Endpoint("POST", "/api/me/sessions/revoke", Access.SIGNED_IN),
             new Endpoint("GET", "/api/dashboard/users", Access.OWNER),
@@ -91,12 +97,35 @@ class SecurityRulesTest {
             new Endpoint("PATCH", "/api/dashboard/users/{id}", Access.OWNER),
             new Endpoint("POST", "/api/dashboard/users/{id}/sessions/revoke", Access.OWNER),
             new Endpoint("POST", "/api/dashboard/users/{id}/google/unlink", Access.OWNER),
+            new Endpoint("GET", "/api/dashboard/churches", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/churches/{id}", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/churches/slug-suggestion", Access.OWNER_OR_EDITOR),
+            new Endpoint("POST", "/api/dashboard/churches", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
+            new Endpoint("DELETE", "/api/dashboard/churches/{id}", Access.OWNER_OR_EDITOR),
+            new Endpoint("POST", "/api/dashboard/churches/{id}/images", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/churches/{id}/images/{imageId}", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/churches/{id}/gallery", Access.OWNER_OR_EDITOR),
+            new Endpoint("DELETE", "/api/dashboard/churches/{id}/images/{imageId}", Access.OWNER_OR_EDITOR),
+            new Endpoint("GET", "/api/dashboard/churches/trash", Access.OWNER),
+            new Endpoint("POST", "/api/dashboard/churches/trash/{id}/restore", Access.OWNER),
+            new Endpoint("DELETE", "/api/dashboard/churches/trash/{id}", Access.OWNER),
+            new Endpoint("GET", "/api/dashboard/meeting-types", Access.SIGNED_IN),
+            new Endpoint("GET", "/api/dashboard/meeting-types/{id}", Access.SIGNED_IN),
+            new Endpoint("POST", "/api/dashboard/meeting-types", Access.OWNER_OR_EDITOR),
+            new Endpoint("PUT", "/api/dashboard/meeting-types/{id}", Access.OWNER),
+            new Endpoint("POST", "/api/dashboard/meeting-types/{id}/replace", Access.OWNER),
+            new Endpoint("DELETE", "/api/dashboard/meeting-types/{id}", Access.OWNER),
             new Endpoint("GET", "/api/dashboard/activity", Access.OWNER),
             // Open to all, but it checks its own token: tested on its own below
             new Endpoint("POST", HOUSEKEEPING, Access.PUBLIC),
             // No rule: the final denyAll() refuses them, even to owners
             new Endpoint("DELETE", "/api/dashboard/users/{id}", Access.NOBODY),
             new Endpoint("GET", HOUSEKEEPING, Access.NOBODY),
+            // The public churches routes are read-only: the dashboard writes through its own routes
+            new Endpoint("POST", "/api/churches", Access.NOBODY),
+            new Endpoint("PUT", "/api/churches/{slug}", Access.NOBODY),
+            new Endpoint("DELETE", "/api/churches/{slug}", Access.NOBODY),
             new Endpoint("GET", "/api/dashboard/unknown", Access.NOBODY),
             new Endpoint("GET", "/api/unknown", Access.NOBODY)
     );
@@ -173,6 +202,8 @@ class SecurityRulesTest {
                 .collect(Collectors.toSet());
         Set<String> inTable = ENDPOINTS.stream()
                 .filter(endpoint -> endpoint.access() != Access.NOBODY)
+                // /images/ is a folder of files (LocalImagesConfig), not a controller
+                .filter(endpoint -> endpoint.pattern().startsWith("/api/"))
                 .map(Endpoint::toString)
                 .collect(Collectors.toSet());
 
@@ -258,6 +289,7 @@ class SecurityRulesTest {
         return switch (access) {
             case PUBLIC -> true;
             case SIGNED_IN -> caller != Caller.ANONYMOUS;
+            case OWNER_OR_EDITOR -> caller == Caller.OWNER || caller == Caller.EDITOR;
             case OWNER -> caller == Caller.OWNER;
             case NOBODY -> false;
         };

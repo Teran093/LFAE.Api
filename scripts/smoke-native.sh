@@ -92,7 +92,7 @@ done
 started=$(docker logs "$API" 2>&1 | grep -o "Started LfaeApiApplication in [0-9.]* seconds" || true)
 if [ -z "$started" ]; then
   echo "FAIL  the API did not start. Its log:"
-  docker logs "$API" 2>&1 | tail -40
+  docker logs "$API" 2>&1 | grep -vE "^\s+at " | tail -60
   exit 1
 fi
 
@@ -111,6 +111,58 @@ check "wrong Worker secret: 403" "403" "$(status -H "X-LFAE-Worker-Secret: wrong
 worker=(-H "X-LFAE-Worker-Secret: $WORKER_SECRET" -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: lifeforall-europe.org")
 check "public read (languages): 200" "200" "$(status "${worker[@]}" "$BASE/api/languages")"
 check "dashboard without a session: 401" "401" "$(status "${worker[@]}" "$BASE/api/me")"
+
+# Churches with data: the first public reads of lazy relations (translations, meetings, photos) and
+# the records and enums Jackson writes. No uploads: production has no image storage until R2.
+# One church on the website, and one 91 days in the trash, with a photo, for the housekeeping below.
+docker exec -i "$DB" psql -q -v ON_ERROR_STOP=1 -U lfae_admin -d lfae >/dev/null <<'SQL'
+INSERT INTO meeting_types (id) VALUES ('00000000-0000-0000-0000-000000000001');
+INSERT INTO meeting_type_translations (meeting_type_id, language_code, name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'en', 'Sunday service');
+
+INSERT INTO churches (id, type, slug, country_code, city, address, latitude, longitude, created_at, updated_at)
+VALUES ('00000000-0000-0000-0000-000000000010', 'church', 'lisboa', 'PT', 'Lisboa', 'Rua Example 1',
+        38.722252, -9.139337, now(), now());
+INSERT INTO church_translations (church_id, language_code, name, city, description)
+VALUES ('00000000-0000-0000-0000-000000000010', 'en', 'Church in Lisbon', 'Lisbon', E'First paragraph.\n\nSecond paragraph.');
+INSERT INTO church_meetings (church_id, meeting_type_id, weekday, start_time)
+VALUES ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 7, '11:00');
+INSERT INTO images (id, storage_key, content_type, width, height, size_bytes, created_at)
+VALUES ('00000000-0000-0000-0000-000000000020', 'churches/smoke-cover.webp', 'image/webp', 1920, 1080, 200000, now()),
+       ('00000000-0000-0000-0000-000000000021', 'churches/smoke-gallery.webp', 'image/webp', 1200, 800, 100000, now());
+INSERT INTO image_translations (image_id, language_code, alt_text, caption)
+VALUES ('00000000-0000-0000-0000-000000000020', 'en', 'The church hall', NULL),
+       ('00000000-0000-0000-0000-000000000021', 'en', 'People singing', 'Sunday service');
+INSERT INTO church_images (image_id, church_id, kind, position)
+VALUES ('00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000010', 'cover', NULL),
+       ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000010', 'gallery', 0);
+
+INSERT INTO churches (id, type, slug, country_code, city, created_at, updated_at, deleted_at, deleted_by)
+SELECT '00000000-0000-0000-0000-000000000011', 'mission_center', 'porto', 'PT', 'Porto',
+       now() - interval '100 days', now() - interval '100 days', now() - interval '91 days', id
+FROM users WHERE role = 'owner';
+INSERT INTO church_translations (church_id, language_code, name)
+VALUES ('00000000-0000-0000-0000-000000000011', 'en', 'Mission centre in Porto');
+INSERT INTO images (id, storage_key, content_type, width, height, size_bytes, created_at)
+VALUES ('00000000-0000-0000-0000-000000000022', 'churches/smoke-trashed.webp', 'image/webp', 1200, 800, 100000, now());
+INSERT INTO image_translations (image_id, language_code, alt_text)
+VALUES ('00000000-0000-0000-0000-000000000022', 'en', 'A street in Porto');
+INSERT INTO church_images (image_id, church_id, kind, position)
+VALUES ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000011', 'gallery', 0);
+SQL
+
+churches=$(curl -s "${worker[@]}" "$BASE/api/churches?lang=en")
+check "church list: only the church outside the trash" "1" "$(echo "$churches" | grep -o '"slug":"[a-z-]*"' | wc -l | tr -d ' ')"
+check "church list: type, meeting and cover as JSON" "yes" \
+  "$(echo "$churches" | grep -q '"type":"church"' && echo "$churches" | grep -q '"Sunday service"' \
+    && echo "$churches" | grep -q '"url":"https://images.lifeforall-europe.org/churches/smoke-cover.webp"' && echo yes || echo no)"
+church=$(curl -s "${worker[@]}" "$BASE/api/churches/lisboa?lang=en")
+check "church page: description, gallery and caption" "yes" \
+  "$(echo "$church" | grep -q '"Second paragraph."' && echo "$church" | grep -q '"caption":"Sunday service"' \
+    && echo yes || echo no)"
+check "church in the trash: 404" "404" "$(status "${worker[@]}" "$BASE/api/churches/porto")"
+# Photos come from R2's own address: the API serves no folder in production
+check "no /images/ folder in production: 404" "404" "$(status "${worker[@]}" "$BASE/images/churches/smoke-cover.webp")"
 
 # Sign-in with Google: the request is serialized into the session (native hints)
 headers=$(curl -s -o /dev/null -D - "${worker[@]}" "$BASE/api/oauth2/authorization/google" | tr -d '\r')
@@ -132,6 +184,10 @@ check "a forged Google answer is refused" "https://lifeforall-europe.org/dashboa
 check "housekeeping without its token: 401" "401" "$(status -X POST "$BASE/api/internal/housekeeping")"
 check "housekeeping with its token: 200" "200" \
   "$(status -X POST -H "Authorization: Bearer $HOUSEKEEPING_TOKEN" "$BASE/api/internal/housekeeping")"
+# The church 91 days in the trash is gone, its photo too (the file delete does nothing until R2)
+purged=$(docker exec "$DB" psql -U lfae_admin -d lfae -tA -c \
+  "SELECT (SELECT count(*) FROM churches WHERE slug = 'porto') + (SELECT count(*) FROM images WHERE storage_key = 'churches/smoke-trashed.webp')")
+check "housekeeping purged the old church and its photo" "0" "$purged"
 
 # Native-image problems that don't break a request still show up in the log
 problems=$(docker logs "$API" 2>&1 | grep -cE "ERROR|MissingReflection|MissingResource|Serializ" || true)
@@ -142,7 +198,7 @@ echo "Memory in use: $memory"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed. The API log:"
-  docker logs "$API" 2>&1 | tail -40
+  docker logs "$API" 2>&1 | grep -vE "^\s+at " | tail -60
   exit 1
 fi
 echo "All checks passed."
