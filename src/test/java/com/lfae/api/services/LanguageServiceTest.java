@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -139,12 +140,24 @@ class LanguageServiceTest {
             ArgumentCaptor<ActivityLog> line = ArgumentCaptor.forClass(ActivityLog.class);
             verify(activityLogRepository).save(line.capture());
             assertThat(line.getValue().getUserId()).isEqualTo(OWNER);
-            assertThat(line.getValue().getAction()).isEqualTo(ActivityAction.UPDATE);
+            // One line, even though Spanish was also turned on and English stopped being the default
+            assertThat(line.getValue().getAction()).isEqualTo(ActivityAction.DEFAULT_CHANGE);
             assertThat(line.getValue().getTargetType()).isEqualTo("language");
             assertThat(line.getValue().getTargetId()).isEqualTo("es");
             // Named in English, the default before this change made Spanish the default
             assertThat(line.getValue().getTargetName()).isEqualTo("Spanish");
             assertThat(line.getValue().getOccurredAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        void logsTurningALanguageOnAndOff() {
+            service.update(OWNER, "es", new LanguageUpdateRequest(true, false));
+            service.update(OWNER, "es", new LanguageUpdateRequest(false, false));
+
+            ArgumentCaptor<ActivityLog> lines = ArgumentCaptor.forClass(ActivityLog.class);
+            verify(activityLogRepository, times(2)).save(lines.capture());
+            assertThat(lines.getAllValues()).extracting(ActivityLog::getAction)
+                    .containsExactly(ActivityAction.ACTIVATE, ActivityAction.DEACTIVATE);
         }
 
         @Test

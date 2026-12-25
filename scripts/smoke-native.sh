@@ -112,6 +112,17 @@ worker=(-H "X-LFAE-Worker-Secret: $WORKER_SECRET" -H "X-Forwarded-Proto: https" 
 check "public read (languages): 200" "200" "$(status "${worker[@]}" "$BASE/api/languages")"
 check "dashboard without a session: 401" "401" "$(status "${worker[@]}" "$BASE/api/me")"
 
+# Countries in a language other than the image's default locale: the names come from the database,
+# and the Collator must still sort them (native images carry only the default locale's data)
+docker exec "$DB" psql -q -v ON_ERROR_STOP=1 -U lfae_admin -d lfae \
+  -c "UPDATE languages SET active = true WHERE code = 'es'" >/dev/null
+countries=$(curl -s "${worker[@]}" "$BASE/api/countries?lang=es")
+check "countries in Spanish, sorted by name" '"Alemania","España","Francia","Italia","Portugal","Reino Unido"' \
+  "$(echo "$countries" | grep -o '"name":"[^"]*"' | sed 's/"name"://' | paste -sd, -)"
+check "countries: code and name as JSON" "yes" \
+  "$(echo "$countries" | grep -q '{"code":"DE","name":"Alemania"}' && echo yes || echo no)"
+check "dashboard countries without a session: 401" "401" "$(status "${worker[@]}" "$BASE/api/dashboard/countries/available")"
+
 # Churches with data: the first public reads of lazy relations (translations, meetings, photos) and
 # the records and enums Jackson writes. No uploads: production has no image storage until R2.
 # One church on the website, and one 91 days in the trash, with a photo, for the housekeeping below.

@@ -5,8 +5,22 @@
 > It holds every decision of the restructure, so the work can continue from any machine or
 > session. Record new decisions here as they are taken.
 
-## Where we left off (2026-12-23)
+## Where we left off (2026-12-25)
 
+- **Countries' API is done on `dev-countries-api`** (from `dev-churches`; pieces 0.1–0.6 of
+  [Client adaptation](#client-adaptation)): the public list, the dashboard's reads, add, rename and
+  delete, the native smoke (22/22). Added on 2026-12-25: the activity log says what changed in a
+  language (`activate`, `deactivate`, the new `default_change`; migration `V4_5`); 551 tests pass. **In review as PR #5 into `dev-churches`**
+  (pushed as `dev-countries-api` because the old, closed `dev-countries` still exists on GitHub).
+- **Open PRs waiting for Isaac** (2026-12-25): LFAE.Api #4 (`dev-churches` → `dev-api-restructure`,
+  now with the client-adaptation plan commit `a59460c`) and #5 (countries); LFAE.Docs #3 (how photos
+  are stored), #4 (mobile) and #5 (languages and countries guide); LFAE.Client #10 (languages and
+  countries). Merge the API's first, then the client's, then Docs #5. After merging: retarget #5 to `dev-api-restructure` once #4 merges;
+  point Docs #3's link to the API's `docs/images.md` on `main` instead of `dev-churches`.
+- **The client's countries are done** (pieces 0.7–0.10, LFAE.Client #10), with the languages part
+  redesigned on the way (Isaac, 2026-12-25): a list with switches, and **no "add language"**, as a
+  new one also needs the website's texts translated. Checked against a mocked API only: Isaac tests
+  it with the real one before merging. **Next: the churches pieces C.1–C.11, then phase B.**
 - **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
   catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
   PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
@@ -227,7 +241,7 @@ phase B starts:
 | B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Pending |
 | B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Pending |
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Pending |
-| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files             | Pending |
+| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Pending |
 
 **The orphan sweep (B.6)**, agreed with Isaac on 2026-12-24: part of the weekly housekeeping.
 `ImageStorage` gets a `list()`; files with no `images.storage_key` row and **older than one day** are
@@ -329,24 +343,24 @@ time, explains it and pauses for review; Isaac may take over any piece he wants 
 Every piece was explained to Isaac, reviewed by him, then committed and pushed. The tests write to
 `lfae_test` and roll back.
 
-| Piece | What                                                                                                           | Commit    |
-| ----- | -------------------------------------------------------------------------------------------------------------- | --------- |
-| —     | Decisions recorded before part 1                                                                               | `076b424` |
-| 1     | `V4_0` churches + `church_translations`                                                                        | `b8a3156` |
-| 1     | `V4_1` `meeting_types` + `meeting_type_translations` + `church_meetings`                                       | `3a3664e` |
-| 1     | `V4_2` `consents`                                                                                              | `a7f50ca` |
-| 1     | `V4_3` `images` + `image_translations` + `church_images`                                                       | `f4ebdcb` |
-| 2.1   | `ChurchType` (+ converter), `Church`, `ChurchTranslation`, `ChurchRepository`; 6 tests                         | `2e8075e` |
-| 2.2   | `MeetingType`, `MeetingTypeTranslation`, `ChurchMeeting`, `WeekdayConverter`, `MeetingTypeRepository`; 5 tests | `871d3a3` |
-| 2.3   | `ConsentPurpose` (+ converter), `Consent`, `ConsentRepository`; 4 tests                                        | `f31ea54` |
-| 2.4   | `Image`, `ImageTranslation`, `ImageKind` (+ converter), `ChurchImage`, their repositories; 5 tests             | `2b1e278` |
-| 3.0   | `description` in `church_translations` (`V4_0` edited in place)                                                | `dde5098` |
-| 3.1   | Response DTOs and a JSON shape test                                                                            | `c707efe` |
-| 3.2   | `Translation`, `Translations`, `CountryTranslationRepository`, `PublicChurchService`; 9 tests                  | `840b0b7` |
-| 3.3   | `ChurchController`, the public `GET` rule in `SecurityConfig`, the rows in `SecurityRulesTest`                 | `b298835` |
-| 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                   | `b342c7b` |
-| 4.1   | Dashboard DTOs (`ChurchRequest`, its translations, the list and form answers); 5 tests                         | `4e5201f` |
-| 4.2   | `Slugs` in `utils/` (`fromText`, `suggest`); 9 tests                                                          | `c01c279` |
+| Piece | What                                                                                                                   | Commit    |
+| ----- | ---------------------------------------------------------------------------------------------------------------------- | --------- |
+| —     | Decisions recorded before part 1                                                                                       | `076b424` |
+| 1     | `V4_0` churches + `church_translations`                                                                                | `b8a3156` |
+| 1     | `V4_1` `meeting_types` + `meeting_type_translations` + `church_meetings`                                               | `3a3664e` |
+| 1     | `V4_2` `consents`                                                                                                      | `a7f50ca` |
+| 1     | `V4_3` `images` + `image_translations` + `church_images`                                                               | `f4ebdcb` |
+| 2.1   | `ChurchType` (+ converter), `Church`, `ChurchTranslation`, `ChurchRepository`; 6 tests                                 | `2e8075e` |
+| 2.2   | `MeetingType`, `MeetingTypeTranslation`, `ChurchMeeting`, `WeekdayConverter`, `MeetingTypeRepository`; 5 tests         | `871d3a3` |
+| 2.3   | `ConsentPurpose` (+ converter), `Consent`, `ConsentRepository`; 4 tests                                                | `f31ea54` |
+| 2.4   | `Image`, `ImageTranslation`, `ImageKind` (+ converter), `ChurchImage`, their repositories; 5 tests                     | `2b1e278` |
+| 3.0   | `description` in `church_translations` (`V4_0` edited in place)                                                        | `dde5098` |
+| 3.1   | Response DTOs and a JSON shape test                                                                                    | `c707efe` |
+| 3.2   | `Translation`, `Translations`, `CountryTranslationRepository`, `PublicChurchService`; 9 tests                          | `840b0b7` |
+| 3.3   | `ChurchController`, the public `GET` rule in `SecurityConfig`, the rows in `SecurityRulesTest`                         | `b298835` |
+| 3.4   | `ChurchControllerTest` (the JSON through HTTP, the 404, `?country=`); `PUT` refused; 4 tests                           | `b342c7b` |
+| 4.1   | Dashboard DTOs (`ChurchRequest`, its translations, the list and form answers); 5 tests                                 | `4e5201f` |
+| 4.2   | `Slugs` in `utils/` (`fromText`, `suggest`); 9 tests                                                                   | `c01c279` |
 | 4.3   | `CountryNameService` (refactor, own commit); `DashboardChurchService` reads the list (`?lang=`) and the form; 12 tests | this one  |
 
 **Taken while writing the migrations (part 1):**
@@ -435,23 +449,23 @@ Every piece was explained to Isaac, reviewed by him, then committed and pushed. 
 Agreed with Isaac on 2026-12-16. Part 4 covers seeing, creating, editing and trashing churches from
 the dashboard. Contacts come in part 5, meetings in 6, restoring and purging in 7, images in 8.
 
-| Route                                                     | Who                 | What for                                              |
-| --------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
+| Route                                                     | Who                  | What for                                                 |
+| --------------------------------------------------------- | -------------------- | -------------------------------------------------------- |
 | `GET /api/dashboard/churches?lang=`                       | Every signed-in user | The dashboard's list, in its language, without the trash |
-| `GET /api/dashboard/churches/{id}`                        | Every signed-in user | One church with every translation, for the form       |
-| `POST /api/dashboard/churches`                            | Owners and editors  | Create; 201 with `Location`                           |
-| `PUT /api/dashboard/churches/{id}`                        | Owners and editors  | Save the whole form                                   |
-| `DELETE /api/dashboard/churches/{id}`                     | Owners and editors  | Move to the trash; 204                                |
-| `GET /api/dashboard/churches/slug-suggestion?city=&name=` | Owners and editors  | A free slug for the form                              |
+| `GET /api/dashboard/churches/{id}`                        | Every signed-in user | One church with every translation, for the form          |
+| `POST /api/dashboard/churches`                            | Owners and editors   | Create; 201 with `Location`                              |
+| `PUT /api/dashboard/churches/{id}`                        | Owners and editors   | Save the whole form                                      |
+| `DELETE /api/dashboard/churches/{id}`                     | Owners and editors   | Move to the trash; 204                                   |
+| `GET /api/dashboard/churches/slug-suggestion?city=&name=` | Owners and editors   | A free slug for the form                                 |
 
-| Piece | What                                                                                                 | State                 |
-| ----- | ---------------------------------------------------------------------------------------------------- | --------------------- |
-| 4.1   | The dashboard's DTOs and a JSON and validation test                                                  | Done (`4e5201f`)      |
-| 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                        | Done                  |
-| 4.3   | `DashboardChurchService`: read the list and one church                                               | Done                  |
-| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines  | Done (`b8a2d4c`)      |
-| 4.5   | Move to the trash and its `activity_log` line                                                        | Done (`ce42dbc`)      |
-| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Done              |
+| Piece | What                                                                                                      | State            |
+| ----- | --------------------------------------------------------------------------------------------------------- | ---------------- |
+| 4.1   | The dashboard's DTOs and a JSON and validation test                                                       | Done (`4e5201f`) |
+| 4.2   | `Slugs` in `utils/`: `fromText` and `suggest`                                                             | Done             |
+| 4.3   | `DashboardChurchService`: read the list and one church                                                    | Done             |
+| 4.4   | Create and edit: the English name, a free slug, a known country and languages; `activity_log` lines       | Done (`b8a2d4c`) |
+| 4.5   | Move to the trash and its `activity_log` line                                                             | Done (`ce42dbc`) |
+| 4.6   | `DashboardChurchController`, the rules in `SecurityConfig`, the rows in `SecurityRulesTest`, an HTTP test | Done             |
 
 **Decided for part 4** (Claude's small decisions, accepted by Isaac):
 
@@ -544,19 +558,19 @@ Agreed with Isaac on 2026-12-20. The contact travels in the church form (`POST` 
 `/api/dashboard/churches`) as a `contact` object, `null` when the church has none: one save for
 everything.
 
-| When saving                     | What the API does                                                        |
-| ------------------------------- | ------------------------------------------------------------------------ |
-| A contact is added              | Needs a new consent: the date and a note                                 |
-| The email or phone is added or changed | Needs a new consent                                               |
-| Only the name changes           | Keeps the consent, unless the form sends a new one (another person)      |
-| Only the email or phone is removed | Keeps the consent: less is published                                  |
-| The contact is removed          | Deletes its data and withdraws the consent                               |
+| When saving                            | What the API does                                                   |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| A contact is added                     | Needs a new consent: the date and a note                            |
+| The email or phone is added or changed | Needs a new consent                                                 |
+| Only the name changes                  | Keeps the consent, unless the form sends a new one (another person) |
+| Only the email or phone is removed     | Keeps the consent: less is published                                |
+| The contact is removed                 | Deletes its data and withdraws the consent                          |
 
-| Piece | What                                                                                      | State   |
-| ----- | ----------------------------------------------------------------------------------------- | ------- |
-| 5.1   | The DTOs of the contact and its consent, with validation                                  | Done    |
-| 5.2   | The rules above, in a class of their own, and `contact` in `ChurchRequest`                | Done    |
-| 5.3   | The contact and its current consent in the form's answer, and the HTTP test                | Done    |
+| Piece | What                                                                        | State |
+| ----- | --------------------------------------------------------------------------- | ----- |
+| 5.1   | The DTOs of the contact and its consent, with validation                    | Done  |
+| 5.2   | The rules above, in a class of their own, and `contact` in `ChurchRequest`  | Done  |
+| 5.3   | The contact and its current consent in the form's answer, and the HTTP test | Done  |
 
 - **A contact needs a name, plus an email or a phone** (Isaac, 2026-12-20). The table is looser.
 - **Another person with the same email** (Isaac, 2026-12-20): the API can't tell it from a fixed typo,
@@ -601,22 +615,22 @@ its name from the catalog.
 
 **The catalog** (`/api/dashboard/meeting-types`):
 
-| Route                       | Who                        | What for                                                        |
-| --------------------------- | -------------------------- | --------------------------------------------------------------- |
-| `GET ?lang=`                | Every signed-in user       | Each type in the dashboard's language, with its church count   |
-| `GET /{id}`                 | Every signed-in user       | Every name, and the churches using it                          |
-| `POST`                      | Owners and editors         | Create a type with its names (the default language's required) |
-| `PUT /{id}`                 | Owners                     | Rename and translate                                           |
-| `POST /{id}/replace`        | Owners                     | Move its meetings to another type, drop duplicates, delete it  |
-| `DELETE /{id}`              | Owners                     | Only when unused: else `409` `MEETING_TYPE_IN_USE`              |
+| Route                | Who                  | What for                                                       |
+| -------------------- | -------------------- | -------------------------------------------------------------- |
+| `GET ?lang=`         | Every signed-in user | Each type in the dashboard's language, with its church count   |
+| `GET /{id}`          | Every signed-in user | Every name, and the churches using it                          |
+| `POST`               | Owners and editors   | Create a type with its names (the default language's required) |
+| `PUT /{id}`          | Owners               | Rename and translate                                           |
+| `POST /{id}/replace` | Owners               | Move its meetings to another type, drop duplicates, delete it  |
+| `DELETE /{id}`       | Owners               | Only when unused: else `409` `MEETING_TYPE_IN_USE`             |
 
-| Piece | What                                                                   | State   |
-| ----- | ---------------------------------------------------------------------- | ------- |
-| 6.1   | The DTOs, with validation                                              | Done    |
-| 6.2   | Catalog: list, read, create, edit                                      | Done    |
-| 6.3   | Catalog: replace and delete                                            | Done    |
-| 6.4   | Meetings in the church form                                            | Done    |
-| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests     | Done    |
+| Piece | What                                                               | State |
+| ----- | ------------------------------------------------------------------ | ----- |
+| 6.1   | The DTOs, with validation                                          | Done  |
+| 6.2   | Catalog: list, read, create, edit                                  | Done  |
+| 6.3   | Catalog: replace and delete                                        | Done  |
+| 6.4   | Meetings in the church form                                        | Done  |
+| 6.5   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests | Done  |
 
 - **Editors create types with their translations** (Isaac, 2026-12-22), e.g. from the church form's
   dropdown, but only owners rename, replace or delete them.
@@ -657,18 +671,18 @@ its name from the catalog.
 
 Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboard/churches/trash`:
 
-| Route                 | What for                                                                          |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `GET ?lang=`          | The trashed churches: name, city, country, who trashed it, when, and `purgeAt`    |
-| `POST /{id}/restore`  | Back on the website as it was; never clashes, since it kept its slug             |
-| `DELETE /{id}`        | Delete for good, with its texts and meetings                                     |
+| Route                | What for                                                                       |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `GET ?lang=`         | The trashed churches: name, city, country, who trashed it, when, and `purgeAt` |
+| `POST /{id}/restore` | Back on the website as it was; never clashes, since it kept its slug           |
+| `DELETE /{id}`       | Delete for good, with its texts and meetings                                   |
 
-| Piece | What                                                                                              | State   |
-| ----- | ------------------------------------------------------------------------------------------------- | ------- |
-| 7.1   | The trash list                                                                                    | Done    |
-| 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                      | Done    |
-| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Done    |
-| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                               | Done    |
+| Piece | What                                                                                              | State |
+| ----- | ------------------------------------------------------------------------------------------------- | ----- |
+| 7.1   | The trash list                                                                                    | Done  |
+| 7.2   | Restore and delete for good by hand; the consents migration and `ended_at`                        | Done  |
+| 7.3   | Housekeeping: purge after 90 days, delete consents ended longer ago than `lfae.consents.keep-for` | Done  |
+| 7.4   | Controller, `SecurityConfig`, `SecurityRulesTest` rows, HTTP tests                                | Done  |
 
 - **The API sends `purgeAt`** (`deletedAt` + 90 days), not the days left: the dashboard counts them, so
   an open page never shows a stale number. The list is sorted by it, the next to go first.
@@ -716,21 +730,21 @@ Agreed with Isaac on 2026-12-23. Every route is owners only, under `/api/dashboa
 Agreed with Isaac on 2026-12-23. Owners and editors only (contributors add no photos); a church in
 the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 
-| Route                     | What for                                                                       |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `POST /images`            | Upload with its texts: the cover (replaces the old one) or a gallery photo (last) |
-| `PUT /images/{imageId}`   | Edit the alt text and caption in each language                                 |
-| `PUT /gallery`            | The new order: every gallery id, in order                                      |
-| `DELETE /images/{imageId}` | Delete it; the gallery closes the gap                                          |
+| Route                      | What for                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `POST /images`             | Upload with its texts: the cover (replaces the old one) or a gallery photo (last) |
+| `PUT /images/{imageId}`    | Edit the alt text and caption in each language                                    |
+| `PUT /gallery`             | The new order: every gallery id, in order                                         |
+| `DELETE /images/{imageId}` | Delete it; the gallery closes the gap                                             |
 
-| Piece | What                                                                                                   | State   |
-| ----- | ------------------------------------------------------------------------------------------------------ | ------- |
-| 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production             | Done    |
-| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit         | Done    |
-| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Done    |
-| 8.4   | Edit texts, reorder, delete                                                                            | Done    |
-| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery        | Done    |
-| 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                       | Done    |
+| Piece | What                                                                                                       | State |
+| ----- | ---------------------------------------------------------------------------------------------------------- | ----- |
+| 8.1   | `ImageStorage` and `LocalImageStorage`; the folder served at `/images/` outside production                 | Done  |
+| 8.2   | Reading the WebP header in `utils/` (really WebP, width and height); Spring's 2 MB upload limit            | Done  |
+| 8.3   | Upload: 1920 px cover, 1200 px gallery, 20 photos; alt text in the default language required; `ImageFiles` | Done  |
+| 8.4   | Edit texts, reorder, delete                                                                                | Done  |
+| 8.5   | The purge deletes the photos and their files; the dashboard's church gets its cover and gallery            | Done  |
+| 8.6   | Controller, `SecurityRulesTest` rows, HTTP tests                                                           | Done  |
 
 - **The photo and its texts come in one request** (Isaac, 2026-12-23): uploading first and writing
   the alt text later could leave a photo without one, which the default-name rule forbids.
@@ -819,13 +833,13 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 
 Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first three bullets below).
 
-| Piece | What                                                                                                                       | State   |
-| ----- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
-| 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`                 | Done    |
-| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part                        | Done    |
-| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, purge with photos             | Done    |
-| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                               | Done    |
-| 9.5   | The PR into `dev-api-restructure`, with what the client must change                                                       | Done    |
+| Piece | What                                                                                                        | State |
+| ----- | ----------------------------------------------------------------------------------------------------------- | ----- |
+| 9.1   | Production refuses uploads (`503 IMAGE_STORAGE_UNAVAILABLE`) until R2: `lfae.images.storage=local\|none`    | Done  |
+| 9.2   | Review tests and security rows; a JVM test that the native image can read the upload's `data` part          | Done  |
+| 9.3   | `smoke-native.sh` with church data: public reads, the cover's URL, no `/images/` in prod, purge with photos | Done  |
+| 9.4   | Docs: `.env.example`, `CLAUDE.md`, a developers page in LFAE.Docs on how photos are stored                  | Done  |
+| 9.5   | The PR into `dev-api-restructure`, with what the client must change                                         | Done  |
 
 - **No uploads in production until R2** (Isaac, 2026-12-23): `LocalImageStorage` would write to the
   container's disk, which Cloud Run throws away, so photos would "upload" and then vanish. A clear
@@ -865,7 +879,7 @@ Agreed with Isaac on 2026-12-23 (he took the three recommendations: the first th
 
 - **The smoke check found a real failure:** in the native image every lazy `@ManyToOne` failed
   (`Generation of HibernateProxy instances at runtime is not allowed when the configured
-  BytecodeProvider is 'none'`): `GET /api/churches`, the church page and the housekeeping's purge
+BytecodeProvider is 'none'`): `GET /api/churches`, the church page and the housekeeping's purge
   answered 500. The JVM tests can't see it, as the note below predicted.
 - **Fix: Hibernate's build-time bytecode enhancement** (`org.hibernate.orm:hibernate-maven-plugin`,
   goal `enhance`, version `${hibernate.version}`). Lazy relations then use the real class with only
@@ -925,30 +939,65 @@ the API: one piece at a time, Isaac's review, then the commit.
 
 **Part 0: countries** (API and client; scope settled when it starts). Today: `countries` (code only,
 6 seeded: DE, ES, FR, GB, IT, PT) and `country_translations`, entities only; the closed
-`dev-countries` branch (`cb9d683`) had a first `GET /api/countries`. To settle with Isaac first:
+`dev-countries` branch (`cb9d683`) had a first `GET /api/countries`.
 
-- the endpoints: public `GET /api/countries?lang=` for the website and the church form; in the
-  dashboard, list, add, translate and delete (a country with churches can't be deleted)?
-- whether countries need an `active` flag (like languages) or exist only when used;
-- who manages them (owners only, like languages?) and the `country` target in the activity log;
-- the branch: recommended `dev-countries` from `dev-churches` (or after PR #4 merges), so PR #4
-  doesn't grow; then the client's section on the "Languages and countries" page.
+Decided (Isaac, 2026-12-24):
+
+- **Endpoints:** public `GET /api/countries?lang=` (the website and the church form); in the
+  dashboard, list, add, edit the names and delete.
+- **No `active` flag:** a country exists or it doesn't.
+- **Only owners change countries**; every signed-in user reads them. The activity target is `country`.
+- **Adding:** a searchable select of every ISO country not added yet; picking one fills each active
+  language's name from the browser (`Intl.DisplayNames`), and the owner checks them before saving.
+  Suggestions come from the browser because the native image only carries the default locale's data.
+- **The code is never edited:** churches point to it. A wrong country is deleted and added again.
+- **Deleting** is refused (409 `COUNTRY_IN_USE`) while any church uses it, trash included (the
+  foreign key is `RESTRICT` anyway; the check gives a clear answer, and the form lists the churches).
+- **A language activated later** has no country names: the website shows the default language's
+  name (the same fallback as churches), and the edit form suggests the missing one.
+- **Branches:** `dev-countries-api` in LFAE.Api from `dev-churches` (its PR targets `dev-churches`
+  until PR #4 merges); `dev-dashboard-countries` in LFAE.Client from `main`.
+
+API checks on add and edit:
+
+| Check                                                                   | Answer                                       |
+| ----------------------------------------------------------------------- | -------------------------------------------- |
+| The code is a real ISO 3166-1 alpha-2 code (`Locale.getISOCountries()`) | 400 `UNKNOWN_COUNTRY_CODE`                   |
+| The country isn't added yet                                             | 409 `COUNTRY_EXISTS`                         |
+| It has a name in the default language                                   | 400 `COUNTRY_NAME_REQUIRED`                  |
+| No other country has that name in that language (case ignored)          | 409 `COUNTRY_NAME_TAKEN`                     |
+| No language sent twice; only existing ones (inactive too, as elsewhere) | 400 `DUPLICATE_LANGUAGE`, `UNKNOWN_LANGUAGE` |
+
+Pieces:
+
+| Piece | What                                                                                                                                                                                    | State   |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 0.1   | Public `GET /api/countries?lang=`: code and name, sorted by name in that language, default-language name where one is missing; `permitAll`                                              | Done    |
+| 0.2   | Dashboard reads: `GET /api/dashboard/countries` (every name and how many churches use each, trash included) and `GET /{code}` (names and the churches using it)                         | Done    |
+| 0.3   | `POST /api/dashboard/countries` with the checks above; activity `create` on `country`; `GET /available` (codes not added yet)                                                                                                   | Done    |
+| 0.4   | `PUT /api/dashboard/countries/{code}`: replaces the names, same checks; no activity line when nothing changed                                                                           | Done    |
+| 0.5   | `DELETE /api/dashboard/countries/{code}`: 409 `COUNTRY_IN_USE` (the form lists the churches from `GET /{code}`); activity `delete`                                                                                     | Done    |
+| 0.6   | Native: `ControllerJsonHintsTest` covers the new records; the smoke reads `/api/countries`; `CLAUDE.md` and docs; the PR                                                                | Done    |
+| 0.7   | Client: `Country` models, `CountryService` (`httpResource` reads, `HttpClient` writes) with specs; the new codes in `ERROR_I18N_KEYS`; `country` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
+| 0.8   | Client: the countries section on "Languages and countries": each country with its names and churches; delete with a confirmation (owners)                                               | Done    |
+| 0.9   | Client: the add and edit dialog (Signal Forms): ISO select with search, names suggested by `Intl.DisplayNames`, the API's errors by field                                               | Done    |
+| 0.10  | Client: the checks in its `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), LFAE.Docs' languages page, the PR                                                                  | Done    |
 
 **The client's pieces** (branch `dev-dashboard-churches` in LFAE.Client, after part 0):
 
-| Piece | What                                                                                                                                                                                  | State   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Piece | What                                                                                                                                                                                                                                                                      | State   |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
-| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                     | Pending |
-| C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash | Pending |
-| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                     | Pending |
-| C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                    | Pending |
-| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503 | Pending |
-| C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                 | Pending |
-| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                             | Pending |
-| C.9   | A development seed: the 12 churches of today's static data (same slugs) as a script, for local work and later for production                                                           | Pending |
-| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; street maps with Leaflet; check SSR's requests                    | Pending |
-| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (Leaflet allowed, churches wired), LFAE.Docs' dashboard pages, the PRs      | Pending |
+| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Pending |
+| C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash                                                                   | Pending |
+| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Pending |
+| C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                                                                                                     | Pending |
+| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Pending |
+| C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                                                                                                   | Pending |
+| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Pending |
+| C.9   | A development seed: the 12 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Pending |
+| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; street maps with Leaflet; check SSR's requests                                                                                                   | Pending |
+| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (Leaflet allowed, churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                       | Pending |
 
 Notes for those pieces:
 
