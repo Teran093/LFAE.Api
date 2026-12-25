@@ -27,6 +27,12 @@ public class CountryTranslation implements Translation {
     protected CountryTranslation() {
     }
 
+    public CountryTranslation(Country country, Language language, String name) {
+        this.country = country;
+        this.language = language;
+        setName(name);
+    }
+
     public UUID getId() {
         return id;
     }
@@ -41,5 +47,9 @@ public class CountryTranslation implements Translation {
 
     public String getName() {
         return name;
+    }
+
+    public void setName(String name) {
+        this.name = name.trim();
     }
 }

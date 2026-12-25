@@ -60,7 +60,7 @@ class LanguageControllerTest {
 
         User owner = userRepository.findByRoleAndActiveTrue(Role.OWNER).getFirst();
         assertThat(activityLogRepository.findAll()).singleElement().satisfies(line -> {
-            assertThat(line.getAction()).isEqualTo(ActivityAction.UPDATE);
+            assertThat(line.getAction()).isEqualTo(ActivityAction.ACTIVATE);
             assertThat(line.getUserId()).isEqualTo(owner.getId());
             assertThat(line.getTargetType()).isEqualTo("language");
             assertThat(line.getTargetId()).isEqualTo("fr");
