@@ -101,8 +101,9 @@ class UserAndActivityConstraintsTest {
         insertLine(userId, "login", null, null, null, null, null);
         insertLine(null, "login_rejected", "not_registered", "someone@example.com", null, null, null);
         insertLine(userId, "update", null, null, "user", userId.toString(), "Actor");
+        insertLine(userId, "default_change", null, null, "language", "es", "Spanish");
 
-        assertThat(jdbcClient.sql("SELECT count(*) FROM activity_log").query(Long.class).single()).isEqualTo(3);
+        assertThat(jdbcClient.sql("SELECT count(*) FROM activity_log").query(Long.class).single()).isEqualTo(4);
     }
 
     @Test

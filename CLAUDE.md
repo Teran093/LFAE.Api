@@ -139,7 +139,7 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 
 ## Current status
 
-- Languages: `GET /api/languages?lang=&onlyActives=true` (public) and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204; owners only). Each change is logged in `activity_log` with the language's name in the default language.
+- Languages: `GET /api/languages?lang=&onlyActives=true` (public) and `PUT /api/languages/{code}` (`{ active, isDefault }`, 204; owners only). Each change is one line in `activity_log` (`activate`, `deactivate` or `default_change`) with the language's name in the default language; the client names it from its code instead.
 - Dashboard users and sign-in: Google sign-in, `GET /api/me`, `POST /api/logout`, `POST /api/me/sessions/revoke`, the users endpoints under `/api/dashboard/users`, the activity page (`GET /api/dashboard/activity`) and the weekly housekeeping endpoint. The client's login page, Users and Activity pages use them.
 - Countries have the migration, seed data and entities.
 - Countries: `GET /api/countries?lang=` (public): code and name, sorted by name, default-language name where one is missing. Under `/api/dashboard/countries` (signed-in users read) the list with every name and its church count, one country with the churches in it (the trash included), and `/available` (the ISO codes not added yet, from `Locale.getISOCountries`). Owners add countries (`POST`, 201): a real ISO code, a default-language name, no name another country has in that language; `PUT /{code}` replaces the names with the same checks (the code never changes); `DELETE /{code}` (204) only when no church uses it, the trash included (409 `COUNTRY_IN_USE`).

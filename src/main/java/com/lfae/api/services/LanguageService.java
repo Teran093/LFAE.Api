@@ -75,14 +75,27 @@ public class LanguageService {
         String name = translationRepository.findName(language.getCode(), displayLanguageResolver.defaultCode())
                 .orElse(language.getCode());
 
+        boolean becomesDefault = makeDefault && !language.isDefault();
+
         // Only one default is allowed (unique index): unset the previous one first and flush.
-        if (makeDefault && !language.isDefault()) {
+        if (becomesDefault) {
             languageRepository.findDefault().ifPresent(previous -> previous.setDefault(false));
             languageRepository.flush();
         }
 
         language.setActive(active);
         language.setDefault(makeDefault);
-        activityLogRepository.save(ActivityLog.languageUpdated(actorId, language.getCode(), name, clock.instant()));
+        activityLogRepository.save(activityLine(actorId, language, name, becomesDefault));
+    }
+
+    // Becoming the default says more than being turned on, so it wins when both happen at once
+    private ActivityLog activityLine(UUID actorId, Language saved, String name, boolean becameDefault) {
+        if (becameDefault) {
+            return ActivityLog.defaultLanguageChanged(actorId, saved.getCode(), name, clock.instant());
+        }
+        if (saved.isActive()) {
+            return ActivityLog.languageActivated(actorId, saved.getCode(), name, clock.instant());
+        }
+        return ActivityLog.languageDeactivated(actorId, saved.getCode(), name, clock.instant());
     }
 }

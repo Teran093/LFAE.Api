@@ -117,9 +117,23 @@ public class ActivityLog {
         return onUser(actorId, ActivityAction.ACTIVATE, userId, userName, now);
     }
 
-    /** A language was turned on or off, or made the default. Its id is its code ('es'). */
-    public static ActivityLog languageUpdated(UUID actorId, String code, String languageName, Instant now) {
-        return new ActivityLog(now, actorId, null, ActivityAction.UPDATE, null, TARGET_LANGUAGE, code, languageName);
+    /** A language was turned on. Its id is its code ('es'). */
+    public static ActivityLog languageActivated(UUID actorId, String code, String languageName, Instant now) {
+        return onLanguage(actorId, ActivityAction.ACTIVATE, code, languageName, now);
+    }
+
+    /** A language was turned off. */
+    public static ActivityLog languageDeactivated(UUID actorId, String code, String languageName, Instant now) {
+        return onLanguage(actorId, ActivityAction.DEACTIVATE, code, languageName, now);
+    }
+
+    /** A language became the default. One line, even if that also turned it on. */
+    public static ActivityLog defaultLanguageChanged(UUID actorId, String code, String languageName, Instant now) {
+        return onLanguage(actorId, ActivityAction.DEFAULT_CHANGE, code, languageName, now);
+    }
+
+    private static ActivityLog onLanguage(UUID actorId, ActivityAction action, String code, String languageName, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_LANGUAGE, code, languageName);
     }
 
     /** A country was added. Its id is its code ('BE'); its name is the one in the default language. */
