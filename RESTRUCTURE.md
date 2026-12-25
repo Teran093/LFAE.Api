@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.3 are done; next, C.4. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.4 are done; next, C.5. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -985,7 +985,7 @@ Pieces:
 | C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
 | C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Done    |
 | C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash                                                                   | Done    |
-| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Pending |
+| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Done    |
 | C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                                                                                                     | Pending |
 | C.5b  | Warn before leaving the church form with unsaved changes, on the site's links and when closing the tab (Isaac, 2026-12-25; after C.5, once the form is complete)                                                                                                          | Pending |
 | C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Pending |
