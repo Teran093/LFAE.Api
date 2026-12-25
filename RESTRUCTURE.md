@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 is done; next, C.2. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 and C.2 are done; next, C.3. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -983,7 +983,7 @@ Pieces:
 | Piece | What                                                                                                                                                                                                                                                                      | State   |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
-| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Pending |
+| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Done    |
 | C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash                                                                   | Pending |
 | C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Pending |
 | C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                                                                                                     | Pending |
