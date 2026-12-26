@@ -107,7 +107,7 @@ class ChurchMeetingServiceTest {
         UUID id = churchWith(List.of(meeting(sundayService, "sunday", 10, 30), meeting(youth, "friday", 20, 0)));
         UUID sundayRow = rowId(id, "Sunday service");
 
-        service.update(editorId, id, form(List.of(meeting(sundayService, "sunday", 10, 30), meeting(youth, "saturday", 19, 0))));
+        service.update(editorId, id, form(List.of(meeting(sundayService, "sunday", 10, 30), meeting(youth, "saturday", 19, 0)), versionOf(id)));
         forget();
 
         assertThat(service.findById(id, Role.EDITOR).meetings()).containsExactly(
@@ -122,7 +122,7 @@ class ChurchMeetingServiceTest {
     void anEmptyListDeletesEveryMeeting() {
         UUID id = churchWith(List.of(meeting(sundayService, "sunday", 10, 30)));
 
-        service.update(editorId, id, form(List.of()));
+        service.update(editorId, id, form(List.of(), versionOf(id)));
         forget();
 
         assertThat(service.findById(id, Role.EDITOR).meetings()).isEmpty();
@@ -132,7 +132,7 @@ class ChurchMeetingServiceTest {
     void theSameMeetingsInAnotherOrderChangeNothing() {
         UUID id = churchWith(List.of(meeting(sundayService, "sunday", 10, 30), meeting(youth, "friday", 20, 0)));
 
-        service.update(editorId, id, form(List.of(meeting(youth, "friday", 20, 0), meeting(sundayService, "sunday", 10, 30))));
+        service.update(editorId, id, form(List.of(meeting(youth, "friday", 20, 0), meeting(sundayService, "sunday", 10, 30)), versionOf(id)));
         forget();
 
         assertThat(activityLogRepository.findAll()).isEmpty();
@@ -143,9 +143,9 @@ class ChurchMeetingServiceTest {
         UUID id = churchWith(List.of(meeting(sundayService, "sunday", 10, 30)));
 
         assertRefused("UNKNOWN_MEETING_TYPE",
-                () -> service.update(editorId, id, form(List.of(meeting(UUID.randomUUID(), "sunday", 10, 30)))));
+                () -> service.update(editorId, id, form(List.of(meeting(UUID.randomUUID(), "sunday", 10, 30)), versionOf(id))));
         assertRefused("DUPLICATE_MEETING", () -> service.update(editorId, id,
-                form(List.of(meeting(youth, "friday", 20, 0), meeting(youth, "friday", 20, 0)))));
+                form(List.of(meeting(youth, "friday", 20, 0), meeting(youth, "friday", 20, 0)), versionOf(id))));
         forget();
 
         assertThat(service.findById(id, Role.EDITOR).meetings()).hasSize(1);
@@ -179,9 +179,18 @@ class ChurchMeetingServiceTest {
         return new ChurchMeetingRequest(typeId, weekday, LocalTime.of(hour, minute));
     }
 
+    // The version the form would have been opened with
+    private Integer versionOf(UUID id) {
+        return service.findById(id, Role.EDITOR).version();
+    }
+
     private static ChurchRequest form(List<ChurchMeetingRequest> meetings) {
+        return form(meetings, null);
+    }
+
+    private static ChurchRequest form(List<ChurchMeetingRequest> meetings, Integer version) {
         return new ChurchRequest(ChurchType.CHURCH, "lisboa", "PT", "Lisboa", null, null, null,
-                List.of(new ChurchTranslationRequest("en", "Church in Lisbon", null, null)), null, meetings);
+                List.of(new ChurchTranslationRequest("en", "Church in Lisbon", null, null)), null, meetings, version);
     }
 
     private static void assertRefused(String code, Runnable action) {

@@ -159,6 +159,8 @@ class ChurchImageServiceTest {
 
         Church church = churchRepository.findById(churchId).orElseThrow();
         assertThat(church.getUpdatedAt()).isEqualTo(NOW);
+        // Photos are not in the form: a form opened before is still up to date
+        assertThat(church.getVersion()).isEqualTo(1);
         assertThat(church.getUpdatedBy()).isEqualTo(editor.getId());
         assertOneUpdateLine();
     }

@@ -7,26 +7,23 @@
 
 ## Where we left off (2026-12-25)
 
-- **Countries' API is done on `dev-countries-api`** (from `dev-churches`; pieces 0.1–0.6 of
-  [Client adaptation](#client-adaptation)): the public list, the dashboard's reads, add, rename and
-  delete, the native smoke (22/22). Added on 2026-12-25: the activity log says what changed in a
-  language (`activate`, `deactivate`, the new `default_change`; migration `V4_5`); 551 tests pass. **In review as PR #5 into `dev-churches`**
-  (pushed as `dev-countries-api` because the old, closed `dev-countries` still exists on GitHub).
-- **Open PRs waiting for Isaac** (2026-12-25): LFAE.Api #4 (`dev-churches` → `dev-api-restructure`,
-  now with the client-adaptation plan commit `a59460c`) and #5 (countries); LFAE.Docs #3 (how photos
-  are stored), #4 (mobile) and #5 (languages and countries guide); LFAE.Client #10 (languages and
-  countries). Merge the API's first, then the client's, then Docs #5. After merging: retarget #5 to `dev-api-restructure` once #4 merges;
-  point Docs #3's link to the API's `docs/images.md` on `main` instead of `dev-churches`.
-- **The client's countries are done** (pieces 0.7–0.10, LFAE.Client #10), with the languages part
-  redesigned on the way (Isaac, 2026-12-25): a list with switches, and **no "add language"**, as a
-  new one also needs the website's texts translated. Checked against a mocked API only: Isaac tests
-  it with the real one before merging. **Next: the churches pieces C.1–C.11, then phase B.**
-- **`dev-churches` is done** (churches, contacts with consent, meetings and the meeting types
-  catalog, the trash and its 90-day purge, the images; native image checked; docs): **in review as a
-  PR into `dev-api-restructure`**, with LFAE.Docs' `dev-churches` PR. Next: **countries, then the
-  client's adaptation** (see [Client adaptation](#client-adaptation)), then phase B. Part 9: [Part 9, in pieces](#part-9-in-pieces). 479 tests pass. Each part's pieces: [Part 4](#part-4-in-pieces),
+- **Churches and countries are merged into `dev-api-restructure`** (2026-12-25): LFAE.Api #4
+  (churches, contacts, meetings, trash, images), #5 (countries, and the activity log saying what
+  changed in a language, migration `V4_5`; 551 tests pass) and #6. #5 was merged into `dev-churches`
+  after #4, so #6 brought its commits here. Each part's pieces: [Part 4](#part-4-in-pieces),
   [Part 5](#part-5-in-pieces), [Part 6](#part-6-in-pieces), [Part 7](#part-7-in-pieces),
-  [Part 8](#part-8-in-pieces).
+  [Part 8](#part-8-in-pieces), [Part 9](#part-9-in-pieces).
+- **Also merged on 2026-12-25:** LFAE.Client #10 (languages and countries) and LFAE.Docs #3 (how
+  photos are stored), #4 (mobile) and #5 (languages and countries guide). No PRs are open.
+- **The languages page was redesigned on the way** (Isaac, 2026-12-25): a list with switches, and
+  **no "add language"**, as a new one also needs the website's texts translated.
+- **Still to do for those parts:** Isaac tests languages, countries and the activity log against the
+  real API (Claude only checked them against a mocked one; restarting the API applies `V4_5`), and
+  `scripts/smoke-native.sh` runs again before deploying (last run before the activity log change).
+- **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
+  `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
+- **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
+  C.1–C.11 of [Client adaptation](#client-adaptation). All of them are done; next, phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -71,8 +68,6 @@ Earlier the same day (evening):
 - **Phase A of the deployment is merged** ([LFAE.Api#3](https://github.com/Teran093/LFAE.Api/pull/3),
   2026-12-14): the native image works, sign-in included. João has the accounts checklist (a shared
   doc Isaac sent him).
-- **Now: `dev-churches`** (started 2026-12-14; see [`dev-churches` progress](#dev-churches-progress)).
-  Then phase B, the cloud part, once João's accounts exist.
 - **Still open:**
   - Isaac's questions about the Google Cloud setup (see
     [The dev OAuth client](#the-dev-oauth-client-in-google-cloud-created-2026-12-03)) and the notes
@@ -83,8 +78,8 @@ Earlier the same day (evening):
   included), `lfae_test` exists, Docker's `lfae-db` is healthy. The local `lfae` database is at
   `3.2`: the next `spring-boot:run` applies `V3_3`.
 - **To resume on another machine:**
-  1. `git fetch`; `git switch dev-churches` in LFAE.Api and `main`
-     in LFAE.Client; `docker compose up -d` in LFAE.Api.
+  1. `git fetch`; `git switch dev-api-restructure` in LFAE.Api and `dev-dashboard-churches`
+     in LFAE.Client (once it's pushed); `docker compose up -d` in LFAE.Api.
   2. `.env` in LFAE.Api (git-ignored, never committed): `DB_PASSWORD`, `GOOGLE_CLIENT_ID`,
      `GOOGLE_CLIENT_SECRET` (the last two from Isaac's password manager) and
      `LFAE_BOOTSTRAP_OWNER_EMAIL` (your own Google email). Optional: `LFAE_HOUSEKEEPING_TOKEN`
@@ -987,25 +982,40 @@ Pieces:
 
 | Piece | What                                                                                                                                                                                                                                                                      | State   |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Pending |
-| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Pending |
-| C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash                                                                   | Pending |
-| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Pending |
-| C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                                                                                                     | Pending |
-| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Pending |
-| C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                                                                                                   | Pending |
-| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Pending |
-| C.9   | A development seed: the 12 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Pending |
-| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; street maps with Leaflet; check SSR's requests                                                                                                   | Pending |
-| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (Leaflet allowed, churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                       | Pending |
+| C.1   | Models and services (`DashboardChurchService`, `MeetingTypeService`, `ChurchTrashService`; countries come from part 0) on `LanguageService`'s pattern, with specs; the new codes in `ERROR_I18N_KEYS`; `church` and `meeting_type` in `TARGET_NOUNS` and `ACTIVITY_KINDS` | Done    |
+| C.2   | Churches list (`/dashboard/churches`): country filter, search, "New church" for owners and editors, the trash link for owners; contributors only read                                                                                                                     | Done    |
+| C.3   | The form's basics, on its own page: type, slug with its suggestion, country, city, address, coordinates, translations for each active language (default name required); create, edit, move to the trash                                                                   | Done    |
+| C.4   | Meetings in the form (type, weekday, time), creating a new type without leaving it                                                                                                                                                                                        | Done    |
+| C.5   | The contact with consent: name, email or phone, the consent, and the "is it another person?" question                                                                                                                                                                     | Done    |
+| C.5b  | Warn before leaving the church form with unsaved changes, on the site's links and when closing the tab (Isaac, 2026-12-25; after C.5, once the form is complete)                                                                                                          | Done    |
+| C.6   | Photos on a saved church: WebP conversion in the browser (`<canvas>`, width limits), texts per language, reorder with keyboard buttons as well as dragging, delete; `GALLERY_CHANGED` and the 503                                                                         | Done    |
+| C.6b  | Photos wait for "Save church" like the rest of the page (Isaac, 2026-12-25), also on a new church; a save bar that stays in view                                                                                                                                          | Done    |
+| C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                                                                                                   | Done    |
+| C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Done    |
+| C.9   | A development seed: the 15 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Done    |
+| C.9b  | Don't overwrite someone else's changes to a church: the form sends the `version` it opened (`V4_6`), and the API refuses the save if someone has saved it since (`CHURCH_CHANGED`, API and Client). Before publishing the dashboard                                       | Done    |
+| C.9c  | Lists reload by themselves when the person comes back to the tab after a while, keeping what is on screen meanwhile. No refresh button (Isaac, 2026-12-25). Never the church form: it would erase what is typed                                                           | Done    |
+| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; no new street maps ([Maps](#maps)); check SSR's requests                                                                                         | Done    |
+| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                                        | Done    |
 
 Notes for those pieces:
 
-- **Leaflet** (C.10): load the map only when the visitor asks for it (a button), like Turnstile, so
-  the tile server gets no IP unasked; check the tile provider's usage policy; the privacy policy
-  sentence comes from the ministry. The overview map stays inline SVG, drawn from the coordinates.
-- **The C.9 seed** must not be a Flyway migration: the tests expect empty church tables. Meeting
-  type names and texts come from today's site, never invented.
+- **Pages reload their list when they open** (C.2, C.7, C.8, and the countries section): the services
+  live as long as the app, so a list goes stale when another page changes it (a restored church, a
+  country's or a meeting type's church count). `reload()` does nothing while the first load runs.
+- **Photos from an iPhone** (C.6): a browser that can't write WebP gets a message asking for Chrome,
+  Edge or Firefox on a computer. Safari probably can't (not checked: no device), nor any browser on an
+  iPhone. If photos must be uploaded from there, add a small WebP encoder to `PhotoConverterService`.
+- **No map library in this adaptation** (Isaac, 2026-12-26): see [Maps](#maps). C.10 keeps the fixed
+  street map images of today's churches (by slug); the others have none. The overview map stays inline
+  SVG, drawn from the coordinates.
+- **Why a `version`, not `updatedAt`** (C.9b): photos move `updatedAt` too, so retrying a save after a
+  failed photo would look like someone else's change. Photos follow their own rules (`GALLERY_CHANGED`).
+- **The C.9 seed** (`scripts/seed-churches.sql`, run by hand: see README) is not a Flyway migration: the
+  tests expect empty church tables. The names and texts are today's site's; the meeting type is
+  "Service". CODE is a mission centre. It leaves out CODE's photo, to upload in the dashboard.
+- **Churches without an address** (C.10): Gijón, Solares, Castro Urdiales, Modena, Milan and Rome only
+  have their city's centre as position, for the overview map. No street map or directions for them.
 - **Production has no API until phase B**: the deployed public pages show no churches meanwhile
   (accepted above), and the dashboard can't sign in there anyway.
 
@@ -2019,9 +2029,11 @@ The migrations are now:
 
 ### Maps
 
-- **Leaflet is allowed** (2026-12-02, agreed with João). It replaces the client's rule against
-  Leaflet and third-party map requests. When the client is adapted:
-  - Update the client's `CLAUDE.md` (it still forbids Leaflet).
+- **Open: whether to use Leaflet at all, and which map provider** (Isaac, 2026-12-26). To be thought
+  through on its own, in its own branch, after the churches. Until then the client's `CLAUDE.md` rule
+  stays: no Leaflet and no map requests to third parties.
+- João agreed to Leaflet on 2026-12-02. If it is chosen:
+  - Update that rule in the client's `CLAUDE.md`.
   - The tile server receives the visitor's IP: name it in the privacy policy, or load the map only
     after the visitor asks for it (like Turnstile on the contact form).
   - Check the tile provider's usage policy (OpenStreetMap's public tiles don't allow heavy use).
@@ -2199,6 +2211,9 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 - [ ] KV cache for public answers, invalidated when a write passes through the Worker; KV binding
       in `wrangler.jsonc`.
 - [ ] Production `API_BASE_URL` (today `null`).
+- [ ] While rendering, the Worker asks for `/api/churches` at its own address (C.10): check that it
+      reaches Cloud Run, or give the server the API's own address. The browser only reuses that
+      answer if both ask for the same URL (`HTTP_TRANSFER_CACHE_ORIGIN_MAP` covers different ones).
 - [ ] Update the client's `CLAUDE.md` (no backend deployed → deployed).
 - [ ] Privacy policy: the dashboard's Google sign-in and the new providers (Google Cloud, Neon,
       Cloudflare R2). Legal text isn't written by us: send the change to Isaac (see the client's

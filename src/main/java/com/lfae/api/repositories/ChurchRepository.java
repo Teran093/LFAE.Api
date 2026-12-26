@@ -1,7 +1,9 @@
 package com.lfae.api.repositories;
 
 import com.lfae.api.models.entities.Church;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +17,13 @@ public interface ChurchRepository extends JpaRepository<Church, UUID> {
 
     /** The dashboard's lookup for changes: a church in the trash is not found (restore it first). */
     Optional<Church> findByIdAndDeletedAtIsNull(UUID id);
+
+    /**
+     * The church to save its form, its row locked (SELECT ... FOR UPDATE) until the transaction ends.
+     * Two people saving at once: the second waits, and then finds a newer version.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Church> findWithLockByIdAndDeletedAtIsNull(UUID id);
 
     /** The website's list: every church that isn't in the trash. */
     List<Church> findByDeletedAtIsNull();

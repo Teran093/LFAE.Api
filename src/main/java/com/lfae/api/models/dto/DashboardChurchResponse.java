@@ -9,13 +9,14 @@ import java.util.UUID;
 
 /**
  * One church as the dashboard form edits it (GET /api/dashboard/churches/{id}): the same fields
- * as ChurchRequest, plus its id and dates, so the form can be filled and sent back as it is.
+ * as ChurchRequest, plus its id, photos and dates, so the form can be filled and sent back as it is.
  *
  * @param translations only the languages that have some text, English first
  * @param contact      null when the church has none
  * @param meetings     Monday first, then by time
  * @param cover        null when the church has none
  * @param gallery      in the order chosen in the dashboard
+ * @param version      to send back when saving, so another person's changes are never overwritten
  */
 public record DashboardChurchResponse(
         UUID id,
@@ -32,5 +33,6 @@ public record DashboardChurchResponse(
         DashboardImageResponse cover,
         List<DashboardImageResponse> gallery,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        int version) {
 }

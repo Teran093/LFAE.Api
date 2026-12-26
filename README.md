@@ -25,6 +25,18 @@ You need Docker, Java 25 and, to sign in to the dashboard, the client running to
    account of `LFAE_BOOTSTRAP_OWNER_EMAIL`. You end up on `localhost:4200/dashboard`, signed in.
    Use `4200`, not `8080`: the session cookie and Google's return address belong to the client's address.
 
+### Example churches
+
+A new database has no churches. [scripts/seed-churches.sql](scripts/seed-churches.sql) adds the 15 of
+today's website, without photos or contacts. Start the API once first (Flyway creates the tables), then:
+
+```bash
+docker cp scripts/seed-churches.sql lfae-db:/
+docker exec lfae-db psql -U lfae_admin -d lfae -v ON_ERROR_STOP=1 -f seed-churches.sql
+```
+
+It ends with `INSERT 0 15`. It never changes a church that is already there, so it can be run again.
+
 ## Tests
 
 `./mvnw test` runs them all against `lfae_test`, never `lfae`. The database must be running.

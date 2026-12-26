@@ -93,7 +93,7 @@ Codes the API answers today:
 | 401    | `UNAUTHORIZED`: no valid session, or a wrong housekeeping token                                                                                     |
 | 403    | `ACCESS_DENIED` (the role doesn't allow it), `CSRF_TOKEN_INVALID` (missing or stale CSRF token: reload and retry)                                   |
 | 404    | `RESOURCE_NOT_FOUND`; `NOT_FOUND` for the housekeeping endpoint when it's switched off                                                              |
-| 409    | `USER_EMAIL_TAKEN`, `EMAIL_MANAGED_BY_GOOGLE`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`, `LAST_ACTIVE_OWNER`, `CHURCH_SLUG_TAKEN`, `CHURCH_SLUG_IN_TRASH`, `MEETING_TYPE_NAME_TAKEN`, `MEETING_TYPE_IN_USE`, `COUNTRY_EXISTS`, `COUNTRY_NAME_TAKEN`, `COUNTRY_IN_USE`, `GALLERY_FULL`, `GALLERY_CHANGED`, `DATA_INTEGRITY_VIOLATION` |
+| 409    | `USER_EMAIL_TAKEN`, `EMAIL_MANAGED_BY_GOOGLE`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`, `LAST_ACTIVE_OWNER`, `CHURCH_CHANGED`, `CHURCH_SLUG_TAKEN`, `CHURCH_SLUG_IN_TRASH`, `MEETING_TYPE_NAME_TAKEN`, `MEETING_TYPE_IN_USE`, `COUNTRY_EXISTS`, `COUNTRY_NAME_TAKEN`, `COUNTRY_IN_USE`, `GALLERY_FULL`, `GALLERY_CHANGED`, `DATA_INTEGRITY_VIOLATION` |
 | 413    | `IMAGE_TOO_LARGE`: an upload over 2 MB, refused by Spring before any controller |
 | 503    | `IMAGE_STORAGE_UNAVAILABLE`: a photo upload where no image storage is set up (production until R2) |
 | 503    | `IMAGE_STORAGE_UNAVAILABLE`: a photo upload where no image storage is set up (production until R2) |
