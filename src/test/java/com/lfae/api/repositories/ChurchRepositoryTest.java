@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -38,6 +39,9 @@ class ChurchRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private JdbcClient jdbcClient;
+
     @Test
     void aChurchIsSavedWithItsTranslations() {
         Church church = newChurch("lisboa", "PT", "Lisboa");
@@ -52,6 +56,20 @@ class ChurchRepositoryTest {
         assertThat(found.getCountry().getCode()).isEqualTo("PT");
         assertThat(found.getLatitude()).isEqualByComparingTo("38.722252");
         assertThat(found.getTranslations()).hasSize(2);
+    }
+
+    @Test
+    void savingAChurchWritesOnlyWhatChanged() {
+        UUID id = saveAndForget(newChurch("lisboa", "PT", "Lisboa"));
+        // A photo upload has read the church when someone saves its form
+        Church readBefore = churchRepository.findById(id).orElseThrow();
+        jdbcClient.sql("update churches set city = 'Lisboa norte' where id = ?").param(id).update();
+
+        readBefore.setUpdatedAt(NOW.plusSeconds(60));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(churchRepository.findById(id).orElseThrow().getCity()).isEqualTo("Lisboa norte");
     }
 
     @Test

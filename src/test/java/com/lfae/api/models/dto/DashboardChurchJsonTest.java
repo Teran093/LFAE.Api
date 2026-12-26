@@ -87,6 +87,7 @@ class DashboardChurchJsonTest {
                 null,
                 List.of(new ChurchTranslationRequest("english", "CODE", null, null)),
                 new ChurchContactRequest("Ana", null, null, null),
+                null,
                 null);
 
         assertThat(violations(wrong)).containsExactlyInAnyOrder(
@@ -115,7 +116,8 @@ class DashboardChurchJsonTest {
                 new BigDecimal("-9.1393371"),
                 List.of(),
                 null,
-                List.of());
+                List.of(),
+                null);
 
         // 91 is past the pole; 7 decimals don't fit the column (6)
         assertThat(violations(wrong)).containsExactlyInAnyOrder("latitude", "longitude");
@@ -139,7 +141,8 @@ class DashboardChurchJsonTest {
                 null,
                 List.of(),
                 Instant.parse("2026-12-16T10:00:00Z"),
-                Instant.parse("2026-12-16T11:00:00Z"));
+                Instant.parse("2026-12-16T11:00:00Z"),
+                4);
 
         String json = jsonMapper.writeValueAsString(church);
 
@@ -148,6 +151,7 @@ class DashboardChurchJsonTest {
         // The description as one text for the form's textarea, not a list of paragraphs
         assertThat(json).contains("\"description\":\"First paragraph.\\n\\nSecond paragraph.\"");
         assertThat(json).contains("\"updatedAt\":\"2026-12-16T11:00:00Z\"");
+        assertThat(json).contains("\"version\":4");
         // Missing values are sent as null, so the form always sees every field
         assertThat(json).contains("\"address\":null");
         assertThat(json).contains("\"latitude\":null");

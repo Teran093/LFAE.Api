@@ -29,6 +29,8 @@ import static com.lfae.api.utils.Texts.trimToNull;
  * @param translations one entry per language; English must have a name
  * @param contact      null when the church has none: if it had one, it's deleted and its consent withdrawn
  * @param meetings     every weekly meeting, empty for none: the list replaces the stored one
+ * @param version      when editing, the one the form was opened with: an older one is refused, and so
+ *                     is none. Ignored when creating
  */
 public record ChurchRequest(
         @NotNull
@@ -58,7 +60,8 @@ public record ChurchRequest(
         @Valid
         ChurchContactRequest contact,
         @NotNull
-        List<@NotNull @Valid ChurchMeetingRequest> meetings) {
+        List<@NotNull @Valid ChurchMeetingRequest> meetings,
+        Integer version) {
 
     // Runs before validation, so the checks see the cleaned values
     public ChurchRequest {

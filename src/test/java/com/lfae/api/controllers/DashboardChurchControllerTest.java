@@ -162,6 +162,18 @@ class DashboardChurchControllerTest {
     }
 
     @Test
+    void aFormOpenedBeforeAnotherPersonSavedIsA409() throws Exception {
+        String id = createLisbon();
+        String opened = mockMvc.perform(get(CHURCHES + "/" + id)).andReturn().getResponse().getContentAsString();
+        write(put(CHURCHES + "/" + id), opened.replace("Rua Example 1", "Rua Example 2")).andExpect(status().isOk());
+        forget();
+
+        write(put(CHURCHES + "/" + id), opened.replace("Rua Example 1", "Rua Example 3"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CHURCH_CHANGED"));
+    }
+
+    @Test
     void movingToTheTrashTakesItOffTheWebsite() throws Exception {
         String id = createLisbon();
 

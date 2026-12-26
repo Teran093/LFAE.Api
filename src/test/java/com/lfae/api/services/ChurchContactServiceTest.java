@@ -109,7 +109,7 @@ class ChurchContactServiceTest {
 
         UUID id = churchWithoutContact();
         assertRefused("CONTACT_CONSENT_REQUIRED",
-                () -> service.update(editorId, id, form(new ChurchContactRequest("Ana", EMAIL, null, null))));
+                () -> service.update(editorId, id, form(new ChurchContactRequest("Ana", EMAIL, null, null), versionOf(id))));
         forget();
 
         assertContact(id, null, null, null);
@@ -160,7 +160,7 @@ class ChurchContactServiceTest {
     void removingTheContactDeletesItsDataAndWithdrawsTheConsent() {
         UUID id = churchWithContact(EMAIL, PHONE);
 
-        service.update(editorId, id, form(null));
+        service.update(editorId, id, form(null, versionOf(id)));
         forget();
 
         assertContact(id, null, null, null);
@@ -201,7 +201,7 @@ class ChurchContactServiceTest {
     }
 
     private void save(UUID id, String name, String email, String phone, NewConsentRequest consent) {
-        service.update(editorId, id, form(new ChurchContactRequest(name, email, phone, consent)));
+        service.update(editorId, id, form(new ChurchContactRequest(name, email, phone, consent), versionOf(id)));
         forget();
     }
 
@@ -227,9 +227,18 @@ class ChurchContactServiceTest {
         return id;
     }
 
+    // The version the form would have been opened with
+    private Integer versionOf(UUID id) {
+        return service.findById(id, Role.EDITOR).version();
+    }
+
     private static ChurchRequest form(ChurchContactRequest contact) {
+        return form(contact, null);
+    }
+
+    private static ChurchRequest form(ChurchContactRequest contact, Integer version) {
         return new ChurchRequest(ChurchType.CHURCH, "lisboa", "PT", "Lisboa", null, null, null,
-                List.of(new ChurchTranslationRequest("en", "Church in Lisbon", null, null)), contact, List.of());
+                List.of(new ChurchTranslationRequest("en", "Church in Lisbon", null, null)), contact, List.of(), version);
     }
 
     private List<Consent> consents() {

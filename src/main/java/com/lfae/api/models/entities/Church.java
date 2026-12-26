@@ -1,6 +1,7 @@
 package com.lfae.api.models.entities;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -14,8 +15,13 @@ import com.lfae.api.utils.Translations;
 
 import static com.lfae.api.utils.Texts.trimToNull;
 
-/** A church or mission centre shown on the website; its names per language are in translations. */
+/**
+ * A church or mission centre shown on the website; its names per language are in translations.
+ * DynamicUpdate writes only the changed columns: a photo upload that read the church before someone
+ * saved its form doesn't bring the old texts back.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "churches")
 public class Church {
     @Id
@@ -65,6 +71,10 @@ public class Church {
 
     @Column(name = "updated_by")
     private UUID updatedBy;
+
+    /** Goes up each time the church's form is saved; photos don't move it. */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
@@ -231,6 +241,15 @@ public class Church {
 
     public void setUpdatedBy(UUID updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    /** The form was saved: the ones opened before are now outdated. */
+    public void nextVersion() {
+        version++;
     }
 
     /** Hides the church from the website; an owner can restore it for 90 days. The user is required. */

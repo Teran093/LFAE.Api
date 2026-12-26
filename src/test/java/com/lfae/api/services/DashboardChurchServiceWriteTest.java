@@ -112,7 +112,7 @@ class DashboardChurchServiceWriteTest {
         UUID id = savedChurch("lisboa");
 
         ChurchRequest request = new ChurchRequest(ChurchType.MISSION_CENTER, "madrid", "ES", "Madrid", null, null, null,
-                List.of(texts("en", "Church in Madrid", null, null), texts("de", null, null, "Ein Absatz.")), null, List.of());
+                List.of(texts("en", "Church in Madrid", null, null), texts("de", null, null, "Ein Absatz.")), null, List.of(), 1);
         service.update(editorId, id, request);
         forget();
 
@@ -157,6 +157,44 @@ class DashboardChurchServiceWriteTest {
 
         assertThat(service.findById(id, Role.EDITOR).updatedAt()).isEqualTo(BEFORE);
         assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void aFormOpenedBeforeAnotherPersonSavedIsRefused() {
+        UUID id = savedChurch("lisboa");
+        // Both open version 1; the first one saves
+        int afterFirst = service.update(editorId, id, inCity("Lisboa norte", 1)).version();
+        forget();
+
+        assertRefused("CHURCH_CHANGED", () -> service.update(editorId, id, inCity("Lisboa sur", 1)));
+        // Without a version there is no way to know: it counts as outdated
+        assertRefused("CHURCH_CHANGED", () -> service.update(editorId, id, inCity("Lisboa sur", null)));
+        forget();
+        assertThat(service.findById(id, Role.EDITOR).city()).isEqualTo("Lisboa norte");
+        assertThat(activityLogRepository.findAll()).hasSize(1);
+
+        assertThat(afterFirst).isEqualTo(2);
+        assertThat(service.update(editorId, id, inCity("Lisboa sur", 2)).version()).isEqualTo(3);
+    }
+
+    @Test
+    void sendingAgainWhatWasAlreadySavedIsNotAConflict() {
+        UUID id = savedChurch("lisboa");
+        service.update(editorId, id, inCity("Lisboa norte", 1));
+        forget();
+
+        // The first answer got lost on the way, so the form still has version 1
+        assertThat(service.update(editorId, id, inCity("Lisboa norte", 1)).version()).isEqualTo(2);
+    }
+
+    @Test
+    void anOutdatedFormSaysSoBeforeAnyOtherProblem() {
+        UUID id = savedChurch("lisboa");
+        savedChurch("porto");
+        service.update(editorId, id, inCity("Lisboa norte", 1));
+        forget();
+
+        assertRefused("CHURCH_CHANGED", () -> service.update(editorId, id, savedForm("porto")));
     }
 
     @Test
@@ -288,10 +326,17 @@ class DashboardChurchServiceWriteTest {
                 texts("es", "Iglesia en Lisboa", null, null)));
     }
 
+    /** The saved form with another city, opened at this version. */
+    private static ChurchRequest inCity(String city, Integer version) {
+        ChurchRequest form = savedForm("lisboa");
+        return new ChurchRequest(form.type(), form.slug(), form.countryCode(), city, form.address(),
+                form.latitude(), form.longitude(), form.translations(), form.contact(), form.meetings(), version);
+    }
+
     private static ChurchRequest request(String slug, String countryCode, String city,
                                          List<ChurchTranslationRequest> translations) {
         return new ChurchRequest(ChurchType.CHURCH, slug, countryCode, city, "Rua Example 1",
-                new BigDecimal("38.7"), new BigDecimal("-9.1"), translations, null, List.of());
+                new BigDecimal("38.7"), new BigDecimal("-9.1"), translations, null, List.of(), 1);
     }
 
     private static ChurchTranslationRequest texts(String language, String name, String city, String description) {

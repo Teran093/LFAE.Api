@@ -159,15 +159,27 @@ public class DashboardChurchService {
 
     /**
      * Saves the whole form: a text left empty is deleted. Saving without changing anything keeps the
-     * date and logs nothing. A church in the trash is not found: restore it first.
+     * date and logs nothing. A church in the trash is not found: restore it first. If another person
+     * saved it since this form was opened, a 409 CHURCH_CHANGED: this form would undo their changes.
      */
     @Transactional
     public DashboardChurchResponse update(UUID actorId, UUID id, ChurchRequest request) {
-        Church church = findOutsideTrash(id);
+        Church church = churchRepository.findWithLockByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Church", id));
+        Map<String, ChurchTranslationRequest> texts = textsByLanguage(request);
+        boolean unchanged = hasSameFields(church, request)
+                && hasSameTexts(church, texts)
+                && churchContactService.isUnchanged(church, request.contact())
+                && churchMeetingService.isUnchanged(church, request.meetings());
+        // An old form that says the same as the church undoes nothing: it may be the same save sent
+        // twice, because the first answer got lost
+        boolean outdated = request.version() == null || request.version() != church.getVersion();
+        if (outdated && !unchanged) {
+            throw new ConflictException("The church has changed since this form was opened", "CHURCH_CHANGED");
+        }
 
         // Every check runs before the first change: a changed church is flushed by the next query, and
         // a taken slug would then fail on the unique constraint instead of giving our 409
-        Map<String, ChurchTranslationRequest> texts = textsByLanguage(request);
         String name = requireDefaultName(texts);
         Map<String, Language> languages = Languages.findEach(languageRepository, texts.keySet());
         Country country = findCountry(request.countryCode());
@@ -175,10 +187,6 @@ public class DashboardChurchService {
         churchContactService.check(church, request.contact());
         Map<UUID, MeetingType> meetingTypes = churchMeetingService.findTypes(request.meetings());
 
-        boolean unchanged = hasSameFields(church, request)
-                && hasSameTexts(church, texts)
-                && churchContactService.isUnchanged(church, request.contact())
-                && churchMeetingService.isUnchanged(church, request.meetings());
         if (unchanged) {
             return toResponse(church, true);
         }
@@ -195,6 +203,7 @@ public class DashboardChurchService {
         churchMeetingService.apply(church, request.meetings(), meetingTypes);
         church.setUpdatedBy(actorId);
         church.setUpdatedAt(now);
+        church.nextVersion();
 
         activityLogRepository.save(ActivityLog.churchUpdated(actorId, id, name, now));
         return toResponse(church, true);
@@ -341,7 +350,8 @@ public class DashboardChurchService {
                 photos.cover(),
                 photos.gallery(),
                 church.getCreatedAt(),
-                church.getUpdatedAt());
+                church.getUpdatedAt(),
+                church.getVersion());
     }
 
     // Only when it adds something: no translation in `language`, or the same as the local name, gives null
