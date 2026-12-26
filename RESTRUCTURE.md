@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.10 are done; next, C.11. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). All of them are done; next, phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -996,7 +996,7 @@ Pieces:
 | C.9b  | Don't overwrite someone else's changes to a church: the form sends the `version` it opened (`V4_6`), and the API refuses the save if someone has saved it since (`CHURCH_CHANGED`, API and Client). Before publishing the dashboard                                       | Done    |
 | C.9c  | Lists reload by themselves when the person comes back to the tab after a while, keeping what is on screen meanwhile. No refresh button (Isaac, 2026-12-25). Never the church form: it would erase what is typed                                                           | Done    |
 | C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; no new street maps ([Maps](#maps)); check SSR's requests                                                                                         | Done    |
-| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                                        | Pending |
+| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                                        | Done    |
 
 Notes for those pieces:
 
