@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.9 are done; next, C.9b. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.9b are done; next, C.9c. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -993,10 +993,10 @@ Pieces:
 | C.7   | Trash (owners): days left, restore, delete for good with a confirmation                                                                                                                                                                                                   | Done    |
 | C.8   | Meeting types page (Settings): editors create; owners rename, replace, delete (`MEETING_TYPE_IN_USE` offers the replacement)                                                                                                                                              | Done    |
 | C.9   | A development seed: the 15 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Done    |
-| C.9b  | Don't overwrite someone else's changes to a church: the form sends the `updatedAt` it opened, and the API refuses the save if the church has changed since (API and Client). Before publishing the dashboard                                                              | Pending |
+| C.9b  | Don't overwrite someone else's changes to a church: the form sends the `version` it opened (`V4_6`), and the API refuses the save if someone has saved it since (`CHURCH_CHANGED`, API and Client). Before publishing the dashboard                                       | Done    |
 | C.9c  | Lists reload by themselves when the person comes back to the tab after a while, keeping what is on screen meanwhile. No refresh button (Isaac, 2026-12-25). Never the church form: it would erase what is typed                                                           | Pending |
-| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; street maps with Leaflet; check SSR's requests                                                                                                   | Pending |
-| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (Leaflet allowed, churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                       | Pending |
+| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; no new street maps ([Maps](#maps)); check SSR's requests                                                                                         | Pending |
+| C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                                        | Pending |
 
 Notes for those pieces:
 
@@ -1006,9 +1006,11 @@ Notes for those pieces:
 - **Photos from an iPhone** (C.6): a browser that can't write WebP gets a message asking for Chrome,
   Edge or Firefox on a computer. Safari probably can't (not checked: no device), nor any browser on an
   iPhone. If photos must be uploaded from there, add a small WebP encoder to `PhotoConverterService`.
-- **Leaflet** (C.10): load the map only when the visitor asks for it (a button), like Turnstile, so
-  the tile server gets no IP unasked; check the tile provider's usage policy; the privacy policy
-  sentence comes from the ministry. The overview map stays inline SVG, drawn from the coordinates.
+- **No map library in this adaptation** (Isaac, 2026-12-26): see [Maps](#maps). C.10 keeps the fixed
+  street map images of today's churches (by slug); the others have none. The overview map stays inline
+  SVG, drawn from the coordinates.
+- **Why a `version`, not `updatedAt`** (C.9b): photos move `updatedAt` too, so retrying a save after a
+  failed photo would look like someone else's change. Photos follow their own rules (`GALLERY_CHANGED`).
 - **The C.9 seed** (`scripts/seed-churches.sql`, run by hand: see README) is not a Flyway migration: the
   tests expect empty church tables. The names and texts are today's site's; the meeting type is
   "Service". CODE is a mission centre. It leaves out CODE's photo, to upload in the dashboard.
@@ -2027,9 +2029,11 @@ The migrations are now:
 
 ### Maps
 
-- **Leaflet is allowed** (2026-12-02, agreed with João). It replaces the client's rule against
-  Leaflet and third-party map requests. When the client is adapted:
-  - Update the client's `CLAUDE.md` (it still forbids Leaflet).
+- **Open: whether to use Leaflet at all, and which map provider** (Isaac, 2026-12-26). To be thought
+  through on its own, in its own branch, after the churches. Until then the client's `CLAUDE.md` rule
+  stays: no Leaflet and no map requests to third parties.
+- João agreed to Leaflet on 2026-12-02. If it is chosen:
+  - Update that rule in the client's `CLAUDE.md`.
   - The tile server receives the visitor's IP: name it in the privacy policy, or load the map only
     after the visitor asks for it (like Turnstile on the contact form).
   - Check the tile provider's usage policy (OpenStreetMap's public tiles don't allow heavy use).
