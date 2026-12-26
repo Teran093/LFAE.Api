@@ -107,8 +107,9 @@ check "first owner created from LFAE_BOOTSTRAP_OWNER_EMAIL" "1" "$owners"
 check "no Worker header: 403" "403" "$(status "$BASE/api/languages")"
 check "wrong Worker secret: 403" "403" "$(status -H "X-LFAE-Worker-Secret: wrong" "$BASE/api/languages")"
 
-# From here on, as the Worker would call it
-worker=(-H "X-LFAE-Worker-Secret: $WORKER_SECRET" -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: lifeforall-europe.org")
+# From here on, as the Worker would call it, plus the Forwarded header Cloud Run adds by itself
+worker=(-H "X-LFAE-Worker-Secret: $WORKER_SECRET" -H "X-Forwarded-Proto: https" -H "X-Forwarded-Host: lifeforall-europe.org"
+  -H 'Forwarded: for="203.0.113.7";proto=https')
 check "public read (languages): 200" "200" "$(status "${worker[@]}" "$BASE/api/languages")"
 check "dashboard without a session: 401" "401" "$(status "${worker[@]}" "$BASE/api/me")"
 
