@@ -23,7 +23,7 @@
 - **When this branch reaches `main`:** LFAE.Docs' `developers/how-photos-are-stored.md` names
   `dev-api-restructure` twice (a link to `docs/images.md` and a mention): change both to `main`.
 - **Now: the client's churches**, on `dev-dashboard-churches` in LFAE.Client (from `main`), pieces
-  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.9c are done; next, C.10. Then phase B.
+  C.1–C.11 of [Client adaptation](#client-adaptation). C.1 to C.10 are done; next, C.11. Then phase B.
 - **Reuse `utils/` before writing a helper** (Isaac, 2026-12-16): read every file in `utils/` (API)
   and `src/app/shared/utils/` (client) when adding a feature, and use what is there. A helper two
   classes need goes there; moving private copies of one is a refactor in **its own commit** (as
@@ -995,7 +995,7 @@ Pieces:
 | C.9   | A development seed: the 15 churches of today's static data (same slugs) as a script, for local work and later for production                                                                                                                                              | Done    |
 | C.9b  | Don't overwrite someone else's changes to a church: the form sends the `version` it opened (`V4_6`), and the API refuses the save if someone has saved it since (`CHURCH_CHANGED`, API and Client). Before publishing the dashboard                                       | Done    |
 | C.9c  | Lists reload by themselves when the person comes back to the tab after a while, keeping what is on screen meanwhile. No refresh button (Isaac, 2026-12-25). Never the church form: it would erase what is typed                                                           | Done    |
-| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; no new street maps ([Maps](#maps)); check SSR's requests                                                                                         | Pending |
+| C.10  | Public pages on the API: `ChurchService` reads `/api/churches` (slug, meetings, cover); contact form and events by slug; no new street maps ([Maps](#maps)); check SSR's requests                                                                                         | Done    |
 | C.11  | Checks from the client's `CLAUDE.md` (AXE, keyboard, 360/768/1280, reduced motion), the client's `CLAUDE.md` (churches wired), LFAE.Docs' dashboard pages, the PRs                                                                                                        | Pending |
 
 Notes for those pieces:
@@ -2211,6 +2211,9 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 - [ ] KV cache for public answers, invalidated when a write passes through the Worker; KV binding
       in `wrangler.jsonc`.
 - [ ] Production `API_BASE_URL` (today `null`).
+- [ ] While rendering, the Worker asks for `/api/churches` at its own address (C.10): check that it
+      reaches Cloud Run, or give the server the API's own address. The browser only reuses that
+      answer if both ask for the same URL (`HTTP_TRANSFER_CACHE_ORIGIN_MAP` covers different ones).
 - [ ] Update the client's `CLAUDE.md` (no backend deployed → deployed).
 - [ ] Privacy policy: the dashboard's Google sign-in and the new providers (Google Cloud, Neon,
       Cloudflare R2). Legal text isn't written by us: send the change to Isaac (see the client's
