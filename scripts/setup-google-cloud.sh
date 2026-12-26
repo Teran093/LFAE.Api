@@ -136,7 +136,7 @@ gcloud iam service-accounts add-iam-policy-binding "$RUNTIME" \
 echo "== GitHub signs in without a stored key, only from this repository and these branches"
 exists gcloud iam workload-identity-pools describe github --location=global ||
   gcloud iam workload-identity-pools create github --location=global --display-name=GitHub
-# TODO: leave only main once dev-api-restructure is merged
+# TODO: only main once dev-api-restructure is merged (RESTRUCTURE.md, step 7, has the command)
 exists gcloud iam workload-identity-pools providers describe lfae-api --location=global \
   --workload-identity-pool=github ||
   gcloud iam workload-identity-pools providers create-oidc lfae-api --location=global \
