@@ -148,7 +148,7 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Meeting types: `/api/dashboard/meeting-types` (owners and editors create; only owners rename, replace or delete).
 - Church photos: `/api/dashboard/churches/{id}/images` and `/gallery` (owners and editors). How they are stored is explained step by step in [docs/images.md](docs/images.md). Production refuses uploads (`503`) until R2 exists.
 - Events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
-- Not deployed yet. The native image, the production profile and the Worker check are ready (branch `dev-deploy`); Cloud Run, Neon and the GitHub Actions come in `dev-deploy-cloud`. The plan is in `RESTRUCTURE.md`.
+- Deployed on Cloud Run with Neon since 2026-12-26, by hand from GitHub's Actions tab ([deploy.yml](.github/workflows/deploy.yml)). LFAE.Docs explains how it works, how to do things and what to do when it breaks (`developers/deployment.md`, `cache.md`, `deploying.md` and `deployment-problems.md`): update them when the deployment changes. What is left (weekly jobs, photos in R2) is phase B in `RESTRUCTURE.md`.
 - `postman/` has the Postman workspace folders, still empty.
 
 ## Conventions

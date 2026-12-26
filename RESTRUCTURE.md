@@ -231,11 +231,11 @@ phase B starts:
 
 | Part | What                                                                                                             | State   |
 | ---- | ---------------------------------------------------------------------------------------------------------------- | ------- |
-| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand        | Pending |
-| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Pending |
+| B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand        | Done    |
+| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Partly  |
 | B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Pending |
-| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Pending |
-| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Pending |
+| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Partly  |
+| B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Partly  |
 | B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Pending |
 
 **B.1, how it works** (2026-12-26): `scripts/setup-google-cloud.sh` is run once by Isaac in Cloud Shell. It
@@ -249,6 +249,18 @@ the service's image, so no setting or email is in this public repository. Two th
   branch until the final PR (Isaac, 2026-12-26).
 - Google only accepts deploys from `main` and `dev-api-restructure`. After the final PR,
   only `main` (step 7 of the [Deployment steps](#deployment-steps)).
+
+**Where phase B is** (2026-12-26):
+
+- **B.2:** the first deploy worked (8 minutes, 559 tests, revision `lfae-api-00002-6bm`) and the API reads from
+  Neon. Left: sign in and make João an owner, once LFAE.Client's proxy is published. The `run.app` address
+  isn't in the Google client: the API refuses whoever isn't the Worker, so nobody could sign in there.
+- **B.4:** LFAE.Client #12 (branch `dev-api-proxy`): the proxy, the KV cache and `API_BASE_URL`. It was done before
+  B.3, so the dashboard can be tested for real. The KV cache changes name ("generation") instead of deleting
+  answers one by one. Left: merge it and try it with the real API.
+- **B.5:** four pages in LFAE.Docs (branch `dev-deployment`): how it works, the cache, how to do things, and
+  the "what to do if…" guide. Left: local testing, the Neon `dev` branch, and what B.3 and B.6 add.
+- **For B.3:** Google answers 411 to a `POST` without a body length: the weekly Action needs `curl -X POST -d ''`.
 
 **The orphan sweep (B.6)**, agreed with Isaac on 2026-12-24: part of the weekly housekeeping.
 `ImageStorage` gets a `list()`; files with no `images.storage_key` row and **older than one day** are
