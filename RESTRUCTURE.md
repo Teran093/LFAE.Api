@@ -238,6 +238,18 @@ phase B starts:
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Pending |
 | B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Pending |
 
+**B.1, how it works** (2026-12-26): `scripts/setup-google-cloud.sh` is run once by Isaac in Cloud Shell. It
+creates the image repository, two accounts (the API's, which reads its secrets, and GitHub's, which only
+pushes images and changes the service), the four secrets, the Cloud Run service with its settings, and
+the keyless sign-in for GitHub. `.github/workflows/deploy.yml` tests, builds, checks and only changes
+the service's image, so no setting or email is in this public repository. Two things to know:
+
+- **GitHub only shows "Run workflow" (and runs weekly schedules) for files on the default branch**,
+  and `main` has the code from before the restructure. So `dev-api-restructure` is the default
+  branch until the final PR (Isaac, 2026-12-26).
+- Google only accepts deploys from `main` and `dev-api-restructure`. After the final PR,
+  only `main` (step 7 of the [Deployment steps](#deployment-steps)).
+
 **The orphan sweep (B.6)**, agreed with Isaac on 2026-12-24: part of the weekly housekeeping.
 `ImageStorage` gets a `list()`; files with no `images.storage_key` row and **older than one day** are
 deleted (an upload in progress saves its file before the commit). Rows whose file is missing are
@@ -2238,6 +2250,18 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
       PR, so a database created by an earlier version fails Flyway's checks. The first owner is
       created again from the variable.
 - [ ] Merge into `main`; the Worker serves `lifeforall-europe.org` with the API behind it.
+- [ ] **Only `main` from here on** (Isaac, 2026-12-26), right after the merge:
+  - GitHub's default branch goes back to `main`: `gh repo edit Teran093/LFAE.Api --default-branch main`.
+  - Google accepts deploys only from `main`. In Cloud Shell:
+
+    ```bash
+    gcloud iam workload-identity-pools providers update-oidc lfae-api --project=PROJECT_ID \
+      --location=global --workload-identity-pool=github \
+      --attribute-condition="assertion.repository_id == '1354962732' && assertion.ref == 'refs/heads/main'"
+    ```
+
+  - The same condition in `scripts/setup-google-cloud.sh`, and `deploy.yml` also runs on every push
+    to `main`.
 - [ ] Remove the `…run.app` redirect URI from the OAuth client.
 - [ ] Move the email off Hostinger: export the stored mail, set up the new service (Cloudflare Email
       Routing to receive, _decide_ the mailbox it forwards to (`conferenciaseuropeias@gmail.com` is

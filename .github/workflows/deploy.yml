@@ -1,0 +1,104 @@
+# Tests the API, builds its native image, checks it and deploys it to Cloud Run. If any step fails,
+# the running version stays in place. Google Cloud is prepared once with
+# scripts/setup-google-cloud.sh, which also sets the service's settings and secrets.
+name: Deploy
+
+# By hand until the site goes live
+# TODO: also on every push to main
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a second one waits instead of stopping the first halfway
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REGION: europe-west1
+  SERVICE: lfae-api
+
+# Actions are pinned to a commit: a tag could be moved to other code
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: lfae_test
+          POSTGRES_USER: lfae_admin
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lfae_admin -d lfae_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Made up: the tests never reach Google or a real database
+      DB_PASSWORD: test-only
+      GOOGLE_CLIENT_ID: test-client-id
+      GOOGLE_CLIENT_SECRET: test-client-secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - run: ./mvnw --batch-mode --no-transfer-progress test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Lets this job prove to Google which repository and branch it runs from
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the native image and check it
+        run: scripts/smoke-native.sh
+
+      # After the build: Google's sign-in lasts less than the build could take
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/lfae-api
+          service_account: github-deploy@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Push the image that was checked
+        env:
+          IMAGE: ${{ env.REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/lfae/lfae-api:${{ github.sha }}
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker tag lfae-api:smoke "$IMAGE"
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      # Only the image changes. Cloud Run sends it visitors once it has started
+      - name: Deploy
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          gcloud run services update "$SERVICE" --image="$IMAGE" \
+            --region="$REGION" --project="$PROJECT_ID" --quiet
+
+      # Without the Worker's secret the API answers 403: enough to know it is the one answering
+      - name: Check it answers
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region="$REGION" --project="$PROJECT_ID" --format='value(status.url)')
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 --max-time 30 "$url/api/languages")
+          echo "GET /api/languages without the Worker's secret: $code"
+          test "$code" = 403

@@ -12,6 +12,7 @@ Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (
 - `./mvnw test`: run the tests (see [Tests](#tests)). They need the database running.
 - `./mvnw package`: build the jar into `target/`.
 - `scripts/smoke-native.sh`: build the production image (native, about 4 minutes) and check it against a throwaway PostgreSQL, as the deploy does. `--no-build` re-checks the last build. See [Native image](#native-image-production).
+- `scripts/setup-google-cloud.sh`: prepare Google Cloud, once, from Cloud Shell. [deploy.yml](.github/workflows/deploy.yml) then deploys by hand from GitHub's Actions tab.
 
 Settings and secrets come from a `.env` file at the repository root (git-ignored). [.env.example](.env.example) lists every variable the API reads, with what it's for. Both `docker-compose.yml` and `application.properties` read `.env`. Never commit `.env` or print its values: when checking it, look at the keys only.
 
