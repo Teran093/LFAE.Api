@@ -1,0 +1,68 @@
+# Every week: a copy of the database in Cloudflare R2, then the API's clean-up. GitHub starts them
+# because Cloud Run stops the API when nobody uses it, so a timer inside it wouldn't run.
+# scripts/setup-weekly-jobs.sh prepares the values both need.
+name: Weekly jobs
+
+on:
+  schedule:
+    # Mondays at 03:23 UTC. Not on the hour, when GitHub is busiest and starts jobs late
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Pinned to a commit: a tag could be moved to other code
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Neon may be asleep: a second try, a little later, finds it awake
+      - name: Copy the database and check the copy
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: scripts/backup-database.sh lfae.dump || { sleep 30; scripts/backup-database.sh lfae.dump; }
+
+      # Never as a GitHub artifact: this repository is public and the copy has personal data.
+      # The bucket deletes copies older than 12 weeks by itself
+      - name: Save it in R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_REGION: auto
+          # The bucket keeps its data in the EU, so it has its own address
+          AWS_ENDPOINT_URL: https://${{ secrets.R2_ACCOUNT_ID }}.eu.r2.cloudflarestorage.com
+        run: |
+          name="lfae-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
+          aws s3 cp lfae.dump "s3://lfae-backups/$name" --only-show-errors
+          saved=$(aws s3api head-object --bucket lfae-backups --key "$name" --query ContentLength --output text)
+          echo "Saved $name, $saved bytes"
+          test "$saved" = "$(stat -c %s lfae.dump)"
+
+  # After the copy, so it still has what the clean-up deletes. If the copy failed it runs anyway:
+  # personal data has to be deleted on time
+  housekeeping:
+    needs: backup
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Straight to Cloud Run: the website's Worker answers 404 to /api/internal
+      - name: Clean up
+        env:
+          TOKEN: ${{ secrets.LFAE_HOUSEKEEPING_TOKEN }}
+          URL: https://lfae-api-${{ vars.GCP_PROJECT_NUMBER }}.europe-west1.run.app/api/internal/housekeeping
+        # The empty body (--data '') matters: Google refuses a POST that doesn't say its length.
+        # Safe to repeat: a second run finds nothing left to delete
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 120 --retry 1 --retry-delay 30 --retry-all-errors \
+            --request POST --data '' --header "Authorization: Bearer $TOKEN" "$URL"
