@@ -232,9 +232,9 @@ phase B starts:
 | Part | What                                                                                                             | State   |
 | ---- | ---------------------------------------------------------------------------------------------------------------- | ------- |
 | B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand        | Done    |
-| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Partly  |
-| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Pending |
-| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Partly  |
+| B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Done    |
+| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Partly  |
+| B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Done    |
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Partly  |
 | B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Pending |
 
@@ -252,15 +252,23 @@ the service's image, so no setting or email is in this public repository. Two th
 
 **Where phase B is** (2026-12-26):
 
-- **B.2:** the first deploy worked (8 minutes, 559 tests, revision `lfae-api-00002-6bm`) and the API reads from
-  Neon. Left: sign in and make João an owner, once LFAE.Client's proxy is published. The `run.app` address
-  isn't in the Google client: the API refuses whoever isn't the Worker, so nobody could sign in there.
-- **B.4:** LFAE.Client #12 (branch `dev-api-proxy`): the proxy, the KV cache and `API_BASE_URL`. It was done before
-  B.3, so the dashboard can be tested for real. The KV cache changes name ("generation") instead of deleting
-  answers one by one. Left: merge it and try it with the real API.
-- **B.5:** four pages in LFAE.Docs (branch `dev-deployment`): how it works, the cache, how to do things, and
-  the "what to do if…" guide. Left: local testing, the Neon `dev` branch, and what B.3 and B.6 add.
-- **For B.3:** Google answers 411 to a `POST` without a body length: the weekly Action needs `curl -X POST -d ''`.
+- **B.2 and B.4:** done. Isaac signed in to the published dashboard. Left: make João an owner. The first
+  sign-in failed because Cloud Run adds a `Forwarded` header without a host, which made Spring ignore the
+  Worker's `X-Forwarded-Host`: `ForwardedHeadersConfig` fixes it (PR #10).
+- **B.3:** written and rehearsed against a throwaway PostgreSQL and S3 server (branch `dev-weekly-jobs`). The
+  R2 token and GitHub's five secrets are in place. Left: the first real run and restoring that copy locally.
+- **B.5:** five pages in LFAE.Docs: how it works, the cache, how to do things, the weekly jobs and the "what to
+  do if…" guide. Left: local testing, the Neon `dev` branch, and what B.6 adds.
+
+**B.3, decisions** (2026-12-27):
+
+- One Action (`weekly.yml`), two jobs: the backup, then the housekeeping, which runs even if the backup fails.
+- Each copy is restored into a throwaway PostgreSQL before it is saved. Without the sessions' rows: whoever got
+  the file could use them to sign in.
+- The Action reads the database as `lfae_backup`, which can only read (`scripts/setup-weekly-jobs.sh`).
+- Never a GitHub artifact, and no address or row in the log: the repository is public.
+- R2 has no write-only permission, so the token is "Object Read & Write", only for `lfae-backups`.
+- Google answers 411 to a `POST` without a body length: `curl` needs `--data ''`.
 
 **The orphan sweep (B.6)**, agreed with Isaac on 2026-12-24: part of the weekly housekeeping.
 `ImageStorage` gets a `list()`; files with no `images.storage_key` row and **older than one day** are
@@ -2190,7 +2198,7 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
 - [ ] R2 bucket for images, public through the custom domain `images.lifeforall-europe.org`.
 - [ ] Private R2 bucket for backups, with a lifecycle rule that deletes copies older than 12 weeks.
 - [ ] R2 API tokens, one per job: the API (images bucket, read and write) and the backup Action
-      (backups bucket, write only).
+      (backups bucket only; R2 has no write-only permission).
 - [ ] Workers KV namespace for the API cache.
 - [ ] Documentation site (see [Documentation site](#documentation-site)): connect the `LFAE.Docs`
       repository with Workers Builds, custom domain `docs.lifeforall-europe.org`, and a Cloudflare

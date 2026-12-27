@@ -13,6 +13,7 @@ Stack: Spring Boot 4.1 (Spring MVC), Java 25, Maven (wrapper), Spring Data JPA (
 - `./mvnw package`: build the jar into `target/`.
 - `scripts/smoke-native.sh`: build the production image (native, about 4 minutes) and check it against a throwaway PostgreSQL, as the deploy does. `--no-build` re-checks the last build. See [Native image](#native-image-production).
 - `scripts/setup-google-cloud.sh`: prepare Google Cloud, once, from Cloud Shell. [deploy.yml](.github/workflows/deploy.yml) then deploys by hand from GitHub's Actions tab.
+- `scripts/setup-weekly-jobs.sh`: prepare the weekly Action ([weekly.yml](.github/workflows/weekly.yml): backup, then housekeeping), once, from Cloud Shell. `scripts/backup-database.sh` makes the copy and restores it to check it. This repository's logs are public: neither may print a row or the database's address.
 
 Settings and secrets come from a `.env` file at the repository root (git-ignored). [.env.example](.env.example) lists every variable the API reads, with what it's for. Both `docker-compose.yml` and `application.properties` read `.env`. Never commit `.env` or print its values: when checking it, look at the keys only.
 
@@ -148,7 +149,7 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Meeting types: `/api/dashboard/meeting-types` (owners and editors create; only owners rename, replace or delete).
 - Church photos: `/api/dashboard/churches/{id}/images` and `/gallery` (owners and editors). How they are stored is explained step by step in [docs/images.md](docs/images.md). Production refuses uploads (`503`) until R2 exists.
 - Events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
-- Deployed on Cloud Run with Neon since 2026-12-26, by hand from GitHub's Actions tab ([deploy.yml](.github/workflows/deploy.yml)). LFAE.Docs explains how it works, how to do things and what to do when it breaks (`developers/deployment.md`, `cache.md`, `deploying.md` and `deployment-problems.md`): update them when the deployment changes. What is left (weekly jobs, photos in R2) is phase B in `RESTRUCTURE.md`.
+- Deployed on Cloud Run with Neon since 2026-12-26, by hand from GitHub's Actions tab ([deploy.yml](.github/workflows/deploy.yml)). LFAE.Docs explains how it works, how to do things and what to do when it breaks (`developers/deployment.md`, `cache.md`, `deploying.md`, `weekly-jobs.md` and `deployment-problems.md`): update them when the deployment changes. What is left (photos in R2, going live) is phase B in `RESTRUCTURE.md`.
 - `postman/` has the Postman workspace folders, still empty.
 
 ## Conventions
