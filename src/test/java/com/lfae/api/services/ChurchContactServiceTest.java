@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** When a church's contact needs a new consent, tested by saving the whole form as the dashboard does. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
+@Import({DashboardChurchService.class, EventDays.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
 class ChurchContactServiceTest {
 
     // 23:30 UTC is already the 21st in Madrid

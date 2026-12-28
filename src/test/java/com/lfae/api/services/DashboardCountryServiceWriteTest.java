@@ -11,6 +11,7 @@ import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.ChurchType;
 import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Event;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
@@ -30,6 +31,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -217,6 +219,16 @@ class DashboardCountryServiceWriteTest {
         assertThat(jdbcClient.sql("select count(*) from country_translations where country_code = 'IT'")
                 .query(Long.class).single()).isZero();
         assertOneLine(ActivityAction.DELETE, "IT", "Italy");
+    }
+
+    @Test
+    void aCountryWithEventsCantBeDeletedEither() {
+        Event event = new Event("conference", LocalDate.parse("2027-07-09"), null, NOW);
+        event.setOwnPlace(entityManager.getReference(Country.class, "PT"), "Lisboa", null, null);
+        entityManager.persist(event);
+        forget();
+
+        assertRefused("COUNTRY_IN_USE", () -> service.delete(ownerId, "PT"));
     }
 
     @Test

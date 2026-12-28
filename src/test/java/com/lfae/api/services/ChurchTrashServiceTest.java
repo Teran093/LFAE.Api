@@ -10,6 +10,8 @@ import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.ChurchType;
 import com.lfae.api.models.entities.Consent;
 import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Event;
+import com.lfae.api.models.entities.EventTranslation;
 import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.MeetingType;
 import com.lfae.api.models.entities.MeetingTypeTranslation;
@@ -19,6 +21,7 @@ import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchImageRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.EventRepository;
 import com.lfae.api.repositories.ImageRepository;
 import com.lfae.api.repositories.MeetingTypeRepository;
 import com.lfae.api.repositories.UserRepository;
@@ -35,6 +38,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -82,6 +86,9 @@ class ChurchTrashServiceTest {
 
     @Autowired
     private ActivityLogRepository activityLogRepository;
+
+    @Autowired
+    private EventRepository eventRepository;
 
     @Autowired
     private ImageRepository imageRepository;
@@ -196,6 +203,42 @@ class ChurchTrashServiceTest {
     }
 
     @Test
+    void deletingForGoodLeavesThePlaceToItsPastEvents() {
+        UUID id = church("lisboa", "PT", "Church in Lisbon", TRASHED);
+        Church church = churchRepository.findById(id).orElseThrow();
+        church.setAddress("Rua Example 1");
+        church.setPosition(new BigDecimal("38.722252"), new BigDecimal("-9.139337"));
+        church.getTranslations().getFirst().setTexts("Church in Lisbon", "Lisbon", null);
+        church.getTranslations().add(new ChurchTranslation(church, entityManager.getReference(Language.class, "es"), null, "Lisboa", null));
+        UUID past = eventAt(church, "conference", false);
+        UUID trashed = eventAt(church, "youth-day", true);
+        forget();
+
+        service.purge(editor.getId(), id);
+        forget();
+
+        assertThat(churchRepository.findById(id)).isEmpty();
+        // The one in the trash too: it could still be restored
+        for (UUID eventId : List.of(past, trashed)) {
+            Event event = eventRepository.findById(eventId).orElseThrow();
+            assertThat(event.getChurch()).isNull();
+            assertThat(event.getVenue()).isEqualTo("Church in Lisbon");
+            assertThat(event.getAddress()).isEqualTo("Rua Example 1");
+            assertThat(event.getCity()).isEqualTo("lisboa");
+            assertThat(event.getCountry().getCode()).isEqualTo("PT");
+            assertThat(event.getLatitude()).isEqualByComparingTo("38.722252");
+            assertThat(event.getLongitude()).isEqualByComparingTo("-9.139337");
+            // The city in each language, next to the texts it already had
+            assertThat(event.cityIn("en")).isEqualTo("Lisbon");
+            assertThat(event.cityIn("es")).isEqualTo("Lisboa");
+            assertThat(event.titleOrSlug("en")).isEqualTo("Conference");
+            // A form opened before still says it's at the church: it's outdated
+            assertThat(event.getVersion()).isEqualTo(2);
+        }
+        assertOneLine(ActivityAction.PURGE, id, "Church in Lisbon");
+    }
+
+    @Test
     void onlyAChurchInTheTrashCanBeRestoredOrDeletedForGood() {
         UUID id = church("lisboa", "PT", "Church in Lisbon", null);
         forget();
@@ -206,6 +249,17 @@ class ChurchTrashServiceTest {
 
         assertThat(churchRepository.findById(id)).isPresent();
         assertThat(activityLogRepository.findAll()).isEmpty();
+    }
+
+    private UUID eventAt(Church church, String slug, boolean inTrash) {
+        Event event = new Event(slug, LocalDate.of(2026, 11, 20), null, CREATED);
+        event.setChurch(church);
+        event.getTranslations().add(new EventTranslation(event, entityManager.getReference(Language.class, "en"),
+                "Conference", null, null, null));
+        if (inTrash) {
+            event.moveToTrash(editor.getId(), TRASHED);
+        }
+        return eventRepository.save(event).getId();
     }
 
     private MeetingType meetingType() {

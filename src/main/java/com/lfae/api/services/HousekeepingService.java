@@ -2,9 +2,12 @@ package com.lfae.api.services;
 
 import com.lfae.api.models.dto.HousekeepingResult;
 import com.lfae.api.models.entities.Church;
+import com.lfae.api.models.entities.Event;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.EventRepository;
+import com.lfae.api.utils.Trash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,8 +26,8 @@ import java.util.function.Supplier;
 /**
  * The weekly clean-up, called from outside (a GitHub Action) because Cloud Run stops the API when
  * idle, so a timer inside it wouldn't run. Deletes rows nobody needs; safe to run twice. It writes
- * no activity_log line of its own (one every week would say nothing), only a PURGE line per church
- * it deletes for good.
+ * no activity_log line of its own (one every week would say nothing), only a PURGE line per event
+ * or church it deletes for good.
  */
 @Service
 public class HousekeepingService {
@@ -33,7 +36,9 @@ public class HousekeepingService {
     private final ActivityLogRepository activityLogRepository;
     private final ChurchRepository churchRepository;
     private final ConsentRepository consentRepository;
+    private final EventRepository eventRepository;
     private final ChurchTrashService churchTrashService;
+    private final EventTrashService eventTrashService;
     private final ImageSweepService imageSweepService;
     private final JdbcClient jdbcClient;
     private final TransactionTemplate transactionTemplate;
@@ -44,7 +49,9 @@ public class HousekeepingService {
             ActivityLogRepository activityLogRepository,
             ChurchRepository churchRepository,
             ConsentRepository consentRepository,
+            EventRepository eventRepository,
             ChurchTrashService churchTrashService,
+            EventTrashService eventTrashService,
             ImageSweepService imageSweepService,
             JdbcClient jdbcClient,
             TransactionTemplate transactionTemplate,
@@ -54,7 +61,9 @@ public class HousekeepingService {
         this.activityLogRepository = activityLogRepository;
         this.churchRepository = churchRepository;
         this.consentRepository = consentRepository;
+        this.eventRepository = eventRepository;
         this.churchTrashService = churchTrashService;
+        this.eventTrashService = eventTrashService;
         this.imageSweepService = imageSweepService;
         this.jdbcClient = jdbcClient;
         this.transactionTemplate = transactionTemplate;
@@ -81,24 +90,35 @@ public class HousekeepingService {
                 .param("now", now.toEpochMilli())
                 .update());
 
+        Instant trashCutoff = now.minus(Trash.TIME_IN_TRASH);
+        // Before the churches, which would first copy their place to these events
+        int events = runJob("trashed events", failed, 0, () -> purgeEventsTrashedBefore(trashCutoff));
+
         // Before the consents: a purged church's consents end now, so they're never deleted in the same run
-        Instant trashCutoff = now.minus(ChurchTrashService.TIME_IN_TRASH);
         int churches = runJob("trashed churches", failed, 0, () -> purgeChurchesTrashedBefore(trashCutoff));
 
         Instant consentCutoff = now.atZone(ZoneOffset.UTC).minus(keepConsentsFor).toInstant();
         int consents = runJob("ended consents", failed, 0, () -> consentRepository.deleteEndedBefore(consentCutoff));
 
-        // After the churches, whose photos leave with them: a file that couldn't be deleted has no row now
+        // After the events and churches, whose photos leave with them: a file that couldn't be deleted has no row now
         ImageSweepService.Result photos = runJob("photo files", failed, new ImageSweepService.Result(0, 0),
                 imageSweepService::sweep);
 
         if (!failed.isEmpty()) {
             throw new IllegalStateException("Housekeeping jobs failed: " + failed);
         }
-        log.info("Housekeeping deleted {} activity lines, {} expired sessions, {} trashed churches, {} ended consents and {} orphan files",
-                activityLines, sessions, churches, consents, photos.orphansDeleted());
-        return new HousekeepingResult(activityLines, sessions, churches, consents,
+        log.info("Housekeeping deleted {} activity lines, {} expired sessions, {} trashed events, {} trashed churches, {} ended consents and {} orphan files",
+                activityLines, sessions, events, churches, consents, photos.orphansDeleted());
+        return new HousekeepingResult(activityLines, sessions, events, churches, consents,
                 photos.orphansDeleted(), photos.rowsWithoutFile());
+    }
+
+    private int purgeEventsTrashedBefore(Instant cutoff) {
+        List<Event> events = eventRepository.findByDeletedAtBefore(cutoff);
+        for (Event event : events) {
+            eventTrashService.purge(null, event);
+        }
+        return events.size();
     }
 
     // One PURGE line each, with no user: nobody in the dashboard did it

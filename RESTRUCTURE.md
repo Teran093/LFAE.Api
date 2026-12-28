@@ -2048,7 +2048,7 @@ The migrations are now:
   - Two churches in the same city: the dashboard suggests one from the name (`madrid-centro`); the API rejects duplicates with a clear error.
   - The public endpoint looks churches up by slug (`GET /api/churches/{slug}`); dashboard endpoints use the UUID, so editing a slug breaks nothing there.
   - No redirects from old slugs for now (it would need a history table); added only if it's ever needed.
-  - Whether events get slugs too (e.g. from the title) is decided with events.
+  - Events get slugs too, from the title (2026-12-28).
 - **Image files in Cloudflare R2, their data in PostgreSQL** (2026-12-02; first decided as bytes in PostgreSQL, changed with the deployment):
   - Why not PostgreSQL any more: every photo served would wake the API and the database and use Neon's monthly transfer. Served from R2, visits never touch the API.
   - Upload: dashboard → API (checks it, see below) → R2 through its S3-compatible API, under a unique key (`churches/<uuid>.webp`). Then the row in `images` stores that key.
@@ -2079,6 +2079,70 @@ The migrations are now:
   own columns. If a place starts repeating, the dashboard can first offer to copy the location of a
   previous event (no new table). A `venues` table is added only if that falls short; since events
   and churches share the location shape, moving the columns to it is a simple migration.
+- **Agreed before building them** (Isaac, 2026-12-28), in the branch `dev-events`:
+  - **Dates:** a first day, and optionally a last day and times, all local to the place, with no time
+    zone. An event leaves the website after its last day and stays in the dashboard.
+  - **Texts per language:** title (required in English), summary and description; the city too, for a
+    place of its own.
+  - **Registration:** `not_needed`, `coming_soon`, `open` (its `https` form is required) or `closed`.
+  - **A slug, as in churches** (`/events/spanish-conference-2027`): from the title, editable, one for
+    every language, and kept while the event is in the trash.
+  - **Drafts:** a new event is not on the website until it's published. **Contributors can publish**:
+    events are their job, and the activity log keeps who did it. Moving to the trash is for editors and
+    owners; restoring and deleting for good, for owners.
+  - **One optional cover**, framed like the churches'. No gallery: the website doesn't show one.
+  - **Duplicating** asks for the new dates and makes a draft with the texts, the place and a copy of
+    the photo (an image belongs to one event only).
+  - **Churches:** one with upcoming events can't go to the trash, and the dashboard lists them. Before
+    a church is deleted for good, its place is copied to its past events.
+  - Invitation letters come later.
+- **Pieces:** 1. tables (`V5_0`) and entities; 2. public reads; 3. dashboard: list, create, edit and
+  publish; 4. cover and duplicate; 5. trash and the rules with churches. All done.
+- **Taken while writing the public reads (piece 2):**
+  - A day ends when it does in Portugal (`Europe/Lisbon`), the last of the ministry's countries: in
+    Spain or Germany an event may stay an hour or two longer, but none disappears before it's over.
+  - The place has one shape: a church's place and a rented one are sent with the same fields.
+  - The form's address is only sent while registration is open.
+  - No filter by church: the website reads the whole list, which the Worker keeps, and filters it.
+  - **For the client:** the Worker keeps an answer for up to a day, so the page must also hide an event
+    that ended meanwhile (`EventService` already compares dates). Add `/api/events` to the Worker's
+    `CACHEABLE` and to the transfer cache's `filter`.
+- **Taken while writing the dashboard's endpoints (piece 3):**
+  - Publishing is its own endpoint (`PUT /{id}/published`), not a field of the form: it has its own
+    lines in the activity log (`publish`, `unpublish`), and a form open meanwhile can still be saved.
+  - The list has the events to come first, the soonest first, and then the past ones, the latest first.
+  - The suggested slug adds the year only when last year's event already has the plain one.
+  - An event can't move to a church in the trash, but a past one keeps the church it had.
+  - An event with a place of its own keeps its country from being deleted.
+  - **For the client:** `event` as a target type, the actions `publish` and `unpublish`, and the new
+    error codes (`EVENT_TITLE_REQUIRED`, `UNKNOWN_CHURCH`, `EVENT_CHANGED`, `EVENT_SLUG_TAKEN`,
+    `EVENT_SLUG_IN_TRASH`). `COUNTRY_IN_USE` may now be because of events, which the country's page
+    doesn't count or list yet.
+- **Taken while writing the cover and duplicating (piece 4):**
+  - The checks, texts, framing and files of a photo moved from `ChurchImageService` to `ImageService`,
+    which both owners use. A change of the cover is one "edited the event" line and doesn't outdate an
+    open form.
+  - The cover is edited and deleted by its photo's id, so texts typed for a photo that someone else has
+    just replaced are refused (`404`) instead of landing on the new one.
+  - A duplicate keeps the times, but not an end time that no longer fits in one day. Its registration
+    starts as `coming_soon` without the old form, unless none was needed. Its slug is suggested as for a
+    new event.
+  - An event whose church is in the trash can't be duplicated (`409 EVENT_CHURCH_IN_TRASH`). A cover whose
+    file is missing is left out of the duplicate.
+  - **For the client:** the code `EVENT_CHURCH_IN_TRASH`, and the photo codes it already knows.
+- **Taken while writing the trash (piece 5):**
+  - An event not over yet, a draft too, keeps its church out of the trash (`409 CHURCH_HAS_EVENTS`). The
+    dashboard lists them from `/api/dashboard/events`, whose events now carry `churchId`.
+  - Both sides lock the church's row, so an event added at the very moment its church is trashed is
+    refused, or the other way round (`EventChurchLockTest`).
+  - A past event keeps a church in the trash, but can't get new dates there, and one still to come isn't
+    restored before its church (`409 EVENT_CHURCH_IN_TRASH`).
+  - Before a church is deleted for good, all its events (those in the trash too) take its place: its name
+    as the venue, its address, position, and the city in each language. Their version goes up, since a form
+    open meanwhile still points to the church.
+  - The housekeeping purges the events before the churches, and answers with `eventsPurged`.
+  - **For the client:** the code `CHURCH_HAS_EVENTS`; `event` lines may also be `delete`, `restore` and
+    `purge`. **For LFAE.Docs:** the pages about churches and roles, once the events have their screens.
 
 ### Maps
 

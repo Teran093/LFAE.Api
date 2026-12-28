@@ -77,8 +77,8 @@ class ControllerJsonHintsTest {
             }
         }
 
-        // Guards the test itself: the photo upload's data part and its enum must have been reached
-        assertThat(types).extracting(Class::getSimpleName).contains("ImageUploadRequest", "ImageKind");
+        // Guards the test itself: the photo uploads' data parts and an enum must have been reached
+        assertThat(types).extracting(Class::getSimpleName).contains("ImageUploadRequest", "CoverUploadRequest", "ImageKind");
         assertThat(missing).isEmpty();
     }
 

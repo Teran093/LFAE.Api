@@ -8,6 +8,7 @@ import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.ChurchType;
 import com.lfae.api.models.entities.Consent;
 import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Event;
 import com.lfae.api.models.entities.Image;
 import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.LoginRejectionReason;
@@ -15,6 +16,7 @@ import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.EventRepository;
 import com.lfae.api.repositories.ImageRepository;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.support.TestUsers;
@@ -54,6 +56,9 @@ class HousekeepingServiceTest {
 
     @Autowired
     private ChurchRepository churchRepository;
+
+    @Autowired
+    private EventRepository eventRepository;
 
     @Autowired
     private ConsentRepository consentRepository;
@@ -112,7 +117,7 @@ class HousekeepingServiceTest {
 
         housekeepingService.run();
 
-        assertThat(housekeepingService.run()).isEqualTo(new HousekeepingResult(0, 0, 0, 0, 0, 0));
+        assertThat(housekeepingService.run()).isEqualTo(new HousekeepingResult(0, 0, 0, 0, 0, 0, 0));
     }
 
     @Test
@@ -134,6 +139,26 @@ class HousekeepingServiceTest {
             assertThat(line.getUserId()).isNull();
             assertThat(line.getTargetId()).isEqualTo(tooOld.toString());
             assertThat(line.getTargetName()).isEqualTo("Church in braga");
+        });
+    }
+
+    @Test
+    void deletesEventsTrashedMoreThan90DaysAgo() {
+        Instant now = clock.instant();
+        UUID tooOld = event("conference", now.minus(Duration.ofDays(91)));
+        UUID justKept = event("youth-day", now.minus(Duration.ofDays(89)));
+        UUID notTrashed = event("camp", null);
+
+        HousekeepingResult result = housekeepingService.run();
+
+        assertThat(result.eventsPurged()).isEqualTo(1);
+        assertThat(eventRepository.findAllById(List.of(tooOld, justKept, notTrashed)))
+                .extracting(Event::getId)
+                .containsExactlyInAnyOrder(justKept, notTrashed);
+        assertThat(activityLogRepository.findAll()).singleElement().satisfies(line -> {
+            assertThat(line.getAction()).isEqualTo(ActivityAction.PURGE);
+            assertThat(line.getUserId()).isNull();
+            assertThat(line.getTargetId()).isEqualTo(tooOld.toString());
         });
     }
 
@@ -192,6 +217,16 @@ class HousekeepingServiceTest {
             church.moveToTrash(userId, trashedAt);
         }
         return churchRepository.saveAndFlush(church).getId();
+    }
+
+    private UUID event(String slug, Instant trashedAt) {
+        UUID userId = TestUsers.save(userRepository, clock, Role.EDITOR).getId();
+        Event event = new Event(slug, LocalDate.of(2026, 1, 1), null, clock.instant().minus(Duration.ofDays(200)));
+        event.setOwnPlace(entityManager.getReference(Country.class, "ES"), "Madrid", null, null);
+        if (trashedAt != null) {
+            event.moveToTrash(userId, trashedAt);
+        }
+        return eventRepository.saveAndFlush(event).getId();
     }
 
     // endedAt null: the church's current consent

@@ -25,6 +25,10 @@ public interface CountryRepository extends JpaRepository<Country, String> {
     @Query("select count(c) from Church c where c.country.code = :code")
     long countChurchesIn(String code);
 
+    /** How many events have their own place in this country, those in the trash included: they keep it too. */
+    @Query("select count(e) from Event e where e.country.code = :code")
+    long countEventsIn(String code);
+
     /** The churches in this country, those in the trash included, for the dashboard's form. */
     @Query("select c from Church c where c.country.code = :code")
     List<Church> findChurchesIn(String code);

@@ -69,6 +69,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/countries/*").hasRole("OWNER")
                 // Churches on the public website: read-only; writes go through /api/dashboard
                 .requestMatchers(HttpMethod.GET, "/api/churches", "/api/churches/*").permitAll()
+                // Events on the public website, read-only too
+                .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*").permitAll()
                 // The local photos (LocalImagesConfig); in production nothing answers here: R2 serves them
                 .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
                 // Dashboard users: owners only
@@ -94,6 +96,18 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/gallery").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
+                // Events' trash: owners only. Before the rule for one event, whose * would let everyone read it
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/events/trash").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/events/trash/*/restore").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/events/trash/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/events/*").hasAnyRole("OWNER", "EDITOR")
+                // Events: contributors write and publish them too (Isaac, 2026-12-28)
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/events", "/api/dashboard/events/*").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/events", "/api/dashboard/events/*/duplicate").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/events/*", "/api/dashboard/events/*/published").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/events/*/cover").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/events/*/cover/*").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/events/*/cover/*").authenticated()
                 // Meeting types: everyone signed in reads them, owners and editors add them, only owners
                 // rename, replace or delete them
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/meeting-types", "/api/dashboard/meeting-types/*").authenticated()

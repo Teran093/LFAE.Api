@@ -13,10 +13,12 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Keeps image files in a Cloudflare R2 bucket, in production. R2 speaks Amazon S3's protocol, so
@@ -79,6 +81,18 @@ public class R2ImageStorage implements ImageStorage {
         } catch (SdkException e) {
             log.error("R2 didn't save the image {}", key, e);
             throw new ServiceUnavailableException("The image couldn't be stored. Try again later", UNAVAILABLE);
+        }
+    }
+
+    @Override
+    public Optional<byte[]> read(String key) {
+        try {
+            return Optional.of(client.getObjectAsBytes(request -> request.bucket(bucket).key(key)).asByteArray());
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        } catch (SdkException e) {
+            log.error("R2 didn't give the image {}", key, e);
+            throw new ServiceUnavailableException("The image couldn't be read. Try again later", UNAVAILABLE);
         }
     }
 
