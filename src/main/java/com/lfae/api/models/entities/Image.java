@@ -2,14 +2,16 @@ package com.lfae.api.models.entities;
 
 import jakarta.persistence.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * The data of an image file kept in storage (R2). Never changed: replacing a photo uploads a new
- * file with a new id, so browsers can cache each one forever. Only its texts can be edited.
+ * The data of an image file kept in storage (R2). The file never changes: replacing a photo uploads a
+ * new one with a new id, so browsers can cache each one forever. Only its texts and its framing can be
+ * edited.
  */
 @Entity
 @Table(name = "images")
@@ -42,6 +44,16 @@ public class Image {
 
     @Column(name = "created_by", updatable = false)
     private UUID createdBy;
+
+    // Which part of the photo stays in view: the middle until someone frames it (docs/images.md)
+    @Column(name = "focus_x", nullable = false, precision = 5, scale = 2)
+    private BigDecimal focusX = new BigDecimal(50);
+
+    @Column(name = "focus_y", nullable = false, precision = 5, scale = 2)
+    private BigDecimal focusY = new BigDecimal(50);
+
+    @Column(name = "zoom", nullable = false, precision = 3, scale = 2)
+    private BigDecimal zoom = BigDecimal.ONE;
 
     // Saved and deleted with the image: removing one from the list deletes its row
     @OneToMany(mappedBy = "image", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -91,6 +103,25 @@ public class Image {
 
     public UUID getCreatedBy() {
         return createdBy;
+    }
+
+    public BigDecimal getFocusX() {
+        return focusX;
+    }
+
+    public BigDecimal getFocusY() {
+        return focusY;
+    }
+
+    public BigDecimal getZoom() {
+        return zoom;
+    }
+
+    /** Which part stays in view: a point, in % from the left and the top (0 to 100), and a zoom (1 to 2). */
+    public void setFraming(BigDecimal focusX, BigDecimal focusY, BigDecimal zoom) {
+        this.focusX = focusX;
+        this.focusY = focusY;
+        this.zoom = zoom;
     }
 
     /** The alt text and caption per language; add or remove items here and saving the image saves them. */

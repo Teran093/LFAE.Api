@@ -173,5 +173,5 @@ echo
 echo "Done. In GitHub: LFAE.Api → Settings → Secrets and variables → Actions → Variables, add"
 echo "  GCP_PROJECT_ID      $PROJECT_ID"
 echo "  GCP_PROJECT_NUMBER  $PROJECT_NUMBER"
-echo "The service's address (for Google's redirect URI and the Worker):"
+echo "The service's address (for the Worker's API_ORIGIN; Google's redirect URI uses the website's address):"
 gcloud run services describe "$SERVICE" --region="$REGION" --format='value(status.url)'

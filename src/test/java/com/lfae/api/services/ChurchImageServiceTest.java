@@ -4,9 +4,10 @@ import com.lfae.api.exceptions.AppException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.DashboardImageResponse;
 import com.lfae.api.models.dto.GalleryOrderRequest;
-import com.lfae.api.models.dto.ImageTextsRequest;
+import com.lfae.api.models.dto.ImageFramingDto;
 import com.lfae.api.models.dto.ImageTranslationRequest;
 import com.lfae.api.models.dto.ImageTranslationResponse;
+import com.lfae.api.models.dto.ImageUpdateRequest;
 import com.lfae.api.models.dto.ImageUploadRequest;
 import com.lfae.api.models.entities.ActivityAction;
 import com.lfae.api.models.entities.ActivityLog;
@@ -43,6 +44,7 @@ import org.springframework.test.context.TestPropertySource;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -259,7 +261,7 @@ class ChurchImageServiceTest {
                 new ImageTranslationRequest("pt", "Jovens a ler", null)), fixture("lossy-40x30.webp")).id();
         forget();
 
-        DashboardImageResponse response = service.updateTexts(editor.getId(), churchId, id, texts(
+        DashboardImageResponse response = service.update(editor.getId(), churchId, id, texts(
                 new ImageTranslationRequest("es", "Jóvenes leyendo", "Reunión de jóvenes"),
                 new ImageTranslationRequest("en", "Young people reading together", null)));
         forget();
@@ -277,7 +279,7 @@ class ChurchImageServiceTest {
         UUID id = service.upload(editor.getId(), churchId, gallery(alt("A park")), fixture("lossy-40x30.webp")).id();
         forget();
 
-        service.updateTexts(editor.getId(), churchId, id, texts(alt("A park")));
+        service.update(editor.getId(), churchId, id, texts(alt("A park")));
 
         assertThat(activityLogRepository.findAll()).hasSize(1);
     }
@@ -287,14 +289,80 @@ class ChurchImageServiceTest {
         UUID cover = service.upload(editor.getId(), churchId, cover(alt("The door")), fixture("lossy-40x30.webp")).id();
         forget();
 
-        assertThatThrownBy(() -> service.updateTexts(editor.getId(), churchId, cover,
+        assertThatThrownBy(() -> service.update(editor.getId(), churchId, cover,
                 texts(new ImageTranslationRequest("en", "The door", "Our church"))))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode").isEqualTo("COVER_CAPTION_NOT_ALLOWED");
-        assertThatThrownBy(() -> service.updateTexts(editor.getId(), churchId, cover,
+        assertThatThrownBy(() -> service.update(editor.getId(), churchId, cover,
                 texts(new ImageTranslationRequest("pt", "A porta", null))))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode").isEqualTo("IMAGE_ALT_REQUIRED");
+    }
+
+    @Test
+    void aCoverIsCentredUnlessTheUploadSaysOtherwise() throws IOException {
+        DashboardImageResponse centred = service.upload(editor.getId(), churchId, cover(alt("The door")), fixture("lossy-40x30.webp"));
+        forget();
+        assertThat(storedFraming(centred.id())).isEqualTo(framing("50.00", "50.00", "1.00"));
+
+        DashboardImageResponse framed = service.upload(editor.getId(), churchId, new ImageUploadRequest(
+                ImageKind.COVER, List.of(alt("The door")), framing("30.5", "12.25", "1.4")), fixture("lossy-40x30.webp"));
+        forget();
+        assertThat(framed.framing()).isEqualTo(framing("30.5", "12.25", "1.4"));
+        assertThat(storedFraming(framed.id())).isEqualTo(framing("30.50", "12.25", "1.40"));
+    }
+
+    @Test
+    void aCoverCanBeFramedAgainWithoutUploadingIt() throws IOException {
+        UUID id = service.upload(editor.getId(), churchId, cover(alt("The door")), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        service.update(editor.getId(), churchId, id, new ImageUpdateRequest(List.of(alt("The door")), framing("0", "100", "2")));
+        forget();
+
+        assertThat(storedFraming(id)).isEqualTo(framing("0.00", "100.00", "2.00"));
+        assertThat(storage.keys()).hasSize(1);
+        assertThat(activityLogRepository.findAll()).hasSize(2);
+    }
+
+    @Test
+    void savingTheSameFramingLogsNothing() throws IOException {
+        UUID id = service.upload(editor.getId(), churchId, new ImageUploadRequest(
+                ImageKind.COVER, List.of(alt("The door")), framing("30", "12.5", "1.5")), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        // The same numbers written differently: 30 is 30.0
+        service.update(editor.getId(), churchId, id, new ImageUpdateRequest(List.of(alt("The door")), framing("30.0", "12.50", "1.5")));
+
+        assertThat(activityLogRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void editingOnlyTheTextsKeepsTheFraming() throws IOException {
+        UUID id = service.upload(editor.getId(), churchId, new ImageUploadRequest(
+                ImageKind.COVER, List.of(alt("The door")), framing("30", "12.5", "1.5")), fixture("lossy-40x30.webp")).id();
+        forget();
+
+        service.update(editor.getId(), churchId, id, texts(alt("The open door")));
+        forget();
+
+        assertThat(storedFraming(id)).isEqualTo(framing("30.00", "12.50", "1.50"));
+    }
+
+    @Test
+    void aGalleryPhotoHasNoFraming() throws IOException {
+        ImageFramingDto framing = framing("30", "30", "1");
+        assertThatThrownBy(() -> service.upload(editor.getId(), churchId,
+                new ImageUploadRequest(ImageKind.GALLERY, List.of(alt("A park")), framing), fixture("lossy-40x30.webp")))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo("GALLERY_FRAMING_NOT_ALLOWED");
+        assertThat(storage.keys()).isEmpty();
+
+        UUID id = service.upload(editor.getId(), churchId, gallery(alt("A park")), fixture("lossy-40x30.webp")).id();
+        assertThatThrownBy(() -> service.update(editor.getId(), churchId, id,
+                new ImageUpdateRequest(List.of(alt("A park")), framing)))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo("GALLERY_FRAMING_NOT_ALLOWED");
     }
 
     @Test
@@ -303,7 +371,7 @@ class ChurchImageServiceTest {
         UUID porto = church("porto", "Church in Porto");
         forget();
 
-        assertThatThrownBy(() -> service.updateTexts(editor.getId(), porto, photo, texts(alt("A park"))))
+        assertThatThrownBy(() -> service.update(editor.getId(), porto, photo, texts(alt("A park"))))
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.delete(editor.getId(), porto, photo))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -422,6 +490,10 @@ class ChurchImageServiceTest {
     }
 
     // Tests never commit, so the deferred position check would never run: force it now
+    private ImageFramingDto storedFraming(UUID imageId) {
+        return ImageFramingDto.of(imageRepository.findById(imageId).orElseThrow());
+    }
+
     private void checkPositionsNow() {
         jdbcClient.sql("set constraints uq_church_images_position immediate").update();
     }
@@ -446,15 +518,19 @@ class ChurchImageServiceTest {
     }
 
     private static ImageUploadRequest gallery(ImageTranslationRequest... translations) {
-        return new ImageUploadRequest(ImageKind.GALLERY, List.of(translations));
+        return new ImageUploadRequest(ImageKind.GALLERY, List.of(translations), null);
     }
 
     private static ImageUploadRequest cover(ImageTranslationRequest... translations) {
-        return new ImageUploadRequest(ImageKind.COVER, List.of(translations));
+        return new ImageUploadRequest(ImageKind.COVER, List.of(translations), null);
     }
 
-    private static ImageTextsRequest texts(ImageTranslationRequest... translations) {
-        return new ImageTextsRequest(List.of(translations));
+    private static ImageUpdateRequest texts(ImageTranslationRequest... translations) {
+        return new ImageUpdateRequest(List.of(translations), null);
+    }
+
+    private static ImageFramingDto framing(String focusX, String focusY, String zoom) {
+        return new ImageFramingDto(new BigDecimal(focusX), new BigDecimal(focusY), new BigDecimal(zoom));
     }
 
     private static ImageTranslationRequest alt(String englishAltText) {

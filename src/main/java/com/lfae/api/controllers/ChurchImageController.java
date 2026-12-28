@@ -2,7 +2,7 @@ package com.lfae.api.controllers;
 
 import com.lfae.api.models.dto.DashboardImageResponse;
 import com.lfae.api.models.dto.GalleryOrderRequest;
-import com.lfae.api.models.dto.ImageTextsRequest;
+import com.lfae.api.models.dto.ImageUpdateRequest;
 import com.lfae.api.models.dto.ImageUploadRequest;
 import com.lfae.api.security.LfaeUser;
 import com.lfae.api.services.ChurchImageService;
@@ -53,15 +53,15 @@ public class ChurchImageController {
         return churchImageService.upload(currentUser.id(), id, request, file.getBytes());
     }
 
-    /** Saves a photo's texts: the whole list, so a language left out is deleted. */
+    /** Saves a photo's texts (the whole list, so a language left out is deleted) and a cover's framing. */
     @PutMapping("/images/{imageId}")
-    public DashboardImageResponse updateTexts(
+    public DashboardImageResponse update(
             @AuthenticationPrincipal LfaeUser currentUser,
             @PathVariable UUID id,
             @PathVariable UUID imageId,
-            @Valid @RequestBody ImageTextsRequest request
+            @Valid @RequestBody ImageUpdateRequest request
     ) {
-        return churchImageService.updateTexts(currentUser.id(), id, imageId, request);
+        return churchImageService.update(currentUser.id(), id, imageId, request);
     }
 
     /** The gallery in a new order; 409 GALLERY_CHANGED if the list isn't exactly the gallery. */

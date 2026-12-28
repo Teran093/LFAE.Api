@@ -5,9 +5,10 @@ import com.lfae.api.exceptions.ConflictException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.DashboardImageResponse;
 import com.lfae.api.models.dto.GalleryOrderRequest;
-import com.lfae.api.models.dto.ImageTextsRequest;
+import com.lfae.api.models.dto.ImageFramingDto;
 import com.lfae.api.models.dto.ImageTranslationRequest;
 import com.lfae.api.models.dto.ImageTranslationResponse;
+import com.lfae.api.models.dto.ImageUpdateRequest;
 import com.lfae.api.models.dto.ImageUploadRequest;
 import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Church;
@@ -125,6 +126,7 @@ public class ChurchImageService {
 
         // Every check runs before the first change, so a refused upload leaves nothing behind
         CheckedTexts texts = checkTexts(request.translations(), kind);
+        checkFraming(request.framing(), kind);
         Webp.Info info = checkFile(file, kind);
 
         Optional<ChurchImage> oldCover = Optional.empty();
@@ -149,6 +151,7 @@ public class ChurchImageService {
 
         Image image = new Image(key, Image.WEBP, info.width(), info.height(), file.length, actorId, now);
         applyTexts(image, texts);
+        applyFraming(image, request.framing());
         imageRepository.save(image);
         if (kind == ImageKind.COVER) {
             churchImageRepository.save(ChurchImage.cover(church, image));
@@ -161,20 +164,22 @@ public class ChurchImageService {
     }
 
     /**
-     * Saves a photo's texts: the whole list, so a language left out is deleted. Saving them unchanged
-     * logs nothing.
+     * Saves a photo's texts (the whole list, so a language left out is deleted) and, if it comes, a
+     * cover's framing. Saving them unchanged logs nothing.
      */
     @Transactional
-    public DashboardImageResponse updateTexts(UUID actorId, UUID churchId, UUID imageId, ImageTextsRequest request) {
+    public DashboardImageResponse update(UUID actorId, UUID churchId, UUID imageId, ImageUpdateRequest request) {
         Church church = findChurch(churchId);
         ChurchImage link = findLink(church, imageId);
         CheckedTexts texts = checkTexts(request.translations(), link.getKind());
+        checkFraming(request.framing(), link.getKind());
 
         Image image = link.getImage();
-        if (hasSameTexts(image, texts.byLanguage())) {
+        if (hasSameTexts(image, texts.byLanguage()) && hasSameFraming(image, request.framing())) {
             return toResponse(image);
         }
         applyTexts(image, texts);
+        applyFraming(image, request.framing());
         markEdited(actorId, church, clock.instant());
         return toResponse(image);
     }
@@ -250,6 +255,27 @@ public class ChurchImageService {
         church.setUpdatedAt(now);
         String name = church.nameOrCity(displayLanguageResolver.defaultCode());
         activityLogRepository.save(ActivityLog.churchUpdated(actorId, church.getId(), name, now));
+    }
+
+    // The website shows gallery photos centred: a framing on one would be saved and never seen
+    private static void checkFraming(ImageFramingDto framing, ImageKind kind) {
+        if (framing != null && kind == ImageKind.GALLERY) {
+            throw new BusinessValidationException("Only a cover can be framed", "GALLERY_FRAMING_NOT_ALLOWED");
+        }
+    }
+
+    // compareTo, not equals: for BigDecimal, 30 and 30.00 are not equal
+    private static boolean hasSameFraming(Image image, ImageFramingDto framing) {
+        return framing == null
+                || framing.focusX().compareTo(image.getFocusX()) == 0
+                && framing.focusY().compareTo(image.getFocusY()) == 0
+                && framing.zoom().compareTo(image.getZoom()) == 0;
+    }
+
+    private static void applyFraming(Image image, ImageFramingDto framing) {
+        if (framing != null) {
+            image.setFraming(framing.focusX(), framing.focusY(), framing.zoom());
+        }
     }
 
     // The form's texts by language, and each language's row, checked before any change
@@ -394,6 +420,7 @@ public class ChurchImageService {
                     translation.getLanguage().getCode(), translation.getAltText(), translation.getCaption()));
         }
         return new DashboardImageResponse(
-                image.getId(), imageUrls.of(image.getStorageKey()), image.getWidth(), image.getHeight(), translations);
+                image.getId(), imageUrls.of(image.getStorageKey()), image.getWidth(), image.getHeight(),
+                ImageFramingDto.of(image), translations);
     }
 }
