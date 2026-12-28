@@ -21,6 +21,7 @@ public class ActivityLog {
     private static final String TARGET_CHURCH = "church";
     private static final String TARGET_MEETING_TYPE = "meeting_type";
     private static final String TARGET_COUNTRY = "country";
+    private static final String TARGET_EVENT = "event";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -197,6 +198,30 @@ public class ActivityLog {
 
     private static ActivityLog onChurch(UUID actorId, ActivityAction action, UUID churchId, String churchName, Instant now) {
         return new ActivityLog(now, actorId, null, action, null, TARGET_CHURCH, churchId.toString(), churchName);
+    }
+
+    /** An event was added, as a draft. Its title is the one in the default language, as it was then. */
+    public static ActivityLog eventCreated(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.CREATE, eventId, title, now);
+    }
+
+    /** An event's form was saved with changes. One line however many fields changed. */
+    public static ActivityLog eventUpdated(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.UPDATE, eventId, title, now);
+    }
+
+    /** An event was put on the website. */
+    public static ActivityLog eventPublished(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.PUBLISH, eventId, title, now);
+    }
+
+    /** An event was taken off the website, back to a draft. */
+    public static ActivityLog eventUnpublished(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.UNPUBLISH, eventId, title, now);
+    }
+
+    private static ActivityLog onEvent(UUID actorId, ActivityAction action, UUID eventId, String title, Instant now) {
+        return new ActivityLog(now, actorId, null, action, null, TARGET_EVENT, eventId.toString(), title);
     }
 
     // Every action on a user has the same shape: who did it, and the user as the target

@@ -20,12 +20,12 @@ import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.CountryRepository;
 import com.lfae.api.repositories.LanguageRepository;
 import com.lfae.api.utils.Languages;
+import com.lfae.api.utils.Numbers;
 import com.lfae.api.utils.Slugs;
 import com.lfae.api.utils.Translations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.text.Collator;
 import java.time.Clock;
 import java.time.Instant;
@@ -276,16 +276,8 @@ public class DashboardChurchService {
                 && church.getCountry().getCode().equals(request.countryCode())
                 && church.getCity().equals(request.city())
                 && Objects.equals(church.getAddress(), request.address())
-                && isSameNumber(church.getLatitude(), request.latitude())
-                && isSameNumber(church.getLongitude(), request.longitude());
-    }
-
-    // equals() says 38.7 and 38.700000 (as the table stores it) are different; compareTo doesn't
-    private static boolean isSameNumber(BigDecimal stored, BigDecimal sent) {
-        if (stored == null || sent == null) {
-            return stored == sent;
-        }
-        return stored.compareTo(sent) == 0;
+                && Numbers.isSame(church.getLatitude(), request.latitude())
+                && Numbers.isSame(church.getLongitude(), request.longitude());
     }
 
     private static boolean hasSameTexts(Church church, Map<String, ChurchTranslationRequest> texts) {

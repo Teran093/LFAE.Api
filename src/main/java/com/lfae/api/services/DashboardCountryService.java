@@ -159,8 +159,8 @@ public class DashboardCountryService {
     }
 
     /**
-     * Deletes a country no church uses, with its names. One with churches, in the trash too, is a 409:
-     * the dashboard lists them from findByCode, so they can be moved or deleted first.
+     * Deletes a country no church or event uses, with its names. One in use, by the trash too, is a 409:
+     * the dashboard lists its churches from findByCode, so they can be moved or deleted first.
      */
     @Transactional
     public void delete(UUID actorId, String code) {
@@ -169,6 +169,12 @@ public class DashboardCountryService {
         if (churchCount > 0) {
             throw new ConflictException(
                     "The country '" + country.getCode() + "' has " + churchCount + " church(es), the trash included",
+                    "COUNTRY_IN_USE");
+        }
+        long eventCount = countryRepository.countEventsIn(country.getCode());
+        if (eventCount > 0) {
+            throw new ConflictException(
+                    "The country '" + country.getCode() + "' has " + eventCount + " event(s), the trash included",
                     "COUNTRY_IN_USE");
         }
         String name = nameForLog(country);

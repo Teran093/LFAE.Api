@@ -2097,7 +2097,7 @@ The migrations are now:
     a church is deleted for good, its place is copied to its past events.
   - Invitation letters come later.
 - **Pieces:** 1. tables (`V5_0`) and entities; 2. public reads; 3. dashboard: list, create, edit and
-  publish; 4. cover and duplicate; 5. trash and the rules with churches. Done: 1 and 2.
+  publish; 4. cover and duplicate; 5. trash and the rules with churches. Done: 1, 2 and 3.
 - **Taken while writing the public reads (piece 2):**
   - A day ends when it does in Portugal (`Europe/Lisbon`), the last of the ministry's countries: in
     Spain or Germany an event may stay an hour or two longer, but none disappears before it's over.
@@ -2107,6 +2107,17 @@ The migrations are now:
   - **For the client:** the Worker keeps an answer for up to a day, so the page must also hide an event
     that ended meanwhile (`EventService` already compares dates). Add `/api/events` to the Worker's
     `CACHEABLE` and to the transfer cache's `filter`.
+- **Taken while writing the dashboard's endpoints (piece 3):**
+  - Publishing is its own endpoint (`PUT /{id}/published`), not a field of the form: it has its own
+    lines in the activity log (`publish`, `unpublish`), and a form open meanwhile can still be saved.
+  - The list has the events to come first, the soonest first, and then the past ones, the latest first.
+  - The suggested slug adds the year only when last year's event already has the plain one.
+  - An event can't move to a church in the trash, but a past one keeps the church it had.
+  - An event with a place of its own keeps its country from being deleted.
+  - **For the client:** `event` as a target type, the actions `publish` and `unpublish`, and the new
+    error codes (`EVENT_TITLE_REQUIRED`, `UNKNOWN_CHURCH`, `EVENT_CHANGED`, `EVENT_SLUG_TAKEN`,
+    `EVENT_SLUG_IN_TRASH`). `COUNTRY_IN_USE` may now be because of events, which the country's page
+    doesn't count or list yet.
 
 ### Maps
 

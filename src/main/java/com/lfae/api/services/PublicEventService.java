@@ -21,9 +21,6 @@ import com.lfae.api.utils.Translations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -39,36 +36,32 @@ import java.util.function.Function;
 @Transactional(readOnly = true)
 public class PublicEventService {
 
-    // Where the ministry's day ends last. Events have no time zone, so in Spain or Germany one may stay
-    // an hour or two longer, but none leaves the website before its last day is over
-    private static final ZoneId LAST_TO_END = ZoneId.of("Europe/Lisbon");
-
     private final EventRepository eventRepository;
     private final EventImageRepository eventImageRepository;
     private final CountryNameService countryNameService;
     private final DisplayLanguageResolver displayLanguageResolver;
     private final ImageUrls imageUrls;
-    private final Clock clock;
+    private final EventDays eventDays;
 
     public PublicEventService(EventRepository eventRepository,
                               EventImageRepository eventImageRepository,
                               CountryNameService countryNameService,
                               DisplayLanguageResolver displayLanguageResolver,
                               ImageUrls imageUrls,
-                              Clock clock) {
+                              EventDays eventDays) {
         this.eventRepository = eventRepository;
         this.eventImageRepository = eventImageRepository;
         this.countryNameService = countryNameService;
         this.displayLanguageResolver = displayLanguageResolver;
         this.imageUrls = imageUrls;
-        this.clock = clock;
+        this.eventDays = eventDays;
     }
 
     /** The published events that aren't over, the soonest first. */
     public List<EventSummaryResponse> findUpcoming(String lang) {
         String language = displayLanguageResolver.resolve(lang);
         String fallback = displayLanguageResolver.defaultCode();
-        List<Event> events = eventRepository.findUpcoming(today());
+        List<Event> events = eventRepository.findUpcoming(eventDays.today());
 
         // Two queries for the whole list, not two per event
         Map<String, String> countryNames = countryNameService.namesIn(language, fallback);
@@ -97,7 +90,7 @@ public class PublicEventService {
         String language = displayLanguageResolver.resolve(lang);
         String fallback = displayLanguageResolver.defaultCode();
 
-        Event event = eventRepository.findUpcomingBySlug(slug, today())
+        Event event = eventRepository.findUpcomingBySlug(slug, eventDays.today())
                 .orElseThrow(() -> new ResourceNotFoundException("Event", slug));
 
         return new EventDetailResponse(
@@ -113,10 +106,6 @@ public class PublicEventService {
                 openForm(event),
                 cover(coversOf(List.of(event)).get(event.getId()), language, fallback),
                 Texts.paragraphs(text(event, language, fallback, EventTranslation::getDescription)));
-    }
-
-    private LocalDate today() {
-        return LocalDate.now(clock.withZone(LAST_TO_END));
     }
 
     private static String text(Event event, String language, String fallback, Function<EventTranslation, String> text) {

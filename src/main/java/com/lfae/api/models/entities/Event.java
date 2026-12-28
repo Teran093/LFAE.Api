@@ -224,6 +224,15 @@ public class Event {
         return endDate;
     }
 
+    /** The title in this language, or the slug when it has none: the activity log always needs a name. */
+    public String titleOrSlug(String languageCode) {
+        String title = Translations.in(translations, languageCode, EventTranslation::getTitle);
+        if (title == null) {
+            return slug;
+        }
+        return title;
+    }
+
     /** The city of its own place in this language, or its local name: see {@link Church#cityIn}. Null at a church. */
     public String cityIn(String languageCode) {
         String translated = Translations.in(translations, languageCode, EventTranslation::getCity);

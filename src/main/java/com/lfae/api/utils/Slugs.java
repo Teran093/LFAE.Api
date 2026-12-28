@@ -5,12 +5,12 @@ import java.util.Locale;
 import java.util.function.Predicate;
 
 /**
- * Builds the readable part of public URLs (/churches/torres-vedras) from a name or a city.
+ * Builds the readable part of public URLs (/churches/torres-vedras) from a name, a city or a title.
  * The result always matches the database check: lowercase letters, digits and single hyphens.
  */
 public final class Slugs {
 
-    /** The longest slug the churches table stores. */
+    /** The longest slug the churches and events tables store. */
     public static final int MAX_LENGTH = 100;
 
     private Slugs() {
@@ -42,24 +42,24 @@ public final class Slugs {
     }
 
     /**
-     * The first free slug among: the city's, the name's, then the name's (or the city's) with a
+     * The first free slug among: the first text's, the second's, then the second's (or the first's) with a
      * number ("madrid-centro-2"). Null only if neither text gives a usable slug.
      *
-     * @param isTaken whether a slug is already used, by any church (the trash included)
+     * @param isTaken whether a slug is already used (the trash included)
      */
-    public static String suggest(String city, String name, Predicate<String> isTaken) {
-        String fromCity = fromText(city);
-        if (fromCity != null && !isTaken.test(fromCity)) {
-            return fromCity;
+    public static String suggest(String first, String second, Predicate<String> isTaken) {
+        String fromFirst = fromText(first);
+        if (fromFirst != null && !isTaken.test(fromFirst)) {
+            return fromFirst;
         }
-        String fromName = fromText(name);
-        if (fromName != null && !isTaken.test(fromName)) {
-            return fromName;
+        String fromSecond = fromText(second);
+        if (fromSecond != null && !isTaken.test(fromSecond)) {
+            return fromSecond;
         }
 
-        String base = fromName;
+        String base = fromSecond;
         if (base == null) {
-            base = fromCity;
+            base = fromFirst;
         }
         if (base == null) {
             return null;
