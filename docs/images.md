@@ -38,7 +38,7 @@ the browser downloads it straight from storage. In production that is R2 at
    [The rules](#the-rules). **All of them run before anything is saved**, so a refused upload leaves
    nothing behind.
 5. **The file is saved** in storage under a key the API makes up: `churches/<random uuid>.webp`.
-   It goes before any change in the database: if storage refuses it (`503` in production until R2),
+   It goes before any change in the database: if storage refuses it (`503`),
    nothing has changed, not even the old cover.
 6. **The rows are saved** (an old cover's rows are deleted first; then `images`,
    `image_translations`, `church_images`), the church's
@@ -106,11 +106,12 @@ through someone else's photo.
 ## Storage: one interface, two homes
 
 The code never talks to a folder or to R2 directly. It uses an interface,
-[`ImageStorage`](../src/main/java/com/lfae/api/storage/ImageStorage.java), with two methods:
+[`ImageStorage`](../src/main/java/com/lfae/api/storage/ImageStorage.java), with three methods:
 
 ```java
 void save(String key, byte[] content, String contentType);
 void delete(String key);
+List<StoredFile> list();
 ```
 
 Today there are two implementations, and `lfae.images.storage` picks one when the API starts
@@ -118,15 +119,11 @@ Today there are two implementations, and `lfae.images.storage` picks one when th
 
 - `local`: [`LocalImageStorage`](../src/main/java/com/lfae/api/storage/LocalImageStorage.java) writes
   to a folder on your machine. Used in development and tests.
-- `none`: [`UnavailableImageStorage`](../src/main/java/com/lfae/api/storage/UnavailableImageStorage.java)
-  refuses every upload with `503 IMAGE_STORAGE_UNAVAILABLE`. Used in production until R2 exists.
-  Cloud Run throws the container's disk away on every restart, so a local folder there would accept a
-  photo and lose it hours later; a clear refusal is better. Deleting does nothing (nothing was ever
-  saved), so deleting a church for good still works.
+- `r2`: [`R2ImageStorage`](../src/main/java/com/lfae/api/storage/R2ImageStorage.java) keeps them in a
+  Cloudflare R2 bucket. Used in production, where the container's disk is thrown away on every restart.
 
-When the ministry's Cloudflare account exists (phase B), an R2 implementation becomes a third value,
-and no other class changes, because they only know the interface. This is the main reason for
-interfaces in Spring: services depend on _what_ is done, not _how_.
+No other class knows which one is in use, because they only know the interface. This is the main reason
+for interfaces in Spring: services depend on _what_ is done, not _how_.
 
 The choice is a plain `switch` in a `@Bean` method, not `@ConditionalOnProperty`: the native image
 fixes conditions when it is built, and production's value only arrives when it starts.
@@ -144,8 +141,8 @@ fixes conditions when it is built, and production's value only arrives when it s
 
 | Setting                   | Locally                           | In tests             | In production        |
 | ------------------------- | --------------------------------- | -------------------- | -------------------- |
-| `lfae.images.storage`     | `local`                           | `local`              | `none` until R2      |
-| `lfae.images.local-dir`   | `storage/images` (ignored by git) | `target/test-images` | unused (R2, phase B) |
+| `lfae.images.storage`     | `local`                           | `local`              | `r2`                 |
+| `lfae.images.local-dir`   | `storage/images` (ignored by git) | `target/test-images` | unused               |
 | `lfae.images.serve-local` | `true`                            | `true`               | `false`              |
 | `lfae.images.base-url`    | `http://localhost:8080/images/`   | the same             | R2's address         |
 
@@ -165,6 +162,33 @@ Details worth knowing in `LocalImageStorage`:
 And in `LocalImagesConfig`: the flag is read when the API starts, not with
 `@ConditionalOnProperty`, because the native image (GraalVM) evaluates conditions **when it is built**:
 a value set later in production would be ignored.
+
+### The R2 bucket
+
+R2 speaks the same protocol as Amazon S3, so `R2ImageStorage` uses Amazon's Java client
+(`software.amazon.awssdk:s3`) pointed at Cloudflare's address. What isn't obvious:
+
+- **No chunked uploads nor automatic checksums.** Amazon's client sends both by default; Cloudflare's
+  guide says to turn chunks off, or R2 answers 403.
+- **`If-None-Match: *`** makes R2 refuse a key already in use, as the local folder does.
+- **`Cache-Control` is saved with each file:** a year for browsers (`max-age`), a day for Cloudflare's
+  own copy (`s-maxage`). So a deleted photo stops being served within a day.
+- **If R2 fails while saving**, the answer is `503 IMAGE_STORAGE_UNAVAILABLE` and the cause goes to the
+  log. The transaction rolls back, so nothing changes.
+- **`url-connection-client`** is the HTTP client built into Java. Amazon's usual ones are bigger, and
+  every library makes the native image grow.
+
+### The weekly sweep
+
+[`ImageSweepService`](../src/main/java/com/lfae/api/services/ImageSweepService.java) runs with the weekly
+housekeeping. It reads every key in `images`, lists every file, and compares:
+
+- **A file with no row, older than a day**, is deleted. The day matters: an upload saves its file a
+  moment before its row.
+- **A row with no file** is counted and logged, never deleted: its texts and place are still good, and
+  an editor can upload the photo again.
+- **More than 50 orphans**: nothing is deleted and the job fails. Normally there are none, so that many
+  means the API is looking at an empty or older database, and photos have no backup.
 
 ## Reading a WebP
 
@@ -275,6 +299,8 @@ Reading the photos needs no endpoint of its own: they come with the church (see 
 | -------------------------- | ----------------------------------------------------------------------------- |
 | `WebpTest`                 | The reader, with three files encoded by Chrome and broken copies of them      |
 | `LocalImageStorageTest`    | Saving, a used key, deleting, never leaving the folder                        |
+| `R2ImageStorageTest`       | The requests R2 receives, against a small HTTP server that plays R2            |
+| `ImageSweepServiceTest`    | Which files the sweep deletes, and when it refuses                            |
 | `ImageFilesTest`           | Files on commit and on rollback, with a transaction manager and no database   |
 | `ChurchImageServiceTest`   | Every rule, where photos go, edits, order, deletion, activity lines           |
 | `ChurchImageControllerTest` | The HTTP requests as the dashboard sends them, and the file served at its URL |
@@ -305,14 +331,14 @@ Locally everything works end to end, with a folder on your disk playing R2's par
 ### Worth knowing
 
 - **The files survive restarts**, because they are on your disk. In production the container's disk
-  is thrown away on every restart, which is why production needs R2.
+  is thrown away on every restart, which is why production uses R2.
 - **Emptying the database** (for example, deleting the Docker volume) leaves the files without rows.
   Delete the `storage/` folder by hand. The reverse is also true: deleting the folder leaves rows
   pointing to missing files, so start from an empty database if you do.
 - **A photo's URL never shows another picture**, so browsers may keep it for a year (`immutable`):
   replacing a photo gives the new one a new URL. Nothing can show a stale photo from the cache.
-- **Orphans in production** (a file whose delete failed after the commit) will be cleaned by a weekly
-  sweep in phase B, with R2. Locally, the rule above is enough.
+- **Orphans** (files whose row is gone) are deleted by [the weekly sweep](#the-weekly-sweep). It also
+  works on the local folder if you call the housekeeping endpoint.
 
 ### Trying it without the client
 

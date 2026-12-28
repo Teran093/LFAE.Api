@@ -31,7 +31,7 @@ src/main/java/com/lfae/api/
   exceptions/         AppException hierarchy + GlobalExceptionHandler
   security/           SecurityConfig (every access rule), Google sign-in, session filters
   config/             beans and startup jobs: Clock, the first owner, image storage, native image hints
-  storage/            image files: ImageStorage (local folder, or none in production until R2), ImageFiles, ImageUrls
+  storage/            image files: ImageStorage (a local folder, or R2 in production), ImageFiles, ImageUrls
   utils/              small static helpers (LanguageCodes, Slugs, Texts, Translations): read them before writing a new one
 src/main/resources/
   application.properties
@@ -97,8 +97,7 @@ Codes the API answers today:
 | 404    | `RESOURCE_NOT_FOUND`; `NOT_FOUND` for the housekeeping endpoint when it's switched off                                                              |
 | 409    | `USER_EMAIL_TAKEN`, `EMAIL_MANAGED_BY_GOOGLE`, `OWNER_ROLE_IS_PERMANENT`, `CANNOT_DEACTIVATE_SELF`, `LAST_ACTIVE_OWNER`, `CHURCH_CHANGED`, `CHURCH_SLUG_TAKEN`, `CHURCH_SLUG_IN_TRASH`, `MEETING_TYPE_NAME_TAKEN`, `MEETING_TYPE_IN_USE`, `COUNTRY_EXISTS`, `COUNTRY_NAME_TAKEN`, `COUNTRY_IN_USE`, `GALLERY_FULL`, `GALLERY_CHANGED`, `DATA_INTEGRITY_VIOLATION` |
 | 413    | `IMAGE_TOO_LARGE`: an upload over 2 MB, refused by Spring before any controller |
-| 503    | `IMAGE_STORAGE_UNAVAILABLE`: a photo upload where no image storage is set up (production until R2) |
-| 503    | `IMAGE_STORAGE_UNAVAILABLE`: a photo upload where no image storage is set up (production until R2) |
+| 503    | `IMAGE_STORAGE_UNAVAILABLE`: a photo upload that R2 didn't take |
 
 ## Security
 
@@ -147,9 +146,9 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Countries: `GET /api/countries?lang=` (public): code and name, sorted by name, default-language name where one is missing. Under `/api/dashboard/countries` (signed-in users read) the list with every name and its church count, one country with the churches in it (the trash included), and `/available` (the ISO codes not added yet, from `Locale.getISOCountries`). Owners add countries (`POST`, 201): a real ISO code, a default-language name, no name another country has in that language; `PUT /{code}` replaces the names with the same checks (the code never changes); `DELETE /{code}` (204) only when no church uses it, the trash included (409 `COUNTRY_IN_USE`).
 - Churches: `GET /api/churches?country=&lang=` and `GET /api/churches/{slug}` (public); under `/api/dashboard/churches` the list, one church, `slug-suggestion`, create, edit and move to the trash (owners and editors write, contributors read); `/trash` lists, restores and deletes for good (owners), and the weekly housekeeping deletes churches 90 days in the trash. A contact needs a current consent (`consents`, kept 2 years after it ends).
 - Meeting types: `/api/dashboard/meeting-types` (owners and editors create; only owners rename, replace or delete).
-- Church photos: `/api/dashboard/churches/{id}/images` and `/gallery` (owners and editors). How they are stored is explained step by step in [docs/images.md](docs/images.md). Production refuses uploads (`503`) until R2 exists.
+- Church photos: `/api/dashboard/churches/{id}/images` and `/gallery` (owners and editors). How they are stored is explained step by step in [docs/images.md](docs/images.md). Production keeps them in Cloudflare R2 (`R2ImageStorage`), and the weekly housekeeping deletes files without a row (`ImageSweepService`): the bucket is only for the API's files.
 - Events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
-- Deployed on Cloud Run with Neon since 2026-12-26, by hand from GitHub's Actions tab ([deploy.yml](.github/workflows/deploy.yml)). LFAE.Docs explains how it works, how to do things and what to do when it breaks (`developers/deployment.md`, `cache.md`, `deploying.md`, `weekly-jobs.md` and `deployment-problems.md`): update them when the deployment changes. What is left (photos in R2, going live) is phase B in `RESTRUCTURE.md`.
+- Deployed on Cloud Run with Neon since 2026-12-26, by hand from GitHub's Actions tab ([deploy.yml](.github/workflows/deploy.yml)). LFAE.Docs explains how it works, how to do things and what to do when it breaks (`developers/deployment.md`, `cache.md`, `deploying.md`, `weekly-jobs.md` and `deployment-problems.md`): update them when the deployment changes. What is left (going live) is phase B in `RESTRUCTURE.md`.
 - `postman/` has the Postman workspace folders, still empty.
 
 ## Conventions
