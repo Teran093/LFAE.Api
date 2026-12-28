@@ -62,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ChurchImageService.class, DisplayLanguageResolver.class, ImageFiles.class, ImageUrls.class})
+@Import({ChurchImageService.class, ImageService.class, DisplayLanguageResolver.class, ImageFiles.class, ImageUrls.class})
 @TestPropertySource(properties = "lfae.images.base-url=https://images.example.org")
 class ChurchImageServiceTest {
 
@@ -227,7 +227,7 @@ class ChurchImageServiceTest {
         assertRefused(gallery(alt("A park")), svg, "IMAGE_NOT_WEBP");
         assertRefused(gallery(alt("A park")), animated, "IMAGE_ANIMATED");
         assertRefused(gallery(alt("A park")), withExif(fixture("lossy-40x30.webp")), "IMAGE_HAS_METADATA");
-        assertRefused(gallery(alt("A park")), new byte[ChurchImageService.MAX_BYTES + 1], "IMAGE_TOO_LARGE");
+        assertRefused(gallery(alt("A park")), new byte[ImageService.MAX_BYTES + 1], "IMAGE_TOO_LARGE");
     }
 
     @Test
