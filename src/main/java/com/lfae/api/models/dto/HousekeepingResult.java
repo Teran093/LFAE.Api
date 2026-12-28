@@ -1,9 +1,14 @@
 package com.lfae.api.models.dto;
 
-/** What the weekly housekeeping deleted. Later modules add their own counts (R2 files, events). */
+/**
+ * What the weekly housekeeping deleted, and how many photos lost their file. Only counts: the Action
+ * that calls it prints them in a public log.
+ */
 public record HousekeepingResult(
         int activityLinesDeleted,
         int sessionsDeleted,
         int churchesPurged,
-        int consentsDeleted) {
+        int consentsDeleted,
+        int orphanFilesDeleted,
+        int photosWithoutFile) {
 }

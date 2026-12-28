@@ -18,7 +18,7 @@ import java.time.Period;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * The weekly clean-up, called from outside (a GitHub Action) because Cloud Run stops the API when
@@ -34,6 +34,7 @@ public class HousekeepingService {
     private final ChurchRepository churchRepository;
     private final ConsentRepository consentRepository;
     private final ChurchTrashService churchTrashService;
+    private final ImageSweepService imageSweepService;
     private final JdbcClient jdbcClient;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
@@ -44,6 +45,7 @@ public class HousekeepingService {
             ChurchRepository churchRepository,
             ConsentRepository consentRepository,
             ChurchTrashService churchTrashService,
+            ImageSweepService imageSweepService,
             JdbcClient jdbcClient,
             TransactionTemplate transactionTemplate,
             Clock clock,
@@ -53,6 +55,7 @@ public class HousekeepingService {
         this.churchRepository = churchRepository;
         this.consentRepository = consentRepository;
         this.churchTrashService = churchTrashService;
+        this.imageSweepService = imageSweepService;
         this.jdbcClient = jdbcClient;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
@@ -69,28 +72,33 @@ public class HousekeepingService {
 
         // Two calendar years back, in UTC
         Instant cutoff = now.atZone(ZoneOffset.UTC).minusYears(2).toInstant();
-        int activityLines = runJob("activity log", failed, () -> activityLogRepository.deleteOlderThan(cutoff));
+        int activityLines = runJob("activity log", failed, 0, () -> activityLogRepository.deleteOlderThan(cutoff));
 
         // Spring Session's own table, so plain SQL; its attributes go with it (ON DELETE CASCADE).
         // expiry_time is in milliseconds. These sessions are already refused when read
-        int sessions = runJob("expired sessions", failed, () -> jdbcClient
+        int sessions = runJob("expired sessions", failed, 0, () -> jdbcClient
                 .sql("DELETE FROM spring_session WHERE expiry_time < :now")
                 .param("now", now.toEpochMilli())
                 .update());
 
         // Before the consents: a purged church's consents end now, so they're never deleted in the same run
         Instant trashCutoff = now.minus(ChurchTrashService.TIME_IN_TRASH);
-        int churches = runJob("trashed churches", failed, () -> purgeChurchesTrashedBefore(trashCutoff));
+        int churches = runJob("trashed churches", failed, 0, () -> purgeChurchesTrashedBefore(trashCutoff));
 
         Instant consentCutoff = now.atZone(ZoneOffset.UTC).minus(keepConsentsFor).toInstant();
-        int consents = runJob("ended consents", failed, () -> consentRepository.deleteEndedBefore(consentCutoff));
+        int consents = runJob("ended consents", failed, 0, () -> consentRepository.deleteEndedBefore(consentCutoff));
+
+        // After the churches, whose photos leave with them: a file that couldn't be deleted has no row now
+        ImageSweepService.Result photos = runJob("photo files", failed, new ImageSweepService.Result(0, 0),
+                imageSweepService::sweep);
 
         if (!failed.isEmpty()) {
             throw new IllegalStateException("Housekeeping jobs failed: " + failed);
         }
-        log.info("Housekeeping deleted {} activity lines, {} expired sessions, {} trashed churches and {} ended consents",
-                activityLines, sessions, churches, consents);
-        return new HousekeepingResult(activityLines, sessions, churches, consents);
+        log.info("Housekeeping deleted {} activity lines, {} expired sessions, {} trashed churches, {} ended consents and {} orphan files",
+                activityLines, sessions, churches, consents, photos.orphansDeleted());
+        return new HousekeepingResult(activityLines, sessions, churches, consents,
+                photos.orphansDeleted(), photos.rowsWithoutFile());
     }
 
     // One PURGE line each, with no user: nobody in the dashboard did it
@@ -102,14 +110,13 @@ public class HousekeepingService {
         return churches.size();
     }
 
-    private int runJob(String name, List<String> failed, IntSupplier job) {
+    private <T> T runJob(String name, List<String> failed, T ifItFails, Supplier<T> job) {
         try {
-            Integer deleted = transactionTemplate.execute(status -> job.getAsInt());
-            return deleted == null ? 0 : deleted;
+            return transactionTemplate.execute(status -> job.get());
         } catch (RuntimeException e) {
             log.error("Housekeeping job '{}' failed", name, e);
             failed.add(name);
-            return 0;
+            return ifItFails;
         }
     }
 }
