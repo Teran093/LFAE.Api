@@ -95,6 +95,8 @@ class SecurityRulesTest {
             new Endpoint("DELETE", "/api/dashboard/countries/{code}", Access.OWNER),
             new Endpoint("GET", "/api/churches", Access.PUBLIC),
             new Endpoint("GET", "/api/churches/{slug}", Access.PUBLIC),
+            new Endpoint("GET", "/api/events", Access.PUBLIC),
+            new Endpoint("GET", "/api/events/{slug}", Access.PUBLIC),
             new Endpoint("GET", "/images/churches/{id}.webp", Access.PUBLIC),
             new Endpoint("GET", "/api/me", Access.SIGNED_IN),
             new Endpoint("POST", "/api/me/sessions/revoke", Access.SIGNED_IN),
@@ -133,6 +135,9 @@ class SecurityRulesTest {
             new Endpoint("POST", "/api/churches", Access.NOBODY),
             new Endpoint("PUT", "/api/churches/{slug}", Access.NOBODY),
             new Endpoint("DELETE", "/api/churches/{slug}", Access.NOBODY),
+            new Endpoint("POST", "/api/events", Access.NOBODY),
+            new Endpoint("PUT", "/api/events/{slug}", Access.NOBODY),
+            new Endpoint("DELETE", "/api/events/{slug}", Access.NOBODY),
             new Endpoint("POST", "/api/countries", Access.NOBODY),
             new Endpoint("GET", "/api/dashboard/unknown", Access.NOBODY),
             new Endpoint("GET", "/api/unknown", Access.NOBODY)

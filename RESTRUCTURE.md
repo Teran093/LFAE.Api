@@ -2097,7 +2097,16 @@ The migrations are now:
     a church is deleted for good, its place is copied to its past events.
   - Invitation letters come later.
 - **Pieces:** 1. tables (`V5_0`) and entities; 2. public reads; 3. dashboard: list, create, edit and
-  publish; 4. cover and duplicate; 5. trash and the rules with churches.
+  publish; 4. cover and duplicate; 5. trash and the rules with churches. Done: 1 and 2.
+- **Taken while writing the public reads (piece 2):**
+  - A day ends when it does in Portugal (`Europe/Lisbon`), the last of the ministry's countries: in
+    Spain or Germany an event may stay an hour or two longer, but none disappears before it's over.
+  - The place has one shape: a church's place and a rented one are sent with the same fields.
+  - The form's address is only sent while registration is open.
+  - No filter by church: the website reads the whole list, which the Worker keeps, and filters it.
+  - **For the client:** the Worker keeps an answer for up to a day, so the page must also hide an event
+    that ended meanwhile (`EventService` already compares dates). Add `/api/events` to the Worker's
+    `CACHEABLE` and to the transfer cache's `filter`.
 
 ### Maps
 

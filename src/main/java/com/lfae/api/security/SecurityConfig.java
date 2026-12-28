@@ -69,6 +69,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/countries/*").hasRole("OWNER")
                 // Churches on the public website: read-only; writes go through /api/dashboard
                 .requestMatchers(HttpMethod.GET, "/api/churches", "/api/churches/*").permitAll()
+                // Events on the public website, read-only too
+                .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*").permitAll()
                 // The local photos (LocalImagesConfig); in production nothing answers here: R2 serves them
                 .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
                 // Dashboard users: owners only

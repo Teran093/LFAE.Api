@@ -60,9 +60,9 @@ Translatable data uses a main table plus a `*_translations` table with one row p
 
 - `languages` (ISO 639-1, lowercase, e.g. `es`) + `language_translations`. Exactly one language has `is_default = true` (partial unique index).
 - `countries` (ISO 3166-1 alpha-2, uppercase, e.g. `ES`) + `country_translations`.
-- `churches`, `meeting_types` and `images` (alt text, caption), each with its `*_translations`.
+- `churches`, `meeting_types`, `events` and `images` (alt text, caption), each with its `*_translations`.
 
-**For a new translated resource (events next), copy the churches:**
+**For a new translated resource, copy the churches:**
 
 - **Tables:** the texts are nullable, with a "not blank" check each and one row per language (unique `(owner, language_code)`). The entity's translation class implements [Translation](src/main/java/com/lfae/api/models/entities/Translation.java); the owner keeps them in a `@OneToMany(cascade = ALL, orphanRemoval = true)` list.
 - **Writing** (the dashboard sends every language in one list): [Translations.sentByLanguage](src/main/java/com/lfae/api/utils/Translations.java) drops empty entries and refuses a repeated language (`DUPLICATE_LANGUAGE`). **The name in the default language is required** (its own `<RESOURCE>_NAME_REQUIRED` code). A language left out is deleted. **Edit existing rows in place**, never delete and re-add them: Hibernate inserts before it deletes, so the unique `(owner, language_code)` would clash. A save that changes nothing logs nothing.
@@ -147,7 +147,8 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Churches: `GET /api/churches?country=&lang=` and `GET /api/churches/{slug}` (public); under `/api/dashboard/churches` the list, one church, `slug-suggestion`, create, edit and move to the trash (owners and editors write, contributors read); `/trash` lists, restores and deletes for good (owners), and the weekly housekeeping deletes churches 90 days in the trash. A contact needs a current consent (`consents`, kept 2 years after it ends).
 - Meeting types: `/api/dashboard/meeting-types` (owners and editors create; only owners rename, replace or delete).
 - Church photos: `/api/dashboard/churches/{id}/images` and `/gallery` (owners and editors). How they are stored is explained step by step in [docs/images.md](docs/images.md). Production keeps them in Cloudflare R2 (`R2ImageStorage`), and the weekly housekeeping deletes files without a row (`ImageSweepService`): the bucket is only for the API's files.
-- Events, invitation letters and offerings (the rest of the dashboard's scope) don't exist yet. A first version of events is archived in the git tag `archive/api-events`, as a reference only.
+- Events (in progress, see "Events" in `RESTRUCTURE.md`): `GET /api/events?lang=` and `GET /api/events/{slug}` (public) answer only what is published, not in the trash and not over yet; a day ends when it does in Portugal. The dashboard's endpoints don't exist yet. A first version is archived in the git tag `archive/api-events`, as a reference only.
+- Invitation letters and offerings (the rest of the dashboard's scope) don't exist yet.
 - Deployed on Cloud Run with Neon since 2026-12-26, by hand from GitHub's Actions tab ([deploy.yml](.github/workflows/deploy.yml)). LFAE.Docs explains how it works, how to do things and what to do when it breaks (`developers/deployment.md`, `cache.md`, `deploying.md`, `weekly-jobs.md` and `deployment-problems.md`): update them when the deployment changes. What is left (going live) is phase B in `RESTRUCTURE.md`.
 - `postman/` has the Postman workspace folders, still empty.
 
@@ -158,7 +159,7 @@ The whole deployment (native image, Cloud Run, Neon, the Worker in front) fits t
 - Services are `@Transactional(readOnly = true)` at class level; write methods add `@Transactional`.
 - REST: plural resource paths (`/api/languages`), natural keys in the path when the resource has one (`/{code}`), `204 No Content` for updates without a body.
 - Normalize codes received from clients (`"ES"`, `" es "`, `"es-ES"` → `"es"`) before querying.
-- **Reuse `utils/` before writing a helper:** read the folder when adding a feature, and use what is there (`Texts.trimToNull` for optional texts, `LanguageCodes.normalize`, `Translations.pick`). A helper that two classes need goes there instead of a private copy in each.
+- **Reuse `utils/` before writing a helper:** read the folder when adding a feature, and use what is there (`Texts.trimToNull` for optional texts, `Texts.paragraphs` for descriptions, `LanguageCodes.normalize`, `Translations.pick`). A helper that two classes need goes there instead of a private copy in each.
 - Domain names in English, matching the client: `language`, `country`, `church`, `event`, `invitationLetter`, `offering`.
 - All code, comments, JavaDoc, SQL comments, commit messages and API messages are in English.
 - Comments are short and explain **why**, not what. Add a one-line JavaDoc to public classes and to methods whose purpose isn't obvious.

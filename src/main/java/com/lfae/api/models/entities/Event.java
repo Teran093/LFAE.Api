@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com.lfae.api.utils.Translations;
+
 import static com.lfae.api.utils.Texts.trimToNull;
 
 /**
@@ -220,6 +222,15 @@ public class Event {
             return startDate;
         }
         return endDate;
+    }
+
+    /** The city of its own place in this language, or its local name: see {@link Church#cityIn}. Null at a church. */
+    public String cityIn(String languageCode) {
+        String translated = Translations.in(translations, languageCode, EventTranslation::getCity);
+        if (translated != null) {
+            return translated;
+        }
+        return city;
     }
 
     public boolean isInTrash() {
