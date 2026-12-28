@@ -14,6 +14,7 @@ import java.util.UUID;
  * dates and whether it's published, so the form can be filled and sent back as it is.
  *
  * @param translations only the languages that have some text, the default one first
+ * @param cover        null when it has none; changed through its own endpoints, not with the form
  * @param version      to send back when saving, so another person's changes are never overwritten
  */
 public record DashboardEventResponse(
@@ -31,6 +32,7 @@ public record DashboardEventResponse(
         RegistrationStatus registration,
         String registrationUrl,
         List<EventTranslationDto> translations,
+        DashboardImageResponse cover,
         Instant createdAt,
         Instant updatedAt,
         int version) {

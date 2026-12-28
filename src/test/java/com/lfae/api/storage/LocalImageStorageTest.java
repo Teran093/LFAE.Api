@@ -52,6 +52,14 @@ class LocalImageStorageTest {
     }
 
     @Test
+    void readsTheFileAndAnswersEmptyWhenItIsMissing() {
+        storage.save("churches/a.webp", CONTENT, "image/webp");
+
+        assertThat(storage.read("churches/a.webp")).hasValueSatisfying(file -> assertThat(file).isEqualTo(CONTENT));
+        assertThat(storage.read("churches/b.webp")).isEmpty();
+    }
+
+    @Test
     void deletesTheFileAndIgnoresAMissingOne() {
         storage.save("churches/a.webp", CONTENT, "image/webp");
 
@@ -79,6 +87,8 @@ class LocalImageStorageTest {
         assertThatThrownBy(() -> storage.save("../outside.webp", CONTENT, "image/webp"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> storage.delete("churches/../../outside.webp"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> storage.read("../outside.webp"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(folder.resolve("outside.webp")).doesNotExist();
     }

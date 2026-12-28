@@ -6,6 +6,8 @@ import com.lfae.api.exceptions.ResourceNotFoundException;
 import com.lfae.api.models.dto.CountryResponse;
 import com.lfae.api.models.dto.DashboardEventResponse;
 import com.lfae.api.models.dto.DashboardEventSummaryResponse;
+import com.lfae.api.models.dto.DashboardImageResponse;
+import com.lfae.api.models.dto.DuplicateEventRequest;
 import com.lfae.api.models.dto.EventPlaceDto;
 import com.lfae.api.models.dto.EventRequest;
 import com.lfae.api.models.dto.EventTranslationDto;
@@ -16,6 +18,7 @@ import com.lfae.api.models.entities.Country;
 import com.lfae.api.models.entities.Event;
 import com.lfae.api.models.entities.EventTranslation;
 import com.lfae.api.models.entities.Language;
+import com.lfae.api.models.entities.RegistrationStatus;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.CountryRepository;
@@ -30,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -51,6 +55,7 @@ public class DashboardEventService {
     private final CountryRepository countryRepository;
     private final LanguageRepository languageRepository;
     private final ActivityLogRepository activityLogRepository;
+    private final EventImageService eventImageService;
     private final CountryNameService countryNameService;
     private final DisplayLanguageResolver displayLanguageResolver;
     private final EventDays eventDays;
@@ -61,6 +66,7 @@ public class DashboardEventService {
                                  CountryRepository countryRepository,
                                  LanguageRepository languageRepository,
                                  ActivityLogRepository activityLogRepository,
+                                 EventImageService eventImageService,
                                  CountryNameService countryNameService,
                                  DisplayLanguageResolver displayLanguageResolver,
                                  EventDays eventDays,
@@ -70,6 +76,7 @@ public class DashboardEventService {
         this.countryRepository = countryRepository;
         this.languageRepository = languageRepository;
         this.activityLogRepository = activityLogRepository;
+        this.eventImageService = eventImageService;
         this.countryNameService = countryNameService;
         this.displayLanguageResolver = displayLanguageResolver;
         this.eventDays = eventDays;
@@ -107,8 +114,9 @@ public class DashboardEventService {
 
     /** One event for the form. An event in the trash is not found. */
     public DashboardEventResponse findById(UUID id) {
-        return toResponse(eventRepository.findByIdAndDeletedAtIsNull(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Event", id)));
+        Event event = eventRepository.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Event", id));
+        return toResponse(event, eventImageService.findCover(id));
     }
 
     /**
@@ -144,7 +152,38 @@ public class DashboardEventService {
 
         eventRepository.save(event);
         activityLogRepository.save(ActivityLog.eventCreated(actorId, event.getId(), title, now));
-        return toResponse(event);
+        return toResponse(event, null);
+    }
+
+    /**
+     * A new draft like this event on other days, e.g. next year's conference: its texts, times and place,
+     * and a copy of its cover. The registration form isn't copied: last year's would take sign-ups
+     * for the wrong event.
+     */
+    @Transactional
+    public DashboardEventResponse duplicate(UUID actorId, UUID id, DuplicateEventRequest request) {
+        Event original = eventRepository.findByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Event", id));
+        // A past event keeps a church that went to the trash, but a new one can't take place there
+        if (original.getChurch() != null && original.getChurch().isInTrash()) {
+            throw new ConflictException("The event's church is in the trash: restore it first", "EVENT_CHURCH_IN_TRASH");
+        }
+        String title = original.titleOrSlug(displayLanguageResolver.defaultCode());
+        int year = request.startDate().getYear();
+        String slug = suggestSlug(title, year);
+        if (slug == null) {
+            // A title with no usable letter, e.g. in Chinese
+            slug = suggestSlug(original.getSlug(), year);
+        }
+
+        Instant now = clock.instant();
+        Event copy = new Event(slug, request.startDate(), actorId, now);
+        copyFields(original, copy, request);
+        eventRepository.save(copy);
+        eventImageService.copyCover(id, copy, actorId, now);
+
+        activityLogRepository.save(ActivityLog.eventCreated(actorId, copy.getId(), title, now));
+        return toResponse(copy, eventImageService.findCover(copy.getId()));
     }
 
     /**
@@ -170,7 +209,7 @@ public class DashboardEventService {
         requireFreeSlug(request.slug(), id);
 
         if (unchanged) {
-            return toResponse(event);
+            return toResponse(event, eventImageService.findCover(id));
         }
 
         Instant now = clock.instant();
@@ -182,7 +221,7 @@ public class DashboardEventService {
         event.nextVersion();
 
         activityLogRepository.save(ActivityLog.eventUpdated(actorId, id, title, now));
-        return toResponse(event);
+        return toResponse(event, eventImageService.findCover(id));
     }
 
     /**
@@ -316,6 +355,34 @@ public class DashboardEventService {
         }
     }
 
+    /** Everything but the slug and the cover, on the new days. */
+    private static void copyFields(Event original, Event copy, DuplicateEventRequest request) {
+        copy.setDates(request.startDate(), request.endDate(), original.getStartTime(), original.getEndTime());
+        LocalTime endTime = copy.getEndTime();
+        // From Friday at 20:00 to Sunday at 13:00, now in one day: that end no longer makes sense
+        if (copy.getEndDate() == null && endTime != null && !endTime.isAfter(copy.getStartTime())) {
+            copy.setDates(request.startDate(), null, original.getStartTime(), null);
+        }
+
+        if (original.getChurch() != null) {
+            copy.setChurch(original.getChurch());
+        } else {
+            copy.setOwnPlace(original.getCountry(), original.getCity(), original.getVenue(), original.getAddress());
+            copy.setPosition(original.getLatitude(), original.getLongitude());
+        }
+
+        if (original.getRegistration() == RegistrationStatus.NOT_NEEDED) {
+            copy.setRegistration(RegistrationStatus.NOT_NEEDED, null);
+        } else {
+            copy.setRegistration(RegistrationStatus.COMING_SOON, null);
+        }
+
+        for (EventTranslation texts : original.getTranslations()) {
+            copy.getTranslations().add(new EventTranslation(copy, texts.getLanguage(), texts.getTitle(),
+                    texts.getSummary(), texts.getDescription(), texts.getCity()));
+        }
+    }
+
     // Edits the existing rows instead of replacing them all: Hibernate inserts before it deletes, so a
     // new "en" row would clash with the old one (one row per event and language)
     private static void applyTranslations(Event event, Map<String, EventTranslationDto> texts,
@@ -369,7 +436,7 @@ public class DashboardEventService {
                 event.getUpdatedAt());
     }
 
-    private DashboardEventResponse toResponse(Event event) {
+    private DashboardEventResponse toResponse(Event event, DashboardImageResponse cover) {
         UUID churchId = null;
         EventPlaceDto place = null;
         if (event.getChurch() != null) {
@@ -396,6 +463,7 @@ public class DashboardEventService {
                 event.getRegistration(),
                 event.getRegistrationUrl(),
                 translations,
+                cover,
                 event.getCreatedAt(),
                 event.getUpdatedAt(),
                 event.getVersion());

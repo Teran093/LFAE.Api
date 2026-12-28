@@ -2097,7 +2097,7 @@ The migrations are now:
     a church is deleted for good, its place is copied to its past events.
   - Invitation letters come later.
 - **Pieces:** 1. tables (`V5_0`) and entities; 2. public reads; 3. dashboard: list, create, edit and
-  publish; 4. cover and duplicate; 5. trash and the rules with churches. Done: 1, 2 and 3.
+  publish; 4. cover and duplicate; 5. trash and the rules with churches. Done: 1 to 4.
 - **Taken while writing the public reads (piece 2):**
   - A day ends when it does in Portugal (`Europe/Lisbon`), the last of the ministry's countries: in
     Spain or Germany an event may stay an hour or two longer, but none disappears before it's over.
@@ -2118,6 +2118,18 @@ The migrations are now:
     error codes (`EVENT_TITLE_REQUIRED`, `UNKNOWN_CHURCH`, `EVENT_CHANGED`, `EVENT_SLUG_TAKEN`,
     `EVENT_SLUG_IN_TRASH`). `COUNTRY_IN_USE` may now be because of events, which the country's page
     doesn't count or list yet.
+- **Taken while writing the cover and duplicating (piece 4):**
+  - The checks, texts, framing and files of a photo moved from `ChurchImageService` to `ImageService`,
+    which both owners use. A change of the cover is one "edited the event" line and doesn't outdate an
+    open form.
+  - The cover is edited and deleted by its photo's id, so texts typed for a photo that someone else has
+    just replaced are refused (`404`) instead of landing on the new one.
+  - A duplicate keeps the times, but not an end time that no longer fits in one day. Its registration
+    starts as `coming_soon` without the old form, unless none was needed. Its slug is suggested as for a
+    new event.
+  - An event whose church is in the trash can't be duplicated (`409 EVENT_CHURCH_IN_TRASH`). A cover whose
+    file is missing is left out of the duplicate.
+  - **For the client:** the code `EVENT_CHURCH_IN_TRASH`, and the photo codes it already knows.
 
 ### Maps
 

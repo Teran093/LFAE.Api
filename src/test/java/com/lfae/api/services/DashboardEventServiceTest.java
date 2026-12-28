@@ -2,11 +2,16 @@ package com.lfae.api.services;
 
 import com.lfae.api.exceptions.AppException;
 import com.lfae.api.exceptions.ResourceNotFoundException;
+import com.lfae.api.models.dto.CoverUploadRequest;
 import com.lfae.api.models.dto.DashboardEventResponse;
 import com.lfae.api.models.dto.DashboardEventSummaryResponse;
+import com.lfae.api.models.dto.DashboardImageResponse;
+import com.lfae.api.models.dto.DuplicateEventRequest;
 import com.lfae.api.models.dto.EventPlaceDto;
 import com.lfae.api.models.dto.EventRequest;
 import com.lfae.api.models.dto.EventTranslationDto;
+import com.lfae.api.models.dto.ImageFramingDto;
+import com.lfae.api.models.dto.ImageTranslationRequest;
 import com.lfae.api.models.entities.ActivityAction;
 import com.lfae.api.models.entities.ActivityLog;
 import com.lfae.api.models.entities.Church;
@@ -22,6 +27,8 @@ import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.EventRepository;
 import com.lfae.api.repositories.UserRepository;
+import com.lfae.api.support.ImageTestBeans;
+import com.lfae.api.support.InMemoryImageStorage;
 import com.lfae.api.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +40,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -45,10 +54,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The events in the dashboard: the list, creating, editing and publishing, the checks and the activity lines. */
+/** The events in the dashboard: the list, creating, editing, publishing and duplicating, the checks and the activity lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardEventService.class, EventDays.class, CountryNameService.class, DisplayLanguageResolver.class})
+@Import({ImageTestBeans.class, DashboardEventService.class, EventDays.class, CountryNameService.class, DisplayLanguageResolver.class})
 class DashboardEventServiceTest {
 
     private static final Instant BEFORE = Instant.parse("2027-06-01T10:00:00Z");
@@ -73,6 +82,12 @@ class DashboardEventServiceTest {
     private DashboardEventService service;
 
     @Autowired
+    private EventImageService eventImageService;
+
+    @Autowired
+    private InMemoryImageStorage storage;
+
+    @Autowired
     private EventRepository eventRepository;
 
     @Autowired
@@ -94,6 +109,8 @@ class DashboardEventServiceTest {
 
     @BeforeEach
     void createContributor() {
+        // The storage bean lives as long as the cached context: start each test empty
+        storage.keys().clear();
         userId = TestUsers.save(userRepository, clock, Role.CONTRIBUTOR).getId();
     }
 
@@ -387,6 +404,149 @@ class DashboardEventServiceTest {
         assertThat(service.suggestSlug("Conference 2027", 2027)).isEqualTo("conference-2027-2");
         trash(savedEvent("youth-day-2028"));
         assertThat(service.suggestSlug("Youth Day", 2028)).isEqualTo("youth-day-2028-2");
+    }
+
+    // --- Duplicating ---
+
+    @Test
+    void duplicatingMakesADraftOnTheNewDatesWithTheTextsAndThePlace() {
+        UUID original = savedEvent("conference");
+        eventRepository.findById(original).orElseThrow().setPublished(true);
+        forget();
+
+        DashboardEventResponse copy = service.duplicate(userId, original,
+                new DuplicateEventRequest(LocalDate.parse("2028-07-07"), LocalDate.parse("2028-07-09")));
+        forget();
+
+        assertThat(service.findById(copy.id())).isEqualTo(copy);
+        assertThat(copy.id()).isNotEqualTo(original);
+        assertThat(copy.published()).isFalse();
+        assertThat(copy.version()).isEqualTo(1);
+        // Last year's event has the plain slug
+        assertThat(copy.slug()).isEqualTo("conference-2028");
+        assertThat(copy.startDate()).isEqualTo("2028-07-07");
+        assertThat(copy.endDate()).isEqualTo("2028-07-09");
+        assertThat(copy.startTime()).isEqualTo(LocalTime.of(20, 0));
+        assertThat(copy.endTime()).isEqualTo(LocalTime.of(13, 0));
+        // The old form is for the old event
+        assertThat(copy.registration()).isEqualTo(RegistrationStatus.COMING_SOON);
+        assertThat(copy.registrationUrl()).isNull();
+        assertThat(copy.cover()).isNull();
+
+        DashboardEventResponse source = service.findById(original);
+        assertThat(copy.place()).isEqualTo(source.place());
+        assertThat(copy.translations()).isEqualTo(source.translations()).hasSize(2);
+        assertThat(source.published()).isTrue();
+        assertThat(source.startDate()).isEqualTo(FRIDAY);
+        assertLines(copy.id(), "Conference", ActivityAction.CREATE);
+    }
+
+    @Test
+    void aDuplicateOfOneDayDropsAnEndTimeThatNoLongerFits() {
+        // From Friday at 20:00 to Sunday at 13:00
+        UUID original = savedEvent("conference");
+
+        DashboardEventResponse copy = service.duplicate(userId, original, new DuplicateEventRequest(LocalDate.parse("2028-07-07"), null));
+        forget();
+
+        assertThat(copy.startTime()).isEqualTo(LocalTime.of(20, 0));
+        assertThat(copy.endTime()).isNull();
+    }
+
+    @Test
+    void aDuplicateKeepsTheChurchAndThatNoRegistrationIsNeeded() {
+        UUID churchId = savedChurch("lisboa");
+        UUID original = savedEvent("conference");
+        Event event = eventRepository.findById(original).orElseThrow();
+        event.setChurch(churchRepository.findById(churchId).orElseThrow());
+        event.setRegistration(RegistrationStatus.NOT_NEEDED, null);
+        forget();
+
+        DashboardEventResponse copy = service.duplicate(userId, original, nextYear());
+        forget();
+
+        assertThat(copy.churchId()).isEqualTo(churchId);
+        assertThat(copy.place()).isNull();
+        assertThat(copy.registration()).isEqualTo(RegistrationStatus.NOT_NEEDED);
+
+        // A past event may be at a church that went to the trash since: a new one can't
+        churchRepository.findById(churchId).orElseThrow().moveToTrash(userId, BEFORE);
+        forget();
+        assertRefused("EVENT_CHURCH_IN_TRASH", () -> service.duplicate(userId, original, nextYear()));
+    }
+
+    @Test
+    void aDuplicateHasItsOwnCopyOfTheCover() throws IOException {
+        UUID original = savedEvent("conference");
+        ImageFramingDto framing = new ImageFramingDto(new BigDecimal("30.5"), new BigDecimal("12"), new BigDecimal("1.25"));
+        DashboardImageResponse cover = eventImageService.upload(userId, original,
+                new CoverUploadRequest(List.of(new ImageTranslationRequest("en", "People singing", null)), framing), photo());
+        forget();
+        String originalKey = storage.keys().iterator().next();
+
+        DashboardImageResponse copy = service.duplicate(userId, original, nextYear()).cover();
+        forget();
+
+        assertThat(copy.id()).isNotEqualTo(cover.id());
+        assertThat(copy.url()).isNotEqualTo(cover.url());
+        assertThat(copy.width()).isEqualTo(40);
+        assertThat(copy.translations()).isEqualTo(cover.translations());
+        assertThat(copy.framing().focusX()).isEqualByComparingTo("30.5");
+        assertThat(copy.framing().focusY()).isEqualByComparingTo("12");
+        assertThat(copy.framing().zoom()).isEqualByComparingTo("1.25");
+        assertThat(storage.keys()).hasSize(2).contains(originalKey)
+                .allSatisfy(key -> assertThat(storage.get(key)).isEqualTo(photo()));
+        // The original keeps its own
+        assertThat(service.findById(original).cover().id()).isEqualTo(cover.id());
+    }
+
+    @Test
+    void aCoverWhoseFileIsMissingDoesNotStopTheDuplicate() throws IOException {
+        UUID original = savedEvent("conference");
+        eventImageService.upload(userId, original,
+                new CoverUploadRequest(List.of(new ImageTranslationRequest("en", "People singing", null)), null), photo());
+        forget();
+        storage.keys().clear();
+
+        assertThat(service.duplicate(userId, original, nextYear()).cover()).isNull();
+    }
+
+    @Test
+    void aTitleThatGivesNoSlugUsesTheOriginals() {
+        UUID original = savedEvent("conference");
+        eventRepository.findById(original).orElseThrow().getTranslations().getFirst().setTexts("大会", null, null, null);
+        forget();
+
+        assertThat(service.duplicate(userId, original, nextYear()).slug()).isEqualTo("conference-2028");
+    }
+
+    @Test
+    void anEventInTheTrashCannotBeDuplicated() {
+        UUID original = savedEvent("conference");
+        trash(original);
+
+        assertThatThrownBy(() -> service.duplicate(userId, original, nextYear())).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void savingTheFormAnswersWithTheCover() throws IOException {
+        UUID id = savedEvent("conference");
+        UUID cover = eventImageService.upload(userId, id,
+                new CoverUploadRequest(List.of(new ImageTranslationRequest("en", "People singing", null)), null), photo()).id();
+        forget();
+
+        assertThat(service.update(userId, id, savedForm("renamed")).cover().id()).isEqualTo(cover);
+    }
+
+    private static DuplicateEventRequest nextYear() {
+        return new DuplicateEventRequest(LocalDate.parse("2028-07-07"), LocalDate.parse("2028-07-09"));
+    }
+
+    private static byte[] photo() throws IOException {
+        try (InputStream in = DashboardEventServiceTest.class.getResourceAsStream("/images/lossy-40x30.webp")) {
+            assertThat(in).isNotNull();
+            return in.readAllBytes();
+        }
     }
 
     private void create(UUID churchId, EventPlaceDto place, EventTranslationDto... translations) {

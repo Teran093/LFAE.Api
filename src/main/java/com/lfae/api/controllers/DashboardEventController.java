@@ -2,6 +2,7 @@ package com.lfae.api.controllers;
 
 import com.lfae.api.models.dto.DashboardEventResponse;
 import com.lfae.api.models.dto.DashboardEventSummaryResponse;
+import com.lfae.api.models.dto.DuplicateEventRequest;
 import com.lfae.api.models.dto.EventRequest;
 import com.lfae.api.models.dto.PublishRequest;
 import com.lfae.api.models.dto.SlugSuggestionResponse;
@@ -63,6 +64,17 @@ public class DashboardEventController {
             @Valid @RequestBody EventRequest request
     ) {
         DashboardEventResponse created = dashboardEventService.create(currentUser.id(), request);
+        return ResponseEntity.created(URI.create("/api/dashboard/events/" + created.id())).body(created);
+    }
+
+    /** A new draft like this event, on the days sent. 201 with Location, as create. */
+    @PostMapping("/{id}/duplicate")
+    public ResponseEntity<DashboardEventResponse> duplicate(
+            @AuthenticationPrincipal LfaeUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody DuplicateEventRequest request
+    ) {
+        DashboardEventResponse created = dashboardEventService.duplicate(currentUser.id(), id, request);
         return ResponseEntity.created(URI.create("/api/dashboard/events/" + created.id())).body(created);
     }
 

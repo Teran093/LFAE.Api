@@ -30,7 +30,7 @@ import java.util.UUID;
 
 /**
  * What every photo has in common, whoever it belongs to: the checks, its file and rows, its texts and
- * its framing. ChurchImageService links it to its owner. See docs/images.md.
+ * its framing. ChurchImageService and EventImageService link it to its owner. See docs/images.md.
  */
 @Service
 // Always part of the owner's change, never a change of its own
@@ -121,6 +121,25 @@ public class ImageService {
         applyTexts(image, texts);
         applyFraming(image, framing);
         return imageRepository.save(image);
+    }
+
+    /**
+     * A new photo with the same picture, texts and framing: a photo belongs to one owner only. Empty when
+     * the original's file is missing, since there is nothing to show.
+     */
+    public Optional<Image> copy(String folder, Image original, UUID actorId, Instant now) {
+        String key = newKey(folder);
+        if (!imageFiles.copyInTransaction(original.getStorageKey(), key, original.getContentType())) {
+            return Optional.empty();
+        }
+
+        Image copy = new Image(key, original.getContentType(), original.getWidth(), original.getHeight(),
+                original.getSizeBytes(), actorId, now);
+        copy.setFraming(original.getFocusX(), original.getFocusY(), original.getZoom());
+        for (ImageTranslation texts : original.getTranslations()) {
+            copy.getTranslations().add(new ImageTranslation(copy, texts.getLanguage(), texts.getAltText(), texts.getCaption()));
+        }
+        return Optional.of(imageRepository.save(copy));
     }
 
     /** Saves the texts and, if it comes, the framing. False when nothing was different. */

@@ -104,6 +104,30 @@ class R2ImageStorageTest {
     }
 
     @Test
+    void readsTheFile() {
+        answers.add(new Answer(200, "photo"));
+
+        assertThat(storage.read("events/a.webp"))
+                .hasValueSatisfying(file -> assertThat(file).asString(StandardCharsets.UTF_8).isEqualTo("photo"));
+
+        assertThat(requests).singleElement().satisfies(request -> {
+            assertThat(request.method()).isEqualTo("GET");
+            assertThat(request.path()).isEqualTo("/photos/events/a.webp");
+        });
+    }
+
+    @Test
+    void aMissingFileIsEmptyButARefusedReadIsA503() {
+        answers.add(new Answer(404, "<Error><Code>NoSuchKey</Code><Message>Not found</Message></Error>"));
+        answers.add(new Answer(403, "<Error><Code>AccessDenied</Code><Message>Denied</Message></Error>"));
+
+        assertThat(storage.read("events/a.webp")).isEmpty();
+        assertThatThrownBy(() -> storage.read("events/a.webp"))
+                .isInstanceOfSatisfying(ServiceUnavailableException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo("IMAGE_STORAGE_UNAVAILABLE"));
+    }
+
+    @Test
     void deletesTheFile() {
         answers.add(new Answer(204, ""));
 

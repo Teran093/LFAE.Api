@@ -98,8 +98,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
                 // Events: contributors write and publish them too (Isaac, 2026-12-28)
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/events", "/api/dashboard/events/*").authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/dashboard/events").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/events", "/api/dashboard/events/*/duplicate").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/events/*", "/api/dashboard/events/*/published").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/events/*/cover").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/dashboard/events/*/cover/*").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/events/*/cover/*").authenticated()
                 // Meeting types: everyone signed in reads them, owners and editors add them, only owners
                 // rename, replace or delete them
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/meeting-types", "/api/dashboard/meeting-types/*").authenticated()

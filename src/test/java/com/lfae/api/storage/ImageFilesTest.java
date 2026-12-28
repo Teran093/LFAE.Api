@@ -63,6 +63,27 @@ class ImageFilesTest {
     }
 
     @Test
+    void aCopiedFileGoesWhenTheTransactionRollsBackAndTheOriginalStays() {
+        storage.save("events/a.webp", CONTENT, "image/webp");
+
+        transaction.executeWithoutResult(status -> {
+            assertThat(imageFiles.copyInTransaction("events/a.webp", "events/b.webp", "image/webp")).isTrue();
+            assertThat(storage.get("events/b.webp")).isEqualTo(CONTENT);
+            status.setRollbackOnly();
+        });
+
+        assertThat(storage.keys()).containsExactly("events/a.webp");
+    }
+
+    @Test
+    void copyingAMissingFileSaysSo() {
+        transaction.executeWithoutResult(status ->
+                assertThat(imageFiles.copyInTransaction("events/a.webp", "events/b.webp", "image/webp")).isFalse());
+
+        assertThat(storage.keys()).isEmpty();
+    }
+
+    @Test
     void refusesToWorkOutsideATransaction() {
         assertThatThrownBy(() -> imageFiles.saveInTransaction("churches/a.webp", CONTENT, "image/webp"))
                 .isInstanceOf(IllegalStateException.class);

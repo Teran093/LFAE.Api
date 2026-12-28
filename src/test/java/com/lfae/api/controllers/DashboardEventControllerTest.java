@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.transaction.AfterTransaction;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,11 +19,19 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -133,6 +142,86 @@ class DashboardEventControllerTest {
         write(put(location + "/published"), "{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.published").exists());
+    }
+
+    @Test
+    void theCoverReachesTheDashboardAndTheWebsite() throws Exception {
+        String location = create();
+        write(put(location + "/published"), "{\"published\": true}");
+
+        String body = uploadCover(location, "{\"translations\": [{\"languageCode\": \"en\", \"altText\": \"People singing\"}]}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.framing.focusX").value(50))
+                .andReturn().getResponse().getContentAsString();
+        String url = JsonPath.read(body, "$.url");
+        String cover = location + "/cover/" + JsonPath.<String>read(body, "$.id");
+
+        mockMvc.perform(get(URI.create(url).getPath())).andExpect(status().isOk()).andExpect(content().bytes(photo()));
+        write(put(cover), """
+                {"translations": [{"languageCode": "en", "altText": "A choir"}],
+                 "framing": {"focusX": 80, "focusY": 20, "zoom": 1.5}}
+                """).andExpect(status().isOk());
+        mockMvc.perform(get(location))
+                .andExpect(jsonPath("$.cover.url").value(url))
+                .andExpect(jsonPath("$.cover.translations[0].altText").value("A choir"));
+        mockMvc.perform(get("/api/events/conference").param("lang", "en"))
+                .andExpect(jsonPath("$.cover.url").value(url))
+                .andExpect(jsonPath("$.cover.alt").value("A choir"))
+                .andExpect(jsonPath("$.cover.framing.zoom").value(1.5));
+
+        write(delete(cover), "").andExpect(status().isNoContent());
+        mockMvc.perform(get(location)).andExpect(jsonPath("$.cover").value(nullValue()));
+    }
+
+    @Test
+    void aCoverWithWrongDataIsRefused() throws Exception {
+        String location = create();
+
+        uploadCover(location, "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        uploadCover(location, "{\"translations\": [], \"framing\": {\"focusX\": 101, \"focusY\": 50, \"zoom\": 1}}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void duplicatingAnswersWithTheNewDraft() throws Exception {
+        String location = create();
+
+        var response = write(post(location + "/duplicate"), "{\"startDate\": \"2100-07-09\", \"endDate\": \"2100-07-11\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.slug").value("conference-2100"))
+                .andExpect(jsonPath("$.published").value(false))
+                .andReturn().getResponse();
+        assertThat(response.getHeader("Location")).isNotEqualTo(location)
+                .isEqualTo(EVENTS + "/" + JsonPath.read(response.getContentAsString(), "$.id"));
+
+        write(post(location + "/duplicate"), "{}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.startDate").exists());
+        write(post(location + "/duplicate"), "{\"startDate\": \"2100-07-09\", \"endDate\": \"2100-07-08\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    // As the dashboard sends it: the file, and the texts as a JSON part
+    private ResultActions uploadCover(String location, String json) throws Exception {
+        var request = multipart(location + "/cover")
+                .file(new MockMultipartFile("file", "photo.webp", "image/webp", photo()))
+                .file(new MockMultipartFile("data", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)));
+        request.cookie(xsrf).header("X-XSRF-TOKEN", xsrf.getValue());
+        ResultActions result = mockMvc.perform(request);
+        entityManager.flush();
+        entityManager.clear();
+        return result;
+    }
+
+    private static byte[] photo() throws IOException {
+        try (InputStream in = DashboardEventControllerTest.class.getResourceAsStream("/images/lossy-40x30.webp")) {
+            assertThat(in).isNotNull();
+            return in.readAllBytes();
+        }
     }
 
     /** Creates the conference and answers its address. */

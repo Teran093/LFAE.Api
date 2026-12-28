@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Storage in a map, for tests that check which files were saved or deleted without touching the disk. */
@@ -21,6 +22,11 @@ public class InMemoryImageStorage implements ImageStorage {
         }
         files.put(key, content.clone());
         savedAt.put(key, Instant.now());
+    }
+
+    @Override
+    public Optional<byte[]> read(String key) {
+        return Optional.ofNullable(files.get(key));
     }
 
     /** A file saved at that moment, for tests about old files. */

@@ -1,6 +1,6 @@
 # How photos are stored
 
-A guide to how the API keeps the churches' photos, written to learn from. It grows with part 8 of
+A guide to how the API keeps the photos of churches and events, written to learn from. It grows with part 8 of
 `dev-churches`: sections for pieces not written yet say so. Decisions and their dates are in
 `RESTRUCTURE.md` ("Part 8, in pieces").
 
@@ -19,6 +19,9 @@ Two more tables hang from `images`:
 - `church_images`: which church the photo belongs to, and whether it is the **cover** or a **gallery**
   photo (with its position).
 
+An event's photo has its own link table, `event_images`: only a cover, no gallery. This guide follows a
+church's photo; [Events](#events) says what changes.
+
 Visitors never ask the API for a photo. The website gets each photo's URL from the API's JSON and
 the browser downloads it straight from storage. In production that is R2 at
 `https://images.lifeforall-europe.org/`, so a visit with ten photos doesn't wake the API ten times.
@@ -34,7 +37,8 @@ the browser downloads it straight from storage. In production that is R2 at
 3. **Spring's size limit:** a file over 2 MB is refused before any of our code runs (see
    [The 2 MB limit](#the-2-mb-limit)).
 4. **The checks**, in
-   [`ChurchImageService.upload`](../src/main/java/com/lfae/api/services/ChurchImageService.java): see
+   [`ChurchImageService.upload`](../src/main/java/com/lfae/api/services/ChurchImageService.java) with
+   [`ImageService`](../src/main/java/com/lfae/api/services/ImageService.java): see
    [The rules](#the-rules). **All of them run before anything is saved**, so a refused upload leaves
    nothing behind.
 5. **The file is saved** in storage under a key the API makes up: `churches/<random uuid>.webp`.
@@ -141,10 +145,11 @@ transform: scale(1.4);
 ## Storage: one interface, two homes
 
 The code never talks to a folder or to R2 directly. It uses an interface,
-[`ImageStorage`](../src/main/java/com/lfae/api/storage/ImageStorage.java), with three methods:
+[`ImageStorage`](../src/main/java/com/lfae/api/storage/ImageStorage.java), with four methods:
 
 ```java
 void save(String key, byte[] content, String contentType);
+Optional<byte[]> read(String key); // only to copy a photo: visitors never read through the API
 void delete(String key);
 List<StoredFile> list();
 ```
@@ -165,7 +170,7 @@ fixes conditions when it is built, and production's value only arrives when it s
 
 ### The keys
 
-- The API makes every key: `churches/` + a random UUID + `.webp`. **The uploaded file's name is never
+- The API makes every key: `churches/` or `events/` + a random UUID + `.webp`. **The uploaded file's name is never
   used**: it could hold `../` to escape the folder, clash with another photo, or reveal something
   ("ana-at-home.jpg").
 - **A file never changes.** Replacing a photo uploads a new file with a new key and deletes the old
@@ -256,8 +261,8 @@ lines and needs nothing.
 
 **What it doesn't check:** the picture data itself. A file with a correct header and garbage inside
 would pass and show as a broken image. That is harmless: it is stored as `image/webp`, served with
-`X-Content-Type-Options: nosniff` (the browser never runs it as anything else), and only owners and
-editors can upload.
+`X-Content-Type-Options: nosniff` (the browser never runs it as anything else), and only people
+signed in to the dashboard can upload.
 
 ## Files and the transaction
 
@@ -274,6 +279,7 @@ does. So without care:
 | Method              | Now                | If the transaction commits | If it rolls back      |
 | ------------------- | ------------------ | -------------------------- | --------------------- |
 | `saveInTransaction` | saves the file     | nothing more               | deletes the file      |
+| `copyInTransaction` | copies the file    | nothing more               | deletes the copy      |
 | `deleteAfterCommit` | nothing            | deletes the file           | nothing (row is back) |
 
 Two choices worth noticing:
@@ -285,7 +291,7 @@ Two choices worth noticing:
   decided; failing the request then would tell the editor "it didn't work" when it did. The file is
   left behind, which costs a little space and nothing else.
 
-Both methods refuse to run outside a transaction: nobody would run the steps they register. The
+They all refuse to run outside a transaction: nobody would run the steps they register. The
 tests in `ImageFilesTest` use a transaction manager with no database, to watch exactly what happens
 on commit and on rollback.
 
@@ -296,7 +302,7 @@ Three layers; the first stops a huge upload before it reaches our code:
 1. `spring.servlet.multipart.max-file-size=2MB` (and `max-request-size=3MB` for the texts). Spring
    refuses bigger uploads before the controller; `GlobalExceptionHandler` answers **413
    `IMAGE_TOO_LARGE`**.
-2. `ChurchImageService` checks the size again (`400 IMAGE_TOO_LARGE`), for any caller that skips Spring.
+2. `ImageService` checks the size again (`400 IMAGE_TOO_LARGE`), for any caller that skips Spring.
 3. The table's own check, `chk_images_size` (at most 2,097,152 bytes), in case anything slips by.
 
 `server.tomcat.max-swallow-size=5MB` lets Tomcat read the rest of a refused upload, so the browser
@@ -328,6 +334,25 @@ this.http.post(`/api/dashboard/churches/${id}/images`, form); // no Content-Type
 
 Reading the photos needs no endpoint of its own: they come with the church (see above).
 
+## Events
+
+[`ImageService`](../src/main/java/com/lfae/api/services/ImageService.java) holds what every photo has in
+common: the checks, the file and its rows, the texts and the framing.
+[`ChurchImageService`](../src/main/java/com/lfae/api/services/ChurchImageService.java) and
+[`EventImageService`](../src/main/java/com/lfae/api/services/EventImageService.java) only link a photo to
+its owner. An event has one optional cover, with a church cover's rules, and contributors manage it too:
+
+| Request (under `/api/dashboard/events/{id}`) | Body                                            | Answer               |
+| -------------------------------------------- | ----------------------------------------------- | -------------------- |
+| `POST /cover`                                | multipart: `file` + `data`, without a `kind`    | `201` with the photo |
+| `PUT /cover/{imageId}`                       | `{"translations": [...], "framing": {...}}`     | `200` with the photo |
+| `DELETE /cover/{imageId}`                    | none                                            | `204`                |
+
+- **The photo's id is in the address** though there is only one: if someone replaced the cover while you
+  were writing its texts, the answer is a `404`, and they don't end up describing another photo.
+- **Duplicating an event copies the file too.** A photo belongs to one event only, so deleting the cover of
+  one never leaves the other without it. If the original's file is missing, the duplicate has no cover.
+
 ## How it is tested
 
 | Test                       | What it shows                                                                 |
@@ -338,6 +363,7 @@ Reading the photos needs no endpoint of its own: they come with the church (see 
 | `ImageSweepServiceTest`    | Which files the sweep deletes, and when it refuses                            |
 | `ImageFilesTest`           | Files on commit and on rollback, with a transaction manager and no database   |
 | `ChurchImageServiceTest`   | Every rule, where photos go, edits, order, deletion, activity lines           |
+| `EventImageServiceTest`    | An event's cover: replacing, editing, deleting, activity lines                 |
 | `ChurchImageControllerTest` | The HTTP requests as the dashboard sends them, and the file served at its URL |
 | `ChurchImageServerTest`    | The real server: the 413 through Tomcat, and files deleted after real commits |
 

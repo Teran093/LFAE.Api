@@ -6,6 +6,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.Optional;
+
 /**
  * Saves and deletes image files in step with the database transaction, so a file and its row live
  * and die together. Storage can't take part in the transaction, so each method registers what to do
@@ -34,6 +36,20 @@ public class ImageFiles {
                 }
             }
         });
+    }
+
+    /**
+     * Copies a file to a new key, with the same care as saveInTransaction. False if the original is
+     * missing, which the weekly sweep also reports.
+     */
+    public boolean copyInTransaction(String fromKey, String toKey, String contentType) {
+        Optional<byte[]> content = storage.read(fromKey);
+        if (content.isEmpty()) {
+            log.warn("Couldn't copy the image file {}: it is missing", fromKey);
+            return false;
+        }
+        saveInTransaction(toKey, content.get(), contentType);
+        return true;
     }
 
     /** Deletes the file once the transaction has committed: if it rolls back, the row is back and needs it. */
