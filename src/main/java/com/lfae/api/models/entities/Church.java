@@ -194,6 +194,18 @@ public class Church {
         return name;
     }
 
+    /**
+     * The city in this language only where one was written ("Lisbon"); otherwise the local name ("Lisboa"),
+     * never the English one: a Spanish visitor reads "Lisboa", not "Lisbon".
+     */
+    public String cityIn(String languageCode) {
+        String translated = Translations.in(translations, languageCode, ChurchTranslation::getCity);
+        if (translated != null) {
+            return translated;
+        }
+        return city;
+    }
+
     public boolean isInTrash() {
         return deletedAt != null;
     }

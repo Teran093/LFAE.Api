@@ -5,7 +5,6 @@ import com.lfae.api.models.dto.ChurchContactResponse;
 import com.lfae.api.models.dto.ChurchDetailResponse;
 import com.lfae.api.models.dto.ChurchSummaryResponse;
 import com.lfae.api.models.dto.CountryResponse;
-import com.lfae.api.models.dto.ImageFramingDto;
 import com.lfae.api.models.dto.ImageResponse;
 import com.lfae.api.models.dto.MeetingResponse;
 import com.lfae.api.models.entities.Church;
@@ -14,11 +13,11 @@ import com.lfae.api.models.entities.ChurchMeeting;
 import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.Image;
 import com.lfae.api.models.entities.ImageKind;
-import com.lfae.api.models.entities.ImageTranslation;
 import com.lfae.api.models.entities.MeetingTypeTranslation;
 import com.lfae.api.repositories.ChurchImageRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.storage.ImageUrls;
+import com.lfae.api.utils.Texts;
 import com.lfae.api.utils.Translations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,7 +89,7 @@ public class PublicChurchService {
                     church.getSlug(),
                     church.getType(),
                     name(church, language, fallback),
-                    city(church, language),
+                    church.cityIn(language),
                     country(church, countryNames),
                     church.getAddress(),
                     church.getLatitude(),
@@ -135,30 +134,20 @@ public class PublicChurchService {
                 church.getSlug(),
                 church.getType(),
                 name(church, language, fallback),
-                city(church, language),
+                church.cityIn(language),
                 country(church, countryNameService.namesIn(language, fallback)),
                 church.getAddress(),
                 church.getLatitude(),
                 church.getLongitude(),
                 meetings(church, language, fallback),
                 cover,
-                paragraphs(description),
+                Texts.paragraphs(description),
                 contact(church),
                 gallery);
     }
 
     private static String name(Church church, String language, String fallback) {
         return Translations.pick(church.getTranslations(), language, fallback, ChurchTranslation::getName);
-    }
-
-    // The city in `language` only where one was written ("Lisbon"); otherwise the local name ("Lisboa"),
-    // never the English one: a Spanish visitor reads "Lisboa", not "Lisbon"
-    private static String city(Church church, String language) {
-        String translated = Translations.in(church.getTranslations(), language, ChurchTranslation::getCity);
-        if (translated != null) {
-            return translated;
-        }
-        return church.getCity();
     }
 
     private static CountryResponse country(Church church, Map<String, String> countryNames) {
@@ -192,11 +181,7 @@ public class PublicChurchService {
     }
 
     private ImageResponse toImage(Image image, String language, String fallback) {
-        String alt = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getAltText);
-        String caption = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getCaption);
-        String url = imageUrls.of(image.getStorageKey());
-        return new ImageResponse(url, image.getWidth(), image.getHeight(), alt, caption,
-                ImageFramingDto.of(image));
+        return ImageResponse.of(image, imageUrls.of(image.getStorageKey()), language, fallback);
     }
 
     private Map<UUID, ChurchImage> coversOf(List<Church> churches) {
@@ -210,21 +195,5 @@ public class PublicChurchService {
             covers.put(cover.getChurch().getId(), cover);
         }
         return covers;
-    }
-
-    // The description's paragraphs: split at blank lines, never an empty paragraph
-    private static List<String> paragraphs(String description) {
-        List<String> result = new ArrayList<>();
-        if (description == null) {
-            return result;
-        }
-        // \R is any line break (\n or \r\n); a "blank line" may hold spaces
-        for (String paragraph : description.split("\\R\\s*\\R")) {
-            String trimmed = paragraph.trim();
-            if (!trimmed.isEmpty()) {
-                result.add(trimmed);
-            }
-        }
-        return result;
     }
 }
