@@ -300,11 +300,13 @@ class DashboardEventServiceTest {
     @Test
     void aPastEventKeepsAChurchThatWentToTheTrash() {
         UUID church = savedChurch("porto");
-        UUID id = service.create(userId, form("youth-day", church, null, null, ENGLISH)).id();
+        UUID id = savedEvent("youth-day", TODAY.minusDays(1));
+        eventRepository.findById(id).orElseThrow().setChurch(churchRepository.findById(church).orElseThrow());
         churchRepository.findById(church).orElseThrow().moveToTrash(userId, BEFORE);
         forget();
 
-        service.update(userId, id, form("renamed", church, null, 1, ENGLISH));
+        service.update(userId, id, new EventRequest("renamed", TODAY.minusDays(1), null, null, null, church, null,
+                RegistrationStatus.CLOSED, null, List.of(ENGLISH), 1));
 
         assertThat(service.findById(id).slug()).isEqualTo("renamed");
     }
@@ -404,6 +406,39 @@ class DashboardEventServiceTest {
         assertThat(service.suggestSlug("Conference 2027", 2027)).isEqualTo("conference-2027-2");
         trash(savedEvent("youth-day-2028"));
         assertThat(service.suggestSlug("Youth Day", 2028)).isEqualTo("youth-day-2028-2");
+    }
+
+    @Test
+    void aPastEventCannotMoveToNewDatesAtAChurchInTheTrash() {
+        UUID churchId = savedChurch("lisboa");
+        UUID id = savedEvent("conference", TODAY.minusDays(3));
+        eventRepository.findById(id).orElseThrow().setChurch(churchRepository.findById(churchId).orElseThrow());
+        churchRepository.findById(churchId).orElseThrow().moveToTrash(userId, BEFORE);
+        forget();
+
+        assertRefused("EVENT_CHURCH_IN_TRASH", () -> service.update(userId, id, form("conference", churchId, null, 1, ENGLISH)));
+    }
+
+    // --- The trash ---
+
+    @Test
+    void movingToTheTrashHidesTheEventAndKeepsItsData() {
+        UUID id = savedEvent("conference");
+
+        service.moveToTrash(userId, id);
+        forget();
+
+        Event trashed = eventRepository.findById(id).orElseThrow();
+        assertThat(trashed.getDeletedAt()).isEqualTo(NOW);
+        assertThat(trashed.getDeletedBy()).isEqualTo(userId);
+        assertThat(trashed.getSlug()).isEqualTo("conference");
+        assertThat(trashed.getTranslations()).hasSize(2);
+        // Trashing isn't an edit
+        assertThat(trashed.getUpdatedAt()).isEqualTo(BEFORE);
+        assertThat(service.findAll("en")).isEmpty();
+        // Its 90 days never start again
+        assertThatThrownBy(() -> service.moveToTrash(userId, id)).isInstanceOf(ResourceNotFoundException.class);
+        assertLines(id, "Conference", ActivityAction.DELETE);
     }
 
     // --- Duplicating ---

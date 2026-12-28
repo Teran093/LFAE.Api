@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** A church's meetings, saved and read through the church form as the dashboard does. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class,
+@Import({DashboardChurchService.class, EventDays.class, ChurchContactService.class, ChurchMeetingService.class,
         CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
 class ChurchMeetingServiceTest {
 

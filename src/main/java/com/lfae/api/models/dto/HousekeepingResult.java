@@ -7,6 +7,7 @@ package com.lfae.api.models.dto;
 public record HousekeepingResult(
         int activityLinesDeleted,
         int sessionsDeleted,
+        int eventsPurged,
         int churchesPurged,
         int consentsDeleted,
         int orphanFilesDeleted,

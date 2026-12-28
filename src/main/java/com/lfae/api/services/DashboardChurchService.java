@@ -18,6 +18,7 @@ import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.CountryRepository;
+import com.lfae.api.repositories.EventRepository;
 import com.lfae.api.repositories.LanguageRepository;
 import com.lfae.api.utils.Languages;
 import com.lfae.api.utils.Numbers;
@@ -55,6 +56,8 @@ public class DashboardChurchService {
     private final ChurchContactService churchContactService;
     private final ChurchMeetingService churchMeetingService;
     private final ChurchImageService churchImageService;
+    private final EventRepository eventRepository;
+    private final EventDays eventDays;
     private final Clock clock;
 
     public DashboardChurchService(ChurchRepository churchRepository,
@@ -66,6 +69,8 @@ public class DashboardChurchService {
                                   ChurchContactService churchContactService,
                                   ChurchMeetingService churchMeetingService,
                                   ChurchImageService churchImageService,
+                                  EventRepository eventRepository,
+                                  EventDays eventDays,
                                   Clock clock) {
         this.churchRepository = churchRepository;
         this.countryNameService = countryNameService;
@@ -76,6 +81,8 @@ public class DashboardChurchService {
         this.churchContactService = churchContactService;
         this.churchMeetingService = churchMeetingService;
         this.churchImageService = churchImageService;
+        this.eventRepository = eventRepository;
+        this.eventDays = eventDays;
         this.clock = clock;
     }
 
@@ -212,12 +219,18 @@ public class DashboardChurchService {
     /**
      * Takes the church off the website at once; it keeps its slug, its texts and everything else, so
      * it can be restored. A church already in the trash is not found, so its 90 days never start again.
+     * One with events not over yet is a 409: they would lose their place. The church is locked, as in
+     * every change that puts an event in it, so none can appear between this check and the commit.
      */
     @Transactional
     public void moveToTrash(UUID actorId, UUID id) {
-        Church church = findOutsideTrash(id);
-        String name = church.nameOrCity(displayLanguageResolver.defaultCode());
+        Church church = churchRepository.findWithLockByIdAndDeletedAtIsNull(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Church", id));
+        if (eventRepository.existsUpcomingAt(id, eventDays.today())) {
+            throw new ConflictException("The church has events that aren't over yet", "CHURCH_HAS_EVENTS");
+        }
 
+        String name = church.nameOrCity(displayLanguageResolver.defaultCode());
         Instant now = clock.instant();
         church.moveToTrash(actorId, now);
         activityLogRepository.save(ActivityLog.churchTrashed(actorId, id, name, now));

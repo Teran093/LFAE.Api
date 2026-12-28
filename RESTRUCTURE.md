@@ -2097,7 +2097,7 @@ The migrations are now:
     a church is deleted for good, its place is copied to its past events.
   - Invitation letters come later.
 - **Pieces:** 1. tables (`V5_0`) and entities; 2. public reads; 3. dashboard: list, create, edit and
-  publish; 4. cover and duplicate; 5. trash and the rules with churches. Done: 1 to 4.
+  publish; 4. cover and duplicate; 5. trash and the rules with churches. All done.
 - **Taken while writing the public reads (piece 2):**
   - A day ends when it does in Portugal (`Europe/Lisbon`), the last of the ministry's countries: in
     Spain or Germany an event may stay an hour or two longer, but none disappears before it's over.
@@ -2130,6 +2130,19 @@ The migrations are now:
   - An event whose church is in the trash can't be duplicated (`409 EVENT_CHURCH_IN_TRASH`). A cover whose
     file is missing is left out of the duplicate.
   - **For the client:** the code `EVENT_CHURCH_IN_TRASH`, and the photo codes it already knows.
+- **Taken while writing the trash (piece 5):**
+  - An event not over yet, a draft too, keeps its church out of the trash (`409 CHURCH_HAS_EVENTS`). The
+    dashboard lists them from `/api/dashboard/events`, whose events now carry `churchId`.
+  - Both sides lock the church's row, so an event added at the very moment its church is trashed is
+    refused, or the other way round (`EventChurchLockTest`).
+  - A past event keeps a church in the trash, but can't get new dates there, and one still to come isn't
+    restored before its church (`409 EVENT_CHURCH_IN_TRASH`).
+  - Before a church is deleted for good, all its events (those in the trash too) take its place: its name
+    as the venue, its address, position, and the city in each language. Their version goes up, since a form
+    open meanwhile still points to the church.
+  - The housekeeping purges the events before the churches, and answers with `eventsPurged`.
+  - **For the client:** the code `CHURCH_HAS_EVENTS`; `event` lines may also be `delete`, `restore` and
+    `purge`. **For LFAE.Docs:** the pages about churches and roles, once the events have their screens.
 
 ### Maps
 

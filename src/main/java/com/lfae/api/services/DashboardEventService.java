@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -141,7 +142,7 @@ public class DashboardEventService {
         Map<String, EventTranslationDto> texts = textsByLanguage(request);
         String title = requireDefaultTitle(texts);
         Map<String, Language> languages = Languages.findEach(languageRepository, texts.keySet());
-        Church church = findChurch(request.churchId(), null);
+        Church church = findChurch(request, null);
         Country country = findCountry(request.place());
         requireFreeSlug(request.slug(), null);
 
@@ -165,8 +166,9 @@ public class DashboardEventService {
         Event original = eventRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Event", id));
         // A past event keeps a church that went to the trash, but a new one can't take place there
-        if (original.getChurch() != null && original.getChurch().isInTrash()) {
-            throw new ConflictException("The event's church is in the trash: restore it first", "EVENT_CHURCH_IN_TRASH");
+        Church church = original.getChurch();
+        if (church != null && churchRepository.findWithLockByIdAndDeletedAtIsNull(church.getId()).isEmpty()) {
+            throw churchInTrash();
         }
         String title = original.titleOrSlug(displayLanguageResolver.defaultCode());
         int year = request.startDate().getYear();
@@ -204,7 +206,7 @@ public class DashboardEventService {
         // Every check runs before the first change, which the next query would already write
         String title = requireDefaultTitle(texts);
         Map<String, Language> languages = Languages.findEach(languageRepository, texts.keySet());
-        Church church = findChurch(request.churchId(), event.getChurch());
+        Church church = findChurch(request, event.getChurch());
         Country country = findCountry(request.place());
         requireFreeSlug(request.slug(), id);
 
@@ -244,6 +246,19 @@ public class DashboardEventService {
         }
     }
 
+    /**
+     * Takes the event off the website; an owner can restore it for 90 days. One already in the trash is
+     * not found, so its 90 days never start again.
+     */
+    @Transactional
+    public void moveToTrash(UUID actorId, UUID id) {
+        Event event = findToChange(id);
+        String title = event.titleOrSlug(displayLanguageResolver.defaultCode());
+        Instant now = clock.instant();
+        event.moveToTrash(actorId, now);
+        activityLogRepository.save(ActivityLog.eventTrashed(actorId, id, title, now));
+    }
+
     private Event findToChange(UUID id) {
         return eventRepository.findWithLockByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Event", id));
@@ -271,16 +286,33 @@ public class DashboardEventService {
         return defaultTexts.title();
     }
 
-    // A church in the trash can't be chosen, but a past event keeps the one it had (`current`)
-    private Church findChurch(UUID churchId, Church current) {
+    // A church in the trash can't be chosen, but an event already over keeps the one it had (`current`).
+    // The church is locked, so nobody trashes it at the same moment (see DashboardChurchService.moveToTrash)
+    private Church findChurch(EventRequest request, Church current) {
+        UUID churchId = request.churchId();
         if (churchId == null) {
             return null;
         }
-        if (current != null && current.getId().equals(churchId)) {
-            return current;
+        Optional<Church> church = churchRepository.findWithLockByIdAndDeletedAtIsNull(churchId);
+        if (church.isPresent()) {
+            return church.get();
         }
-        return churchRepository.findByIdAndDeletedAtIsNull(churchId)
-                .orElseThrow(() -> new BusinessValidationException("Unknown church: '" + churchId + "'", "UNKNOWN_CHURCH"));
+        if (current == null || !current.getId().equals(churchId)) {
+            throw new BusinessValidationException("Unknown church: '" + churchId + "'", "UNKNOWN_CHURCH");
+        }
+
+        LocalDate lastDay = request.endDate();
+        if (lastDay == null) {
+            lastDay = request.startDate();
+        }
+        if (!eventDays.isOver(lastDay)) {
+            throw churchInTrash();
+        }
+        return current;
+    }
+
+    private static ConflictException churchInTrash() {
+        return new ConflictException("The event's church is in the trash: restore it first", "EVENT_CHURCH_IN_TRASH");
     }
 
     private Country findCountry(EventPlaceDto place) {
@@ -411,11 +443,13 @@ public class DashboardEventService {
 
     private DashboardEventSummaryResponse toSummary(Event event, String language, String fallback,
                                                     Map<String, String> countryNames) {
+        UUID churchId = null;
         String churchName = null;
         String city = event.cityIn(language);
         Country country = event.getCountry();
         Church church = event.getChurch();
         if (church != null) {
+            churchId = church.getId();
             churchName = Translations.pick(church.getTranslations(), language, fallback, ChurchTranslation::getName);
             city = church.cityIn(language);
             country = church.getCountry();
@@ -429,6 +463,7 @@ public class DashboardEventService {
                 eventDays.isOver(event),
                 event.getStartDate(),
                 event.getEndDate(),
+                churchId,
                 churchName,
                 city,
                 countryResponse,

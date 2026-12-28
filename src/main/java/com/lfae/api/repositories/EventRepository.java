@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -29,6 +30,21 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
 
     /** The event using the slug, in the trash or not: the dashboard says which when it's taken. */
     Optional<Event> findBySlug(String slug);
+
+    /** The trash, for the owners' Trash tab. */
+    List<Event> findByDeletedAtIsNotNull();
+
+    /** The events trashed before cutoff, which the weekly housekeeping deletes for good. */
+    List<Event> findByDeletedAtBefore(Instant cutoff);
+
+    /** Every event at this church, the trash included. */
+    List<Event> findByChurch_Id(UUID churchId);
+
+    /** Whether the church has an event not over yet, a draft too: then it can't go to the trash. */
+    @Query("""
+            SELECT COUNT(e) > 0 FROM Event e
+            WHERE e.church.id = :churchId AND e.deletedAt IS NULL AND COALESCE(e.endDate, e.startDate) >= :today""")
+    boolean existsUpcomingAt(UUID churchId, LocalDate today);
 
     /** The website's list: published, not in the trash and not over on this day; the soonest first. */
     @Query("""

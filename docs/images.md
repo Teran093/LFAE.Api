@@ -352,6 +352,7 @@ its owner. An event has one optional cover, with a church cover's rules, and con
   were writing its texts, the answer is a `404`, and they don't end up describing another photo.
 - **Duplicating an event copies the file too.** A photo belongs to one event only, so deleting the cover of
   one never leaves the other without it. If the original's file is missing, the duplicate has no cover.
+- **Deleting an event for good** deletes its cover first (`EventImageService.deleteCoverOf`), as with a church.
 
 ## How it is tested
 

@@ -117,6 +117,17 @@ public class EventImageService {
                 .ifPresent(image -> eventImageRepository.save(new EventImage(copy, image)));
     }
 
+    /**
+     * Deletes the cover of an event being deleted for good: the rows now, the file after the commit. Logs
+     * nothing: the purge writes its own line.
+     */
+    @Transactional
+    public void deleteCoverOf(UUID eventId) {
+        eventImageRepository.findByEvent_Id(eventId).ifPresent(this::remove);
+        // event_images won't let the event go while a row points to it: delete it in the database first
+        eventImageRepository.flush();
+    }
+
     // Locked, so two covers uploaded at the same moment replace each other instead of clashing
     private Event findToChange(UUID eventId) {
         return eventRepository.findWithLockByIdAndDeletedAtIsNull(eventId)

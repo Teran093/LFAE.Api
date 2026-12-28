@@ -27,6 +27,11 @@ public class EventDays {
 
     /** Whether its last day has passed. */
     public boolean isOver(Event event) {
-        return event.lastDay().isBefore(today());
+        return isOver(event.lastDay());
+    }
+
+    /** The same for an event whose last day is this one. */
+    public boolean isOver(LocalDate lastDay) {
+        return lastDay.isBefore(today());
     }
 }

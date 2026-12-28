@@ -12,6 +12,7 @@ import com.lfae.api.models.entities.Church;
 import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.ChurchType;
 import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Event;
 import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
@@ -32,6 +33,7 @@ import org.springframework.context.annotation.Import;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -42,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** What the dashboard writes: creating, editing and trashing a church, the checks and the activity lines. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({DashboardChurchService.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
+@Import({DashboardChurchService.class, EventDays.class, ChurchContactService.class, ChurchMeetingService.class, CountryNameService.class, DisplayLanguageResolver.class, ImageTestBeans.class})
 class DashboardChurchServiceWriteTest {
 
     private static final Instant BEFORE = Instant.parse("2026-12-01T10:00:00Z");
@@ -262,6 +264,23 @@ class DashboardChurchServiceWriteTest {
     }
 
     @Test
+    void aChurchWithEventsNotOverYetCannotBeTrashed() {
+        LocalDate today = LocalDate.ofInstant(NOW, ZoneOffset.UTC);
+        UUID id = savedChurch("lisboa");
+        UUID toCome = savedEvent("conference", id, today);
+        savedEvent("youth-day", id, today.minusDays(1));
+
+        // Its last day counts, and so does a draft
+        assertRefused("CHURCH_HAS_EVENTS", () -> service.moveToTrash(editorId, id));
+
+        // One that is over, or in the trash, doesn't stop it
+        entityManager.find(Event.class, toCome).moveToTrash(editorId, BEFORE);
+        forget();
+        service.moveToTrash(editorId, id);
+        assertThat(churchRepository.findById(id).orElseThrow().isInTrash()).isTrue();
+    }
+
+    @Test
     void aChurchInTheTrashOrAnUnknownIdCannotBeTrashed() {
         UUID id = savedChurch("lisboa");
         churchRepository.findById(id).orElseThrow().moveToTrash(editorId, BEFORE);
@@ -308,6 +327,15 @@ class DashboardChurchServiceWriteTest {
     }
 
     /** A church saved earlier, with exactly the values savedForm sends. */
+    private UUID savedEvent(String slug, UUID churchId, LocalDate lastDay) {
+        Event event = new Event(slug, lastDay.minusDays(2), null, BEFORE);
+        event.setDates(lastDay.minusDays(2), lastDay, null, null);
+        event.setChurch(churchRepository.findById(churchId).orElseThrow());
+        entityManager.persist(event);
+        forget();
+        return event.getId();
+    }
+
     private UUID savedChurch(String slug) {
         Church church = new Church(ChurchType.CHURCH, slug, entityManager.getReference(Country.class, "PT"), "Lisboa",
                 null, BEFORE);

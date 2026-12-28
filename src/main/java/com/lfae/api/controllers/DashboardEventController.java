@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +27,10 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
-/** Managing events: every signed-in user reads, writes and publishes them (rules in SecurityConfig). */
+/**
+ * Managing events: every signed-in user reads, writes and publishes them; owners and editors move them to
+ * the trash (rules in SecurityConfig).
+ */
 @RestController
 @RequestMapping("/api/dashboard/events")
 public class DashboardEventController {
@@ -86,6 +90,13 @@ public class DashboardEventController {
             @Valid @RequestBody EventRequest request
     ) {
         return dashboardEventService.update(currentUser.id(), id, request);
+    }
+
+    /** Moves the event to the trash, not deleted for good; 404 if it's already there. Owners and editors only. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void moveToTrash(@AuthenticationPrincipal LfaeUser currentUser, @PathVariable UUID id) {
+        dashboardEventService.moveToTrash(currentUser.id(), id);
     }
 
     /** Puts the event on the website, or takes it off. */

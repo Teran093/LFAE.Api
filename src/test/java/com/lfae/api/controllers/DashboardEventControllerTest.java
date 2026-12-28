@@ -205,6 +205,32 @@ class DashboardEventControllerTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
+    @Test
+    @WithLfaeUser(role = Role.OWNER)
+    void anEventGoesToTheTrashAndComesBack() throws Exception {
+        String location = create();
+        String id = location.substring(EVENTS.length() + 1);
+        write(put(location + "/published"), "{\"published\": true}");
+
+        write(delete(location), "").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/events/conference")).andExpect(status().isNotFound());
+        mockMvc.perform(get(location)).andExpect(status().isNotFound());
+        mockMvc.perform(get(EVENTS + "/trash").param("lang", "es"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].title").value("Conference"))
+                .andExpect(jsonPath("$[0].purgeAt").isString());
+
+        write(post(EVENTS + "/trash/" + id + "/restore"), "").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/events/conference")).andExpect(status().isOk());
+
+        write(delete(EVENTS + "/trash/" + id), "").andExpect(status().isNotFound());
+        write(delete(location), "").andExpect(status().isNoContent());
+        write(delete(EVENTS + "/trash/" + id), "").andExpect(status().isNoContent());
+        mockMvc.perform(get(EVENTS + "/trash")).andExpect(jsonPath("$.length()").value(0));
+    }
+
     // As the dashboard sends it: the file, and the texts as a JSON part
     private ResultActions uploadCover(String location, String json) throws Exception {
         var request = multipart(location + "/cover")

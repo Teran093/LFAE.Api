@@ -220,6 +220,21 @@ public class ActivityLog {
         return onEvent(actorId, ActivityAction.UNPUBLISH, eventId, title, now);
     }
 
+    /** An event was moved to the trash. Deleting it for good will be a PURGE line. */
+    public static ActivityLog eventTrashed(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.DELETE, eventId, title, now);
+    }
+
+    /** An event came back from the trash, as it was. */
+    public static ActivityLog eventRestored(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.RESTORE, eventId, title, now);
+    }
+
+    /** An event was deleted for good. {@code actorId} is {@code null} when the housekeeping did it after 90 days. */
+    public static ActivityLog eventPurged(UUID actorId, UUID eventId, String title, Instant now) {
+        return onEvent(actorId, ActivityAction.PURGE, eventId, title, now);
+    }
+
     private static ActivityLog onEvent(UUID actorId, ActivityAction action, UUID eventId, String title, Instant now) {
         return new ActivityLog(now, actorId, null, action, null, TARGET_EVENT, eventId.toString(), title);
     }

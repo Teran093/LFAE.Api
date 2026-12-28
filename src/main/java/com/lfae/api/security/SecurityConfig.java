@@ -96,6 +96,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.PUT, "/api/dashboard/churches/*/gallery").hasAnyRole("OWNER", "EDITOR")
                 .requestMatchers(HttpMethod.DELETE, "/api/dashboard/churches/*/images/*").hasAnyRole("OWNER", "EDITOR")
+                // Events' trash: owners only. Before the rule for one event, whose * would let everyone read it
+                .requestMatchers(HttpMethod.GET, "/api/dashboard/events/trash").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/dashboard/events/trash/*/restore").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/events/trash/*").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/dashboard/events/*").hasAnyRole("OWNER", "EDITOR")
                 // Events: contributors write and publish them too (Isaac, 2026-12-28)
                 .requestMatchers(HttpMethod.GET, "/api/dashboard/events", "/api/dashboard/events/*").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/dashboard/events", "/api/dashboard/events/*/duplicate").authenticated()

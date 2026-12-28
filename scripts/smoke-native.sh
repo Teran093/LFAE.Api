@@ -177,6 +177,20 @@ INSERT INTO image_translations (image_id, language_code, alt_text)
 VALUES ('00000000-0000-0000-0000-000000000022', 'en', 'A street in Porto');
 INSERT INTO church_images (image_id, church_id, kind, position)
 VALUES ('00000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000011', 'gallery', 0);
+
+-- An event to come in Lisbon; a past one in Porto, which keeps its place when that church is deleted for
+-- good; and one 91 days in the trash
+INSERT INTO events (id, slug, published, start_date, start_time, church_id, registration, created_at, updated_at)
+VALUES ('00000000-0000-0000-0000-000000000030', 'conference', true, current_date + 30, '20:00',
+        '00000000-0000-0000-0000-000000000010', 'coming_soon', now(), now()),
+       ('00000000-0000-0000-0000-000000000031', 'past-event', true, current_date - 120, NULL,
+        '00000000-0000-0000-0000-000000000011', 'not_needed', now(), now());
+INSERT INTO event_translations (event_id, language_code, title, description)
+VALUES ('00000000-0000-0000-0000-000000000030', 'en', 'Conference', E'First day.\n\nSecond day.');
+INSERT INTO events (id, slug, start_date, city, country_code, registration, created_at, updated_at, deleted_at, deleted_by)
+SELECT '00000000-0000-0000-0000-000000000032', 'trashed-event', current_date + 60, 'Madrid', 'ES', 'coming_soon',
+       now() - interval '100 days', now() - interval '100 days', now() - interval '91 days', id
+FROM users WHERE role = 'owner';
 SQL
 
 churches=$(curl -s "${worker[@]}" "$BASE/api/churches?lang=en")
@@ -189,6 +203,12 @@ check "church page: description, gallery and caption" "yes" \
   "$(echo "$church" | grep -q '"Second paragraph."' && echo "$church" | grep -q '"caption":"Sunday service"' \
     && echo yes || echo no)"
 check "church in the trash: 404" "404" "$(status "${worker[@]}" "$BASE/api/churches/porto")"
+events=$(curl -s "${worker[@]}" "$BASE/api/events?lang=en")
+check "event list: only the published one to come, at its church" "yes" \
+  "$(echo "$events" | grep -q '"startTime":"20:00"' && echo "$events" | grep -q '"Church in Lisbon"' \
+    && [ "$(echo "$events" | grep -o '"title"' | wc -l | tr -d ' ')" = "1" ] && echo yes || echo no)"
+check "event page: its description" "yes" \
+  "$(curl -s "${worker[@]}" "$BASE/api/events/conference?lang=en" | grep -q '"Second day."' && echo yes || echo no)"
 # Photos come from R2's own address: the API serves no folder in production
 check "no /images/ folder in production: 404" "404" "$(status "${worker[@]}" "$BASE/images/churches/smoke-cover.webp")"
 
@@ -213,14 +233,18 @@ check "housekeeping without its token: 401" "401" "$(status -X POST "$BASE/api/i
 # The gallery photo has a row but no file in storage: it is counted
 housekeeping=$(curl -s -X POST -H "Authorization: Bearer $HOUSEKEEPING_TOKEN" "$BASE/api/internal/housekeeping")
 check "housekeeping with its token: its counts" \
-  '"churchesPurged":1,"consentsDeleted":0,"orphanFilesDeleted":1,"photosWithoutFile":1' \
-  "$(echo "$housekeeping" | grep -o '"churchesPurged".*[0-9]')"
+  '"eventsPurged":1,"churchesPurged":1,"consentsDeleted":0,"orphanFilesDeleted":1,"photosWithoutFile":1' \
+  "$(echo "$housekeeping" | grep -o '"eventsPurged".*[0-9]')"
 files=$(docker exec "$R2" sh -c "ls /files/lfae-images/churches" | sort | paste -sd, -)
 check "only the used and the new files are left in storage" "smoke-cover.webp,smoke-uploading.webp" "$files"
 # The church 91 days in the trash is gone, its photo's row too
 purged=$(docker exec "$DB" psql -U lfae_admin -d lfae -tA -c \
   "SELECT (SELECT count(*) FROM churches WHERE slug = 'porto') + (SELECT count(*) FROM images WHERE storage_key = 'churches/smoke-trashed.webp')")
 check "housekeeping purged the old church and its photo" "0" "$purged"
+
+place=$(docker exec "$DB" psql -U lfae_admin -d lfae -tA -c \
+  "SELECT church_id IS NULL, venue, city, country_code FROM events WHERE slug = 'past-event'")
+check "the past event kept its church's place" "t|Mission centre in Porto|Porto|PT" "$place"
 
 # Native-image problems that don't break a request still show up in the log
 problems=$(docker logs "$API" 2>&1 | grep -cE "ERROR|MissingReflection|MissingResource|Serializ" || true)

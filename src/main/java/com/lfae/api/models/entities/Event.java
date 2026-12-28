@@ -284,6 +284,17 @@ public class Event {
         this.address = trimToNull(address);
     }
 
+    /** Writes the city of its own place in this language, next to the texts it may already have. */
+    public void translateCity(Language language, String city) {
+        for (EventTranslation texts : translations) {
+            if (texts.getLanguage().getCode().equals(language.getCode())) {
+                texts.setTexts(texts.getTitle(), texts.getSummary(), texts.getDescription(), city);
+                return;
+            }
+        }
+        translations.add(new EventTranslation(this, language, null, null, null, city));
+    }
+
     /** Where its own place is on the map: both numbers or neither. */
     public void setPosition(BigDecimal latitude, BigDecimal longitude) {
         this.latitude = latitude;
