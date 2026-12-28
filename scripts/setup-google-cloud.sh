@@ -4,7 +4,7 @@
 #
 #   PROJECT_ID=lfae-123456 bash scripts/setup-google-cloud.sh
 #
-# It asks for the database, Google sign-in and first owner values, so none of them is in this public
+# It asks for the database, Google sign-in, R2 and first owner values, so none of them is in this public
 # repository. Safe to run again: what already exists is kept, secrets included.
 
 set -euo pipefail
@@ -96,9 +96,12 @@ gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" --location="$
 echo "== Secrets"
 ask_secret lfae-db-password "Neon: password of lfae_api"
 ask_secret lfae-google-client-secret "Google: client secret of \"LFAE production\""
+ask_secret lfae-r2-access-key-id "R2: Access Key ID of the token for lfae-images"
+ask_secret lfae-r2-secret-access-key "R2: Secret Access Key of the same token"
 random_secret lfae-housekeeping-token
 random_secret lfae-worker-secret
-for secret in lfae-db-password lfae-google-client-secret lfae-housekeeping-token lfae-worker-secret; do
+for secret in lfae-db-password lfae-google-client-secret lfae-housekeeping-token lfae-worker-secret \
+  lfae-r2-access-key-id lfae-r2-secret-access-key; do
   gcloud secrets add-iam-policy-binding "$secret" \
     --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor >/dev/null
 done
@@ -127,6 +130,24 @@ else
     --set-env-vars="^|^SPRING_PROFILES_ACTIVE=prod|DB_URL=jdbc:postgresql://$db_host/lfae|DB_USERNAME=lfae_api|GOOGLE_CLIENT_ID=$google_client_id|LFAE_BOOTSTRAP_OWNER_EMAIL=$owner_email" \
     --set-secrets="DB_PASSWORD=lfae-db-password:latest,GOOGLE_CLIENT_SECRET=lfae-google-client-secret:latest,LFAE_HOUSEKEEPING_TOKEN=lfae-housekeeping-token:latest,LFAE_WORKER_SECRET=lfae-worker-secret:latest"
 fi
+
+echo "== Photos in Cloudflare R2"
+settings=$(gcloud run services describe "$SERVICE" --region="$REGION" --format=json)
+if [[ $settings == *'"LFAE_R2_ENDPOINT"'* ]]; then
+  echo "  already set, kept"
+else
+  r2_account_id="" images_url=""
+  ask r2_account_id "Cloudflare: Account ID (32 letters and numbers)"
+  ask images_url "Public address of the bucket lfae-images (https://…)"
+  if [[ ! $r2_account_id =~ ^[0-9a-f]{32}$ || ! $images_url =~ ^https://[a-z0-9.-]+/?$ ]]; then
+    echo "The Account ID or the address isn't complete. Run this again." >&2
+    exit 1
+  fi
+  gcloud run services update "$SERVICE" --region="$REGION" \
+    --update-env-vars="LFAE_R2_ENDPOINT=https://$r2_account_id.eu.r2.cloudflarestorage.com,LFAE_IMAGES_BASE_URL=${images_url%/}/" \
+    --update-secrets="LFAE_R2_ACCESS_KEY_ID=lfae-r2-access-key-id:latest,LFAE_R2_SECRET_ACCESS_KEY=lfae-r2-secret-access-key:latest"
+fi
+
 gcloud run services add-iam-policy-binding "$SERVICE" --region="$REGION" \
   --member="serviceAccount:$DEPLOYER" --role=roles/run.developer >/dev/null
 # Lets the deployer start the API as its own account, and as no other
