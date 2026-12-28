@@ -7,9 +7,12 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 /** The local folder that stands in for R2: save, refuse a used key, delete, stay inside the folder. */
 class LocalImageStorageTest {
@@ -56,6 +59,19 @@ class LocalImageStorageTest {
         storage.delete("churches/a.webp");
 
         assertThat(root.resolve("churches/a.webp")).doesNotExist();
+    }
+
+    @Test
+    void listsTheFilesByKey() {
+        assertThat(storage.list()).isEmpty();
+
+        storage.save("churches/a.webp", CONTENT, "image/webp");
+        storage.save("churches/b.webp", CONTENT, "image/webp");
+
+        assertThat(storage.list()).extracting(StoredFile::key)
+                .containsExactlyInAnyOrder("churches/a.webp", "churches/b.webp");
+        assertThat(storage.list()).extracting(StoredFile::savedAt)
+                .allSatisfy(savedAt -> assertThat(savedAt).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES)));
     }
 
     @Test

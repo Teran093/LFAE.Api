@@ -37,10 +37,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Production's image settings until R2 exists (lfae.images.storage=none, serve-local=false): an
+ * Production's image settings (lfae.images.storage=r2, serve-local=false) with R2 out of reach: an
  * upload is refused with a 503 and changes nothing, and the API serves no /images/ folder.
  */
-@SpringBootTest(properties = {"lfae.images.storage=none", "lfae.images.serve-local=false"})
+@SpringBootTest(properties = {
+        "lfae.images.storage=r2",
+        "lfae.images.serve-local=false",
+        // Nothing listens on port 1
+        "lfae.images.r2.endpoint=http://127.0.0.1:1",
+        "lfae.images.r2.bucket=photos",
+        "lfae.images.r2.access-key-id=test-key",
+        "lfae.images.r2.secret-access-key=test-secret"
+})
 @AutoConfigureMockMvc
 @Transactional
 @WithLfaeUser(role = Role.EDITOR)
