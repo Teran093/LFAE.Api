@@ -10,7 +10,7 @@ import static com.lfae.api.utils.Texts.trimToNull;
  * A photo's texts in one language. A language with both texts empty is skipped when saving.
  *
  * @param altText describes the scene for people who can't see it; never names people
- * @param caption shown under a gallery photo; a cover has none
+ * @param caption shown over the bottom of a gallery photo; a cover has none
  */
 public record ImageTranslationRequest(
         @NotBlank

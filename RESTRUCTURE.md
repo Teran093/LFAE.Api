@@ -236,7 +236,7 @@ phase B starts:
 | B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Done    |
 | B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Done    |
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Partly  |
-| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Partly  |
+| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Done    |
 
 **B.1, how it works** (2026-12-26): `scripts/setup-google-cloud.sh` is run once by Isaac in Cloud Shell. It
 creates the image repository, two accounts (the API's, which reads its secrets, and GitHub's, which only
@@ -261,7 +261,7 @@ the service's image, so no setting or email is in this public repository. Two th
 - **B.5:** five pages in LFAE.Docs: how it works, the cache, how to do things, the weekly jobs and the "what to
   do if…" guide. Left: local testing, the Neon `dev` branch, and what B.6 adds.
 
-- **B.6:** written (branch `dev-images-r2`). Left: Isaac's setup steps, the deploy and a real upload.
+- **B.6:** done (2026-12-28): deployed, and Isaac uploaded real photos.
 
 **B.6, decisions** (2026-12-27):
 
@@ -843,6 +843,15 @@ the trash is a `404`, as when editing it. Under `/api/dashboard/churches/{id}`:
 - `delete` moves the later gallery photos up one place; the deferred unique check lets positions
   clash until the commit, and the tests force it with `set constraints … immediate`.
 - A photo id from another church is a `404`, like an unknown one.
+
+**Added later: the cover's framing** (branch `dev-cover-framing`, 2026-12-28), asked for by Isaac after the
+review of the public churches pages, and done before the events because their photos will use it:
+
+- The file isn't cropped: `V4_7` adds `focus_x`, `focus_y` and `zoom` to `images`, and the website reads them as
+  CSS (`docs/images.md`, "The cover's framing").
+- `updateTexts` is now `update`: it saves the texts and, if it comes, the framing. Without one it keeps the
+  stored one, so the website already published keeps working. Deploy the API before the client.
+- Next: the editor in the dashboard and the public pages, in LFAE.Client.
 
 **Taken while writing 8.5:**
 

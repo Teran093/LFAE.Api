@@ -54,6 +54,7 @@ the browser downloads it straight from storage. In production that is R2 at
 | The church exists and isn't in the trash                    | `404 RESOURCE_NOT_FOUND`    |
 | An alt text in the default language (English)               | `IMAGE_ALT_REQUIRED`        |
 | A cover has no caption: the website never shows one         | `COVER_CAPTION_NOT_ALLOWED` |
+| A gallery photo has no framing: the website centres it      | `GALLERY_FRAMING_NOT_ALLOWED` |
 | At most 2 MB                                                | `IMAGE_TOO_LARGE`           |
 | Really a WebP                                               | `IMAGE_NOT_WEBP`            |
 | A still photo, not an animation                             | `IMAGE_ANIMATED`            |
@@ -76,7 +77,8 @@ it. The flush sends the delete to the database first.
 Each of these is one "edited the church" line in the activity log, and saving without a change logs
 nothing, as with every form in the dashboard.
 
-- **Editing the texts** sends the whole list, so a language left out is deleted. The rules are the
+- **Editing a photo** (`PUT …/images/{imageId}`) saves its texts and, on a cover, its
+  [framing](#the-covers-framing). It sends the whole list of texts, so a language left out is deleted. The rules are the
   upload's (alt text in the default language, no caption on a cover). The rows are **edited in place**,
   not deleted and re-created: Hibernate inserts before it deletes, so a new "en" row would clash with
   the old one (one row per photo and language).
@@ -90,6 +92,39 @@ nothing, as with every form in the dashboard.
 
 A photo id from another church is answered as "not found", so a request can never act on a church
 through someone else's photo.
+
+## The cover's framing
+
+A cover is shown in boxes of very different shapes: wide on a computer, tall on a phone, small in the
+churches list. Each one hides part of the photo, and by default it keeps the middle, which may cut
+someone's head off. So an editor can choose what stays in view.
+
+**The file is never cropped.** Cropping would fit one box and spoil the others, and changing it would
+need the original again. The API stores three numbers in `images` instead (`V4_7`), and the website uses them
+as CSS in every box:
+
+| In the JSON (`framing`) | Column    | Range    | Default | CSS                                                   |
+| ----------------------- | --------- | -------- | ------- | ----------------------------------------------------- |
+| `focusX`                | `focus_x` | 0 to 100 | 50      | `object-position` and `transform-origin`, from the left |
+| `focusY`                | `focus_y` | 0 to 100 | 50      | the same, from the top                                |
+| `zoom`                  | `zoom`    | 1 to 2   | 1       | `transform: scale()`                                  |
+
+```css
+/* {"focusX": 30, "focusY": 20, "zoom": 1.4} */
+object-fit: cover;
+object-position: 30% 20%;
+transform-origin: 30% 20%;
+transform: scale(1.4);
+```
+
+- **Plain CSS**, so the server can write it into the page and nothing jumps when the page loads.
+- **At most 2×:** photos are up to 1920 px wide, so getting closer would look blurred.
+- **Up to two decimals**, or a `400`: the columns keep no more.
+- **When uploading**, no `framing` means the middle. **When editing**, it means "leave it as it is", so
+  a form that only knows about texts can't undo it.
+- **Only covers:** a gallery photo is always answered with the middle. The columns are in `images` and
+  not in `church_images` so the events' photos can use them too.
+- A new cover is a new photo: it starts in the middle, not with the old one's framing.
 
 ## Reading the photos, and deleting a church for good
 

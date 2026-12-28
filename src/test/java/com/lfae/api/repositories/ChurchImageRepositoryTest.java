@@ -11,6 +11,8 @@ import com.lfae.api.models.entities.Language;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -132,6 +134,20 @@ class ChurchImageRepositoryTest {
         assertThatThrownBy(() -> churchImageRepository.flush())
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_church_images_single_cover");
+    }
+
+    // Plain SQL, so nothing in Java can hide a missing rule
+    @ParameterizedTest
+    @CsvSource({
+            "focus_x, -0.01, chk_images_focus_x", "focus_x, 100.01, chk_images_focus_x",
+            "focus_y, -0.01, chk_images_focus_y", "focus_y, 100.01, chk_images_focus_y",
+            "zoom, 0.99, chk_images_zoom", "zoom, 2.01, chk_images_zoom"})
+    void theDatabaseRefusesAFramingOutOfRange(String column, String value, String constraint) {
+        imageRepository.saveAndFlush(newImage("cover"));
+
+        assertThatThrownBy(() -> jdbcClient.sql("UPDATE images SET " + column + " = " + value).update())
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(constraint);
     }
 
     private Image newImage(String name) {

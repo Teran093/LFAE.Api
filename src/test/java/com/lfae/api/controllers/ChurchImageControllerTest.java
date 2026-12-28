@@ -156,6 +156,50 @@ class ChurchImageControllerTest {
     }
 
     @Test
+    void theCoversFramingReachesTheDashboardAndTheWebsite() throws Exception {
+        String body = upload(fixture("lossy-40x30.webp"), """
+                {"kind": "cover", "translations": [{"languageCode": "en", "altText": "The door"}],
+                 "framing": {"focusX": 30.5, "focusY": 12, "zoom": 1.25}}
+                """)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String cover = CHURCHES + "/" + churchId + "/images/" + JsonPath.<String>read(body, "$.id");
+        forget();
+
+        mockMvc.perform(get(CHURCHES + "/" + churchId))
+                .andExpect(jsonPath("$.cover.framing.focusX").value(30.5))
+                .andExpect(jsonPath("$.cover.framing.zoom").value(1.25));
+
+        write(put(cover), """
+                {"translations": [{"languageCode": "en", "altText": "The door"}],
+                 "framing": {"focusX": 80, "focusY": 20, "zoom": 1}}
+                """).andExpect(status().isOk());
+        forget();
+        // The list and the church's page both frame it
+        mockMvc.perform(get("/api/churches").param("lang", "en"))
+                .andExpect(jsonPath("$[0].cover.framing.focusX").value(80.0));
+        mockMvc.perform(get("/api/churches/lisboa").param("lang", "en"))
+                .andExpect(jsonPath("$.cover.framing.focusX").value(80.0))
+                .andExpect(jsonPath("$.cover.framing.focusY").value(20.0))
+                .andExpect(jsonPath("$.cover.framing.zoom").value(1.0));
+    }
+
+    @Test
+    void aFramingOutOfRangeIsRefused() throws Exception {
+        for (String framing : List.of(
+                "{\"focusX\": -1, \"focusY\": 50, \"zoom\": 1}",
+                "{\"focusX\": 50, \"focusY\": 101, \"zoom\": 1}",
+                "{\"focusX\": 50, \"focusY\": 50, \"zoom\": 0.9}",
+                "{\"focusX\": 50, \"focusY\": 50, \"zoom\": 2.1}",
+                "{\"focusX\": 50, \"focusY\": 50}")) {
+            upload(fixture("lossy-40x30.webp"), "{\"kind\": \"cover\", \"translations\": ["
+                    + "{\"languageCode\": \"en\", \"altText\": \"The door\"}], \"framing\": " + framing + "}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+    }
+
+    @Test
     void refusedUploadsAnswerWithTheirCode() throws Exception {
         byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8);
         String alt = "{\"kind\": \"gallery\", \"translations\": [{\"languageCode\": \"en\", \"altText\": \"A park\"}]}";

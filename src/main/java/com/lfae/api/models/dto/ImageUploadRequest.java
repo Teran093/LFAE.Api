@@ -12,10 +12,13 @@ import java.util.List;
  *
  * @param kind         "cover" replaces the church's cover; "gallery" adds the photo at the end
  * @param translations one entry per language; the default language must have an alt text
+ * @param framing      which part of a cover stays in view; null for the middle, and for a gallery photo
  */
 public record ImageUploadRequest(
         @NotNull
         ImageKind kind,
         @NotNull
-        List<@NotNull @Valid ImageTranslationRequest> translations) {
+        List<@NotNull @Valid ImageTranslationRequest> translations,
+        @Valid
+        ImageFramingDto framing) {
 }

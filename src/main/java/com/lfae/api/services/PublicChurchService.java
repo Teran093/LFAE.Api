@@ -5,6 +5,7 @@ import com.lfae.api.models.dto.ChurchContactResponse;
 import com.lfae.api.models.dto.ChurchDetailResponse;
 import com.lfae.api.models.dto.ChurchSummaryResponse;
 import com.lfae.api.models.dto.CountryResponse;
+import com.lfae.api.models.dto.ImageFramingDto;
 import com.lfae.api.models.dto.ImageResponse;
 import com.lfae.api.models.dto.MeetingResponse;
 import com.lfae.api.models.entities.Church;
@@ -194,7 +195,8 @@ public class PublicChurchService {
         String alt = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getAltText);
         String caption = Translations.pick(image.getTranslations(), language, fallback, ImageTranslation::getCaption);
         String url = imageUrls.of(image.getStorageKey());
-        return new ImageResponse(url, image.getWidth(), image.getHeight(), alt, caption);
+        return new ImageResponse(url, image.getWidth(), image.getHeight(), alt, caption,
+                ImageFramingDto.of(image));
     }
 
     private Map<UUID, ChurchImage> coversOf(List<Church> churches) {
