@@ -2048,7 +2048,7 @@ The migrations are now:
   - Two churches in the same city: the dashboard suggests one from the name (`madrid-centro`); the API rejects duplicates with a clear error.
   - The public endpoint looks churches up by slug (`GET /api/churches/{slug}`); dashboard endpoints use the UUID, so editing a slug breaks nothing there.
   - No redirects from old slugs for now (it would need a history table); added only if it's ever needed.
-  - Whether events get slugs too (e.g. from the title) is decided with events.
+  - Events get slugs too, from the title (2026-12-28).
 - **Image files in Cloudflare R2, their data in PostgreSQL** (2026-12-02; first decided as bytes in PostgreSQL, changed with the deployment):
   - Why not PostgreSQL any more: every photo served would wake the API and the database and use Neon's monthly transfer. Served from R2, visits never touch the API.
   - Upload: dashboard → API (checks it, see below) → R2 through its S3-compatible API, under a unique key (`churches/<uuid>.webp`). Then the row in `images` stores that key.
@@ -2079,6 +2079,25 @@ The migrations are now:
   own columns. If a place starts repeating, the dashboard can first offer to copy the location of a
   previous event (no new table). A `venues` table is added only if that falls short; since events
   and churches share the location shape, moving the columns to it is a simple migration.
+- **Agreed before building them** (Isaac, 2026-12-28), in the branch `dev-events`:
+  - **Dates:** a first day, and optionally a last day and times, all local to the place, with no time
+    zone. An event leaves the website after its last day and stays in the dashboard.
+  - **Texts per language:** title (required in English), summary and description; the city too, for a
+    place of its own.
+  - **Registration:** `not_needed`, `coming_soon`, `open` (its `https` form is required) or `closed`.
+  - **A slug, as in churches** (`/events/spanish-conference-2027`): from the title, editable, one for
+    every language, and kept while the event is in the trash.
+  - **Drafts:** a new event is not on the website until it's published. **Contributors can publish**:
+    events are their job, and the activity log keeps who did it. Moving to the trash is for editors and
+    owners; restoring and deleting for good, for owners.
+  - **One optional cover**, framed like the churches'. No gallery: the website doesn't show one.
+  - **Duplicating** asks for the new dates and makes a draft with the texts, the place and a copy of
+    the photo (an image belongs to one event only).
+  - **Churches:** one with upcoming events can't go to the trash, and the dashboard lists them. Before
+    a church is deleted for good, its place is copied to its past events.
+  - Invitation letters come later.
+- **Pieces:** 1. tables (`V5_0`) and entities; 2. public reads; 3. dashboard: list, create, edit and
+  publish; 4. cover and duplicate; 5. trash and the rules with churches.
 
 ### Maps
 
