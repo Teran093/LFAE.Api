@@ -28,6 +28,7 @@
 	</scm>
 	<properties>
 		<java.version>25</java.version>
+		<aws-sdk.version>2.61.7</aws-sdk.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -66,6 +67,32 @@
 			<artifactId>postgresql</artifactId>
 			<version>42.7.14</version>
 			<scope>runtime</scope>
+		</dependency>
+		<!-- Amazon's S3 client: Cloudflare R2 speaks the same protocol (R2ImageStorage). With Java's own
+		     HTTP client instead of the two it brings, so the native image stays small -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<version>${aws-sdk.version}</version>
+			<exclusions>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>netty-nio-client</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>apache-client</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>apache5-client</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>url-connection-client</artifactId>
+			<version>${aws-sdk.version}</version>
 		</dependency>
 		<!-- Spring Boot Flyway integration -->
 		<dependency>

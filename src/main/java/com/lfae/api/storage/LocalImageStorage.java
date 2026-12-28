@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
 /**
- * Keeps image files in a local folder (lfae.images.local-dir, ignored by git). Used until R2 exists;
- * LocalImagesConfig serves the folder at /images/ outside production. Created by ImageStorageConfig.
+ * Keeps image files in a local folder (lfae.images.local-dir, ignored by git). Used in
+ * development and tests, where LocalImagesConfig serves the folder at /images/. Created by ImageStorageConfig.
  */
 public class LocalImageStorage implements ImageStorage {
     private final Path root;
@@ -52,6 +54,29 @@ public class LocalImageStorage implements ImageStorage {
             Files.deleteIfExists(resolve(key));
         } catch (IOException e) {
             throw new UncheckedIOException("Can't delete the image " + key, e);
+        }
+    }
+
+    @Override
+    public List<StoredFile> list() {
+        // The first save creates the folder
+        if (!Files.isDirectory(root)) {
+            return List.of();
+        }
+        try (Stream<Path> paths = Files.walk(root)) {
+            return paths.filter(Files::isRegularFile).map(this::storedFile).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Can't list the images folder", e);
+        }
+    }
+
+    private StoredFile storedFile(Path file) {
+        try {
+            // Keys use "/", also on Windows
+            String key = root.relativize(file).toString().replace('\\', '/');
+            return new StoredFile(key, Files.getLastModifiedTime(file).toInstant());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Can't read the date of " + file, e);
         }
     }
 

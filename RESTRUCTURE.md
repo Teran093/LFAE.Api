@@ -233,10 +233,10 @@ phase B starts:
 | ---- | ---------------------------------------------------------------------------------------------------------------- | ------- |
 | B.1  | Artifact Registry (keeping 3 images), Workload Identity Federation, and the deploy Action started by hand        | Done    |
 | B.2  | First deploy to Cloud Run with Neon; sign in as Isaac, make João an owner (step 6 of the deployment steps)       | Done    |
-| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Partly  |
+| B.3  | Weekly Actions: housekeeping and `pg_dump` into R2; restore one copy locally to prove the backup                 | Done    |
 | B.4  | LFAE.Client, its own branch: the Worker forwards `/api/**`, KV cache, production `API_BASE_URL` (step 5)         | Done    |
 | B.5  | The "what to do if…" guide, `CLAUDE.md`, and a deployment page in `LFAE.Docs` (it says the setup is provisional) | Partly  |
-| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Pending |
+| B.6  | Photos in R2: an `ImageStorage` for it (`lfae.images.storage=r2`) and the weekly sweep of orphan files           | Partly  |
 
 **B.1, how it works** (2026-12-26): `scripts/setup-google-cloud.sh` is run once by Isaac in Cloud Shell. It
 creates the image repository, two accounts (the API's, which reads its secrets, and GitHub's, which only
@@ -256,9 +256,21 @@ the service's image, so no setting or email is in this public repository. Two th
   sign-in failed because Cloud Run adds a `Forwarded` header without a host, which made Spring ignore the
   Worker's `X-Forwarded-Host`: `ForwardedHeadersConfig` fixes it (PR #10).
 - **B.3:** written and rehearsed against a throwaway PostgreSQL and S3 server (branch `dev-weekly-jobs`). The
-  R2 token and GitHub's five secrets are in place. Left: the first real run and restoring that copy locally.
+  R2 token and GitHub's five secrets are in place. The first real run worked, and Isaac restored that copy
+  locally (2026-12-27).
 - **B.5:** five pages in LFAE.Docs: how it works, the cache, how to do things, the weekly jobs and the "what to
   do if…" guide. Left: local testing, the Neon `dev` branch, and what B.6 adds.
+
+- **B.6:** written (branch `dev-images-r2`). Left: Isaac's setup steps, the deploy and a real upload.
+
+**B.6, decisions** (2026-12-27):
+
+- Amazon's S3 client, as Cloudflare recommends for Java, not requests signed by hand.
+- The photos' public address is a Cloud Run variable (`LFAE_IMAGES_BASE_URL`): `images.lifeforall-europe.org`
+  needs the domain in Cloudflare (step 7), so until then it is the bucket's `r2.dev` address.
+- `lfae.images.storage=none` is gone: with R2, a `503` now means R2 didn't take the file.
+- The sweep deletes nothing if it finds more than 50 orphans: photos have no backup.
+- Cloudflare keeps its copy of a photo for a day, not a year, so a deleted one stops being served.
 
 **B.3, decisions** (2026-12-27):
 
@@ -2283,6 +2295,8 @@ Keep the password, recovery codes and tokens of every account in a shared passwo
   - The same condition in `scripts/setup-google-cloud.sh`, and `deploy.yml` also runs on every push
     to `main`.
 - [ ] Remove the `…run.app` redirect URI from the OAuth client.
+- [ ] Once the domain is in Cloudflare: `images.lifeforall-europe.org` on the bucket `lfae-images`, and
+      `LFAE_IMAGES_BASE_URL` in Cloud Run (LFAE.Docs, `deploying.md`). Then turn off its `r2.dev` address.
 - [ ] Move the email off Hostinger: export the stored mail, set up the new service (Cloudflare Email
       Routing to receive, _decide_ the mailbox it forwards to (`conferenciaseuropeias@gmail.com` is
       the natural one); send as `staff@` through Resend's

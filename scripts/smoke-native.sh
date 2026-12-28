@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the native image and checks it starts and answers like production would, before a deploy.
-# Uses its own throwaway PostgreSQL (never lfae-db) and made-up secrets, and removes everything at
+# Uses its own throwaway PostgreSQL (never lfae-db), an S3 server that plays Cloudflare R2 and made-up
+# secrets, and removes everything at
 # the end. Works in Git Bash and in GitHub Actions. Needs Docker and openssl.
 #
 #   scripts/smoke-native.sh              build the image, then check it
@@ -14,6 +15,7 @@ IMAGE=lfae-api:smoke
 NETWORK=lfae-smoke
 DB=lfae-smoke-db
 API=lfae-smoke-api
+R2=lfae-smoke-r2
 PORT=8090
 BASE=http://localhost:$PORT
 OWNER_EMAIL=owner@example.com
@@ -22,11 +24,13 @@ OWNER_EMAIL=owner@example.com
 DB_PASSWORD=$(openssl rand -hex 16)
 WORKER_SECRET=$(openssl rand -hex 24)
 HOUSEKEEPING_TOKEN=$(openssl rand -hex 24)
+R2_KEY_ID=$(openssl rand -hex 16)
+R2_SECRET=$(openssl rand -hex 24)
 
 failures=0
 
 cleanup() {
-  docker rm -f "$API" "$DB" >/dev/null 2>&1 || true
+  docker rm -f "$API" "$DB" "$R2" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 # Runs however the script ends, even after a failed check or Ctrl+C
@@ -63,6 +67,14 @@ docker run -d --name "$DB" --network "$NETWORK" \
   postgres:18 >/dev/null
 until docker exec "$DB" pg_isready -U lfae_admin -d lfae >/dev/null 2>&1; do sleep 1; done
 
+echo "Starting an S3 server in place of R2..."
+docker run -d --name "$R2" --network "$NETWORK" --entrypoint sh rclone/rclone:1 -c \
+  "mkdir -p /files && exec rclone serve s3 --addr :9000 --auth-key '$R2_KEY_ID,$R2_SECRET' --dir-cache-time 0 /files" >/dev/null
+# Files the housekeeping has to tell apart: a church's photo, one of a church in the trash, one left
+# without a row long ago, and one just saved, as if its upload hadn't finished
+docker exec "$R2" sh -c 'mkdir -p /files/lfae-images/churches && cd /files/lfae-images/churches &&
+  touch smoke-cover.webp smoke-trashed.webp smoke-orphan.webp smoke-uploading.webp && touch -d "2026-01-01 00:00:00" smoke-orphan.webp'
+
 echo "Starting the API with the prod profile..."
 # sslmode=disable only because this PostgreSQL has no SSL; Neon keeps prod's "require"
 docker run -d --name "$API" --network "$NETWORK" -p "$PORT:8080" \
@@ -76,6 +88,10 @@ docker run -d --name "$API" --network "$NETWORK" -p "$PORT:8080" \
   -e LFAE_HOUSEKEEPING_TOKEN="$HOUSEKEEPING_TOKEN" \
   -e LFAE_WORKER_SECRET="$WORKER_SECRET" \
   -e LFAE_BOOTSTRAP_OWNER_EMAIL="$OWNER_EMAIL" \
+  -e LFAE_IMAGES_BASE_URL=https://images.example.com/ \
+  -e LFAE_R2_ENDPOINT="http://$R2:9000" \
+  -e LFAE_R2_ACCESS_KEY_ID="$R2_KEY_ID" \
+  -e LFAE_R2_SECRET_ACCESS_KEY="$R2_SECRET" \
   "$IMAGE" >/dev/null
 
 # Up to 30 seconds: the native image starts in under one
@@ -125,7 +141,7 @@ check "countries: code and name as JSON" "yes" \
 check "dashboard countries without a session: 401" "401" "$(status "${worker[@]}" "$BASE/api/dashboard/countries/available")"
 
 # Churches with data: the first public reads of lazy relations (translations, meetings, photos) and
-# the records and enums Jackson writes. No uploads: production has no image storage until R2.
+# the records and enums Jackson writes. No uploads: they need someone signed in.
 # One church on the website, and one 91 days in the trash, with a photo, for the housekeeping below.
 docker exec -i "$DB" psql -q -v ON_ERROR_STOP=1 -U lfae_admin -d lfae >/dev/null <<'SQL'
 INSERT INTO meeting_types (id) VALUES ('00000000-0000-0000-0000-000000000001');
@@ -167,7 +183,7 @@ churches=$(curl -s "${worker[@]}" "$BASE/api/churches?lang=en")
 check "church list: only the church outside the trash" "1" "$(echo "$churches" | grep -o '"slug":"[a-z-]*"' | wc -l | tr -d ' ')"
 check "church list: type, meeting and cover as JSON" "yes" \
   "$(echo "$churches" | grep -q '"type":"church"' && echo "$churches" | grep -q '"Sunday service"' \
-    && echo "$churches" | grep -q '"url":"https://images.lifeforall-europe.org/churches/smoke-cover.webp"' && echo yes || echo no)"
+    && echo "$churches" | grep -q '"url":"https://images.example.com/churches/smoke-cover.webp"' && echo yes || echo no)"
 church=$(curl -s "${worker[@]}" "$BASE/api/churches/lisboa?lang=en")
 check "church page: description, gallery and caption" "yes" \
   "$(echo "$church" | grep -q '"Second paragraph."' && echo "$church" | grep -q '"caption":"Sunday service"' \
@@ -194,9 +210,14 @@ check "a forged Google answer is refused" "https://lifeforall-europe.org/dashboa
 
 # Weekly housekeeping: called directly, with its own token instead of the Worker's
 check "housekeeping without its token: 401" "401" "$(status -X POST "$BASE/api/internal/housekeeping")"
-check "housekeeping with its token: 200" "200" \
-  "$(status -X POST -H "Authorization: Bearer $HOUSEKEEPING_TOKEN" "$BASE/api/internal/housekeeping")"
-# The church 91 days in the trash is gone, its photo too (the file delete does nothing until R2)
+# The gallery photo has a row but no file in storage: it is counted
+housekeeping=$(curl -s -X POST -H "Authorization: Bearer $HOUSEKEEPING_TOKEN" "$BASE/api/internal/housekeeping")
+check "housekeeping with its token: its counts" \
+  '"churchesPurged":1,"consentsDeleted":0,"orphanFilesDeleted":1,"photosWithoutFile":1' \
+  "$(echo "$housekeeping" | grep -o '"churchesPurged".*[0-9]')"
+files=$(docker exec "$R2" sh -c "ls /files/lfae-images/churches" | sort | paste -sd, -)
+check "only the used and the new files are left in storage" "smoke-cover.webp,smoke-uploading.webp" "$files"
+# The church 91 days in the trash is gone, its photo's row too
 purged=$(docker exec "$DB" psql -U lfae_admin -d lfae -tA -c \
   "SELECT (SELECT count(*) FROM churches WHERE slug = 'porto') + (SELECT count(*) FROM images WHERE storage_key = 'churches/smoke-trashed.webp')")
 check "housekeeping purged the old church and its photo" "0" "$purged"

@@ -8,12 +8,14 @@ import com.lfae.api.models.entities.ChurchTranslation;
 import com.lfae.api.models.entities.ChurchType;
 import com.lfae.api.models.entities.Consent;
 import com.lfae.api.models.entities.Country;
+import com.lfae.api.models.entities.Image;
 import com.lfae.api.models.entities.Language;
 import com.lfae.api.models.entities.LoginRejectionReason;
 import com.lfae.api.models.entities.Role;
 import com.lfae.api.repositories.ActivityLogRepository;
 import com.lfae.api.repositories.ChurchRepository;
 import com.lfae.api.repositories.ConsentRepository;
+import com.lfae.api.repositories.ImageRepository;
 import com.lfae.api.repositories.UserRepository;
 import com.lfae.api.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -55,6 +57,9 @@ class HousekeepingServiceTest {
 
     @Autowired
     private ConsentRepository consentRepository;
+
+    @Autowired
+    private ImageRepository imageRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -107,7 +112,7 @@ class HousekeepingServiceTest {
 
         housekeepingService.run();
 
-        assertThat(housekeepingService.run()).isEqualTo(new HousekeepingResult(0, 0, 0, 0));
+        assertThat(housekeepingService.run()).isEqualTo(new HousekeepingResult(0, 0, 0, 0, 0, 0));
     }
 
     @Test
@@ -160,6 +165,13 @@ class HousekeepingServiceTest {
         assertThat(result.consentsDeleted()).isZero();
         entityManager.clear();
         assertThat(consentRepository.findById(kept).orElseThrow().getChurchName()).isEqualTo("Church in braga");
+    }
+
+    @Test
+    void sweepsThePhotosToo() {
+        imageRepository.saveAndFlush(new Image("churches/lost.webp", Image.WEBP, 40, 30, 640, null, clock.instant()));
+
+        assertThat(housekeepingService.run().photosWithoutFile()).isEqualTo(1);
     }
 
     @Test

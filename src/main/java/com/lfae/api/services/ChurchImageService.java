@@ -136,7 +136,7 @@ public class ChurchImageService {
         }
 
         // The API makes the key: never the uploaded file's name (see docs/images.md). The file goes
-        // first: if storage refuses it (503 in production until R2), nothing else has changed yet
+        // first: if storage refuses it (503), nothing else has changed yet
         String key = "churches/" + UUID.randomUUID() + ".webp";
         imageFiles.saveInTransaction(key, file, Image.WEBP);
 
